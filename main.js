@@ -4303,6 +4303,18 @@ function FxFiles(p) {
 }
 /*FX_END*/
 
+/*TBH_START*/
+/* keeps --tb-bottom = bottom edge of the top bar, so popovers open right under it on any screen */
+(function () {
+  if (window.__tbh) return; window.__tbh = 1;
+  const set = () => { try { const t = document.querySelector(".topbar"); if (t) document.documentElement.style.setProperty("--tb-bottom", Math.round(t.getBoundingClientRect().bottom) + "px"); } catch (e) { /* ignore */ } };
+  ["click", "resize", "orientationchange", "touchstart"].forEach(ev => window.addEventListener(ev, set, true));
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null;
+  const tick = () => { const t = document.querySelector(".topbar"); if (t && ro && !t.__ro) { t.__ro = 1; ro.observe(t); } set(); };
+  setInterval(tick, 2000); tick();
+})();
+/*TBH_END*/
+
 /* ===== Z Cloud Home hub (2026-11-22): a working home page, not a brochure ===== */
 var HH_ICONS={
   sops:"M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 1 2-2h13M9 8h6M9 12h6",

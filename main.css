@@ -871,3 +871,20 @@ button.hh-kpi:hover{transform:translateY(-2px);border-color:var(--brand)}
 .fx-up{margin-top:12px}
 @media(max-width:600px){.fx-meta{white-space:normal}}
 .fx-tag{font-size:.68rem;font-weight:600;color:var(--muted);background:var(--soft);border-radius:6px;padding:2px 6px;white-space:nowrap}
+
+/* ===== Tablet fit: compact header, popovers always inside the screen ===== */
+@media (min-width:641px) and (max-width:1300px),(min-width:641px) and (pointer:coarse){
+  .notif{position:static}
+  .notif-panel{position:fixed;top:calc(var(--tb-bottom,130px) + 8px);right:12px;left:auto;width:min(420px,calc(100vw - 24px));max-height:calc(100vh - var(--tb-bottom,130px) - 24px)}
+  .pr-pop{position:fixed;top:calc(var(--tb-bottom,130px) + 8px);right:12px;left:auto;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - var(--tb-bottom,130px) - 24px);overflow:auto}
+  .topbar{gap:.35rem .7rem;padding:.45rem 14px}
+  .topbar .home-link{padding:2px 7px;border-radius:10px}
+  .topbar .home-link svg,.topbar .home-link img{width:68px;height:auto;max-width:100%}
+  .topbar .brandname{font-size:.7rem;letter-spacing:.12em;padding-left:.6rem}
+  .topbar-mid{flex:0 1 auto;min-width:0;gap:.5rem}
+  .topbar-user{order:2;margin-left:auto;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;max-width:100%;min-width:0}
+  .topnav{order:3;flex:0 0 100%;width:100%;overflow-x:auto;scrollbar-width:thin}
+  .topnav button{white-space:nowrap;flex:1 0 auto;min-height:40px;padding:.3rem .8rem}
+  .topbar-user .btn,.topbar-user .cc-open{min-height:40px;padding:.2rem .7rem;font-size:.86rem;white-space:nowrap}
+}
+@media (pointer:coarse){.btn{min-height:40px}.topnav button{min-height:42px}.bell{width:42px;height:42px}}
