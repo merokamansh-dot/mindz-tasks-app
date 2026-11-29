@@ -225,7 +225,9 @@ Best regards,
 ${c}`),[E,P]=(0,Po.useState)(""),[N,R]=(0,Po.useState)([]),[O,z]=(0,Po.useState)(""),[q,D]=(0,Po.useState)(!1),j=(N[0]?.size??0)>M2||(m.data.find(K=>K.path===E)?.size_bytes??0)>M2;async function Y(K){if(K.preventDefault(),z(""),j){z(`The attachment is larger than ${es(M2)}. Choose a smaller file or send it by link.`);return}D(!0);try{let F=E?{path:E,name:m.data.find(ce=>ce.path===E)?.name??"quotation"}:null;if(N.length){let ce=await I1(t.id,a,N);if(!ce[0]?.ok)throw new Error(`The file could not be uploaded: ${ce[0]?.error??"unknown error"}`);let he=(await U1(t.id)).filter(Re=>Re.name===N[0].name&&Re.uploaded_by===a).sort((Re,Pe)=>Pe.created_at.localeCompare(Re.created_at))[0];if(!he)throw new Error("The file was uploaded but could not be found again. Pick it from the list instead.");F={path:he.path,name:he.name}}await nD(e.id,{subject:v,body:y,...F?{bucket:z1,path:F.path,name:F.name}:{}}),o.push("success",`Queued to ${p.data??s}. The request is marked done.`),await i(),r()}catch(F){z(Qt(F))}finally{D(!1)}}return(0,bn.jsx)(Ln,{title:`Send quotation \xB7 ${t.code}`,onClose:r,wide:!0,children:(0,bn.jsxs)("form",{onSubmit:K=>{Y(K)},children:[(0,bn.jsxs)("label",{children:["To",(0,bn.jsx)("input",{readOnly:!0,value:p.loading?"Looking up\u2026":p.data??`${s} has no e-mail address on file`})]}),(0,bn.jsxs)("label",{children:["Subject",(0,bn.jsx)("input",{value:v,maxLength:300,onChange:K=>k(K.target.value)})]}),(0,bn.jsxs)("label",{children:["Message",(0,bn.jsx)("textarea",{rows:8,value:y,onChange:K=>C(K.target.value)})]}),(0,bn.jsxs)("label",{children:["Attach a file already on this brief (optional)",(0,bn.jsxs)("select",{value:E,onChange:K=>{P(K.target.value),K.target.value&&R([])},children:[(0,bn.jsx)("option",{value:"",children:"No attachment"}),m.data.map(K=>(0,bn.jsxs)("option",{value:K.path,children:[K.name," \xB7 ",es(K.size_bytes)]},K.id))]})]}),(0,bn.jsxs)("p",{className:"hint",children:["\u2026or upload the quotation file now (it is also saved in the brief's Files). Up to ",es(M2),"."]}),(0,bn.jsx)(Wc,{files:N,onChange:K=>{R(K.slice(-1)),K.length&&P("")},disabled:q,label:"Upload quotation file"}),O&&(0,bn.jsx)("p",{className:"field-error",role:"alert",children:O}),(0,bn.jsxs)("div",{className:"actions",children:[(0,bn.jsx)("button",{type:"button",className:"btn",onClick:r,children:"Cancel"}),(0,bn.jsx)("button",{type:"submit",className:"btn btn-primary",disabled:q||p.loading||!p.data,children:"Send from me"})]})]})})}function y_({r:e,onClose:t,onDone:n}){let[a,r]=(0,Po.useState)(""),[i,o]=(0,Po.useState)(""),[s,c]=(0,Po.useState)(!1);return(0,bn.jsx)(Ln,{title:e.kind==="pricing"?"Pricing done":"Mark as done",onClose:t,children:(0,bn.jsxs)("form",{onSubmit:async p=>{p.preventDefault(),c(!0),o("");try{await n(a),t()}catch(m){o(Qt(m))}finally{c(!1)}},children:[(0,bn.jsxs)("label",{children:["Reply to ",e.kind==="pricing"?"Amir":"the employee"," (optional)",(0,bn.jsx)("textarea",{rows:4,maxLength:1e3,value:a,onChange:p=>r(p.target.value),placeholder:e.kind==="pricing"?"Total cost, supplier notes, what is attached to the brief\u2026":""})]}),i&&(0,bn.jsx)("p",{className:"field-error",role:"alert",children:i}),(0,bn.jsxs)("div",{className:"actions",children:[(0,bn.jsx)("button",{type:"button",className:"btn",onClick:t,children:"Cancel"}),(0,bn.jsx)("button",{type:"submit",className:"btn btn-primary",disabled:s,children:"Mark done"})]})]})})}function w_({r:e,outbox:t}){if(e.status==="open")return(0,bn.jsx)(bt,{tone:"warn",children:"Open"});let n=e.outbox_id?t.find(a=>a.id===e.outbox_id):null;return(0,bn.jsxs)(bn.Fragment,{children:[(0,bn.jsx)(bt,{tone:"ok",children:"Done"}),n&&(0,bn.jsxs)(bn.Fragment,{children:[" ",(0,bn.jsx)(bt,{tone:n.status==="sent"?"ok":n.status==="failed"?"err":"warn",children:n.status==="sent"?"E-mail sent":n.status==="failed"?"E-mail failed":"E-mail waiting"})]})]})}function L2({reqs:e,briefs:t,people:n,userId:a,isDirector:r,outbox:i,onChanged:o,onOpen:s,showBrief:c}){let[p,m]=(0,Po.useState)(null),[v,k]=(0,Po.useState)(null),y=ia(),C=N=>t.find(R=>R.id===N),E=N=>N.status==="open"&&(r||N.kind==="pricing"&&N.target_user===a),P=p?C(p.brief_id):null;return(0,bn.jsxs)(bn.Fragment,{children:[(0,bn.jsx)(En,{rows:e,rowKey:N=>N.id,min:620,empty:"No requests yet.",cols:[...c?[{head:"Brief",cell:N=>{let R=C(N.brief_id);return R?(0,bn.jsxs)("button",{className:"link",onClick:()=>s?.(R.id),children:[(0,bn.jsx)("b",{children:R.code})," \xB7 ",R.client]}):"\u2014"}}]:[],{head:"Type",cell:N=>N.kind==="quotation"?"Quotation":"Pricing"},{head:"From \u2192 To",cell:N=>(0,bn.jsxs)(bn.Fragment,{children:[D2(n,N.requested_by)," \u2192 ",N.kind==="quotation"?"Amir":D2(n,N.target_user)]})},{head:"Note",cell:N=>(0,bn.jsxs)(bn.Fragment,{children:[N.note||(0,bn.jsx)("span",{className:"hint",children:"\u2014"}),N.reply&&(0,bn.jsxs)("div",{className:"hint",children:["Reply: ",N.reply]})]})},{head:"Asked",cell:N=>ps(N.created_at)},{head:"Status",cell:N=>(0,bn.jsx)(w_,{r:N,outbox:i})},{head:"",key:"x",cell:N=>E(N)?(0,bn.jsxs)("span",{className:"row-actions",children:[N.kind==="quotation"&&r&&(0,bn.jsx)("button",{className:"btn btn-sm btn-primary",onClick:()=>m(N),children:"Send by e-mail\u2026"}),(0,bn.jsx)("button",{className:"btn btn-sm",onClick:()=>k(N),children:N.kind==="pricing"?"Pricing done":"Mark done"})]}):null}]}),p&&P&&(0,bn.jsx)(v_,{r:p,b:P,people:n,userId:a,onClose:()=>m(null),onDone:o}),v&&(0,bn.jsx)(y_,{r:v,onClose:()=>k(null),onDone:async N=>{await eD(v.id,N),y.push("success","Marked as done. The requester has been notified."),await o()}})]})}function pD({b:e,reqs:t,...n}){let a=t.filter(r=>r.brief_id===e.id);return a.length?(0,bn.jsx)(pt,{title:"Requests on this brief",children:(0,bn.jsx)(L2,{reqs:a,showBrief:!1,...n})}):null}function mD({outboxApi:e,...t}){let n=ia(),r=t.reqs.filter(s=>s.status==="open").filter(s=>s.kind==="quotation"?t.isDirector:s.target_user===t.userId),i=t.reqs.filter(s=>s.requested_by===t.userId&&!r.includes(s)),o=t.reqs.filter(s=>s.status==="done"&&!i.includes(s));return(0,Po.useEffect)(()=>{e.reload()},[t.reqs.length]),(0,bn.jsxs)(bn.Fragment,{children:[t.isDirector&&(0,bn.jsx)(Yk,{rows:e.data,onRetry:async()=>{try{let s=await R2();n.push("info",s?`${s} e-mail${s>1?"s":""} still waiting.`:"All e-mails sent.")}catch(s){n.push("error",Qt(s))}await e.reload()}}),(0,bn.jsx)(pt,{title:`Waiting for me (${r.length})`,children:(0,bn.jsx)(L2,{...t,reqs:r,outbox:e.data,showBrief:!0})}),i.length>0&&(0,bn.jsx)(pt,{title:"My requests",children:(0,bn.jsx)(L2,{...t,reqs:i,outbox:e.data,showBrief:!0})}),o.length>0&&(0,bn.jsx)(pt,{title:"Handled",children:(0,bn.jsx)(L2,{...t,reqs:o,outbox:e.data,showBrief:!0})})]})}var ne=Ve(Pt(),1),A_=e=>e==="Urgent"||e==="Emergency"?"err":e==="High"?"warn":"info",fD=e=>e==="Completed"||e==="Approved"?"ok":e==="Cancelled"?"err":"info",Wk=e=>({client:e.client.trim(),project:e.project.trim(),am:e.am,industry:e.industry,services:e.services,priority:e.priority,deadline:e.deadline||null,value:Number(e.value)||0,details:{...e.d,_obj:e.obj.join(", "),_aud:e.aud.join(", ")},form:{...e,value:Number(e.value)||0},mentions:e.mentions??[]});/* ===== Control Center (Director only) ===== */
 var ccx_APP = "https://merokamansh-dot.github.io/mindz-tasks-app/";
 var ccx_PERMS = [
-  { k: "ops_notify", label: "Operations Manager", desc: "Receives a notification when the Director sends a payment from Transactions" },
+  { k: "ops_notify", label: "Payments sent", desc: "Gets the “Payment made” alert when the Director presses Notify Ops on a payment" },
+  { k: "n_orders", label: "Purchase & supply orders", desc: "Gets orders sent for approval, payments recorded on an order, cancellations and returned items" },
+  { k: "n_digest", label: "Daily team digest", desc: "Gets the 6 AM summary of the whole team (overdue tasks, follow-ups, quotations, briefs)" },
   { k: "sop_edit", label: "SOP Editor", desc: "Can edit SOPs, their timelines and the service links (Directors always can)" },
   { k: "hr_admin", label: "HR Admin", desc: "Administers the HR Suite (leaves, records, requests)" },
   { k: "pricing", label: "Pricing", desc: "Sees and edits ALL pricing sheets (Directors always can)" },
@@ -251,7 +253,7 @@ var ccx_PRESETS = [
   { k: "member", label: "Standard — all tabs", mods: [], desc: "Briefs, CRM, Expenses, HR (no Pricing)" },
   { k: "sales", label: "Sales Account Manager", mods: ["sales_am"], desc: "Briefs (own), CRM, own Sales deals, Expenses, HR" },
   { k: "sales_nocrm", label: "Sales AM (no CRM)", mods: ["sales_am", "no_crm"], desc: "Briefs (own), own Sales deals, Expenses, HR" },
-  { k: "ops", label: "Operations", mods: ["directory", "no_crm", "pricing", "sop_edit", "ops_notify"], desc: "Standard + Directory, Pricing and SOP editing, without CRM" },
+  { k: "ops", label: "Operations", mods: ["directory", "no_crm", "pricing", "sop_edit"], desc: "Standard + Directory, Pricing and SOP editing, without CRM" },
   { k: "restricted", label: "Restricted (Briefs, Expenses, HR)", mods: ["restricted_nav", "no_crm"], desc: "Only Briefs, Expenses and HR" },
   { k: "commercial", label: "Commercial (Pricing + Quotes + Rate Card)", mods: ["pricing", "quotations", "ratecard"], desc: "Standard + Pricing, Quotations and Rate Card" },
 ];
@@ -598,7 +600,7 @@ function CCPanel(props) {
       ccx_h("header", { className: "modal-head cc-head" },
         ccx_h("div", null, ccx_h("h2", null, "Control Center"), ccx_h("p", { className: "hint" }, "Manage your team, what each person can see, and system settings — all from here.")),
         ccx_h("button", { className: "btn btn-sm", onClick: close, "aria-label": "Close" }, "Close")),
-      ccx_h("nav", { className: "cc-tabs", role: "tablist" }, [["team", "Team" + (data ? " (" + nMembers + ")" : "")], ["access", "Access"], ["attendance", "Attendance"], ["settings", "Settings"], ["activity", "Activity"]].map(function (t) {
+      ccx_h("nav", { className: "cc-tabs", role: "tablist" }, [["team", "Team" + (data ? " (" + nMembers + ")" : "")], ["access", "Access"], ["notify", "Notifications"], ["attendance", "Attendance"], ["settings", "Settings"], ["activity", "Activity"]].map(function (t) {
         return ccx_h("button", { key: t[0], role: "tab", "aria-selected": tab === t[0], className: "cc-tab" + (tab === t[0] ? " on" : ""), onClick: function () { setTab(t[0]); } }, t[1]);
       })),
       ccx_h("div", { className: "cc-body" },
@@ -606,6 +608,7 @@ function CCPanel(props) {
         !data && !err && ccx_h("p", { className: "hint" }, "Loading…"),
         data && tab === "team" && ccx_h(CCTeam, { api: api, codes: codes, dismissCode: function (id) { setCodes(function (l) { return l.filter(function (x) { return x.user_id !== id; }); }); } }),
         data && tab === "access" && ccx_h(CCAccess, { api: api }),
+        data && tab === "notify" && ccx_h(CCNotify, { api: api }),
         data && tab === "attendance" && ccx_h(CCAttendance, null),
         data && tab === "settings" && ccx_h(CCSettings, { api: api, auth: auth }),
         data && tab === "activity" && ccx_h(CCActivity, { api: api }))));
@@ -816,6 +819,54 @@ function CCAccess(props) {
       ccx_h("div", null, ccx_h("b", null, "Greyed switches"), " — locked by the profile (Sales and Transactions are Director-only). Change the profile to unlock them."),
       ccx_h("div", null, ccx_h("b", null, "Changing a profile"), " — Sales AM and Restricted limit which records the person can see; Standard widens it. Switching to Sales AM or Restricted resets the Pricing/Briefs/Expenses/HR switches."),
       ccx_h("div", null, ccx_h("b", null, "HR Admin"), " — administers leaves, records and requests in the HR Suite.")));
+}
+
+var ccx_NOTIFY = [
+  { k: "n_orders", label: "Purchase & supply orders", desc: "Orders sent for approval, payments recorded on an order, cancellations and items returned.", need: "directory", needWhy: "Needs the Directory tab (Access tab), otherwise they cannot open the order." },
+  { k: "ops_notify", label: "Payments sent", desc: "The “Payment made” alert when you press Notify Ops on a payment, with the amount, account and balance." },
+  { k: "n_digest", label: "Daily team digest", desc: "6 AM summary of the whole team: overdue tasks, follow-ups, unanswered quotations, briefs waiting.", dirOnly: true, dirWhy: "Members always get their own digest; only Directors get the team one." }
+];
+function CCNotify(props) {
+  var api = props.api, data = api.data;
+  function st(m, t) {
+    var has = (m.modules || []).indexOf(t.k) >= 0;
+    if (t.dirOnly && m.role !== "director") return { on: false, locked: true, why: t.dirWhy };
+    if (t.need && (m.modules || []).indexOf(t.need) < 0) return { on: false, locked: true, why: t.needWhy, was: has };
+    return { on: has, locked: false };
+  }
+  async function flip(m, t) {
+    var x = st(m, t); if (x.locked) return;
+    await api.run("n" + m.id + t.k, function () { return ccx_rpc("cc_set_access", { p_user: m.id, p_module: t.k, p_enabled: !x.on }); }, null);
+  }
+  function sw(m, t) {
+    var x = st(m, t);
+    return ccx_h(CCSwitch, { on: x.on, label: t.label + " — " + m.name, title: x.locked ? x.why : (x.on ? "Tap to stop " + t.label + " for " + m.name : "Tap to send " + t.label + " to " + m.name), disabled: x.locked || !!api.busy["n" + m.id + t.k], onClick: function () { flip(m, t); } });
+  }
+  var members = data.members.filter(function (m) { return !m.suspended; });
+  function who(t) { return members.filter(function (m) { return st(m, t).on; }).map(function (m) { return m.name; }); }
+  return ccx_h("div", null,
+    ccx_h("p", { className: "hint" }, "Choose, person by person, which alerts each one receives. Changes save instantly and are not touched by the presets in the Access tab."),
+    ccx_h("div", { className: "cc-bulk on" },
+      ccx_h("b", null, "Who gets what right now"),
+      ccx_NOTIFY.map(function (t) { var w = who(t); return ccx_h("p", { key: t.k, className: "hint", style: { margin: "4px 0" } }, ccx_h("b", null, t.label, ": "), w.length ? w.join(", ") : "nobody"); })),
+    ccx_h("div", { className: "cc-matwrap cc-desk" },
+      ccx_h("table", { className: "cc-matrix" },
+        ccx_h("thead", null, ccx_h("tr", null,
+          ccx_h("th", { className: "cc-c2" }, "Member"),
+          ccx_NOTIFY.map(function (t) { return ccx_h("th", { key: t.k, className: "cc-pc", title: t.desc }, t.label); }))),
+        ccx_h("tbody", null, data.members.map(function (m) {
+          return ccx_h("tr", { key: m.id, className: m.suspended ? "susp" : "" },
+            ccx_h("td", { className: "cc-c2" }, ccx_h("b", null, m.name), ccx_h("div", { className: "hint" }, m.job_title || (m.role === "director" ? "Director" : "Member"), m.suspended ? " · suspended" : "")),
+            ccx_NOTIFY.map(function (t) { return ccx_h("td", { key: t.k, className: "cc-pc" }, sw(m, t)); }));
+        })))),
+    ccx_h("div", { className: "cc-mob" }, data.members.map(function (m) {
+      return ccx_h("div", { key: m.id, className: "cc-acard" + (m.suspended ? " susp" : "") },
+        ccx_h("div", { className: "cc-ahead" }, ccx_h("div", { className: "cc-aname" }, ccx_h("b", null, m.name), ccx_h("div", { className: "hint" }, m.job_title || (m.role === "director" ? "Director" : "Member")))),
+        ccx_h("div", { className: "cc-agrid" }, ccx_NOTIFY.map(function (t) { var x = st(m, t); return ccx_h("div", { key: t.k, className: "cc-arow" + (x.locked ? " lock" : ""), title: x.locked ? x.why : "" }, ccx_h("span", null, t.label), sw(m, t)); })));
+    })),
+    ccx_h("div", { className: "cc-legend" },
+      ccx_NOTIFY.map(function (t) { return ccx_h("div", { key: t.k }, ccx_h("b", null, t.label), " — ", t.desc, t.need ? " " + t.needWhy : ""); }),
+      ccx_h("div", null, ccx_h("b", null, "Always automatic"), " — alerts about a specific task, brief, lead or order go to the people involved in it (assignee, owner, mentioned, the person who made the order). A greyed switch means that alert does not apply to that person.")));
 }
 
 /* ---------------- Settings ---------------- */
