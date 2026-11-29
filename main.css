@@ -888,3 +888,8 @@ button.hh-kpi:hover{transform:translateY(-2px);border-color:var(--brand)}
   .topbar-user .btn,.topbar-user .cc-open{min-height:40px;padding:.2rem .7rem;font-size:.86rem;white-space:nowrap}
 }
 @media (pointer:coarse){.btn{min-height:40px}.topnav button{min-height:42px}.bell{width:42px;height:42px}}
+
+/*CCDUE*/
+.cc-due{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.cc-due input[type=date]{font:inherit;font-size:.92em;padding:3px 6px;border:1px solid var(--line,#d9dde3);border-radius:6px;background:transparent;color:inherit;min-width:0;max-width:140px}
+.cc-due input[type=date]:hover,.cc-due input[type=date]:focus{border-color:var(--accent,#4f46e5)}
