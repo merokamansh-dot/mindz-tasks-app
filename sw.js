@@ -67,7 +67,7 @@ self.addEventListener('push', (event) => {
     if (wins.some((w) => w.focused) && m.tag !== 'test') return   // the person is looking at Z CLOUD right now: the bell already shows it
     await self.registration.showNotification(String(m.title || 'Z CLOUD').slice(0, 80), {
       body: String(m.body || '').slice(0, 240),
-      icon: 'brand/icon-192.png',
+      icon: 'brand/zc2-icon-192.png',
       tag: m.tag ? String(m.tag).slice(0, 64) : undefined,
       renotify: !!m.tag,
       data: { hash: hashOf(m.url) },
