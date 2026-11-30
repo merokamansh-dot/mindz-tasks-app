@@ -903,3 +903,14 @@ button.hh-kpi:hover{transform:translateY(-2px);border-color:var(--brand)}
 .sc-inv-st[data-st=paid]{color:#13794a;border-color:#8fd3ae}
 .sc-inv-st[data-st=overdue]{color:#b42318;border-color:#f1a7a0}
 .sc-inv-st[data-st=cancelled]{color:#6b7280;border-color:#c8ccd4;text-decoration:line-through}
+
+/* Z CLOUD official logo (white background) */
+.topbar .home-link img.zc-logo-mark{width:auto!important;height:50px!important;max-width:none!important}
+@media (max-width:640px){.topbar .home-link img.zc-logo-mark{height:36px!important}}
+.auth-brand{justify-content:center!important}
+.auth-brand img.zc-logo-full{width:min(210px,70%);height:auto;display:block;margin:0 auto}
+.splash{background:#fff!important;color:#0a3f84!important}
+.splash .splash-clouds,.splash .splash-halo{display:none}
+.splash .splash-logo{width:min(62vmin,340px)!important;margin:0!important;filter:none}
+.splash .splash-line{background:linear-gradient(90deg,transparent,#0d5fb3,transparent);box-shadow:none}
+:root[data-theme=dark] .auth-brand img.zc-logo-full{background:#fff;border-radius:16px;padding:8px}
