@@ -893,3 +893,13 @@ button.hh-kpi:hover{transform:translateY(-2px);border-color:var(--brand)}
 .cc-due{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
 .cc-due input[type=date]{font:inherit;font-size:.92em;padding:3px 6px;border:1px solid var(--line,#d9dde3);border-radius:6px;background:transparent;color:inherit;min-width:0;max-width:140px}
 .cc-due input[type=date]:hover,.cc-due input[type=date]:focus{border-color:var(--accent,#4f46e5)}
+
+/*CCINVST*/
+.sc-inv-files li{display:flex;align-items:center;gap:.4em .5em;flex-wrap:wrap}
+.sc-inv-st{width:auto!important;min-width:0!important;height:auto!important;min-height:0!important;margin:0!important;font:inherit;font-size:.8em;font-weight:600;padding:.15em 1.7em .15em .6em!important;border-radius:999px;border:1px solid var(--line,#cfd6e4);background:var(--card,#fff);color:inherit;max-width:100%;cursor:pointer}
+.sc-inv-st:disabled{cursor:default;opacity:.85}
+.sc-inv-st[data-st=sent]{color:#1d5fb4;border-color:#9ec1ee}
+.sc-inv-st[data-st=partial]{color:#a05a00;border-color:#efc27a}
+.sc-inv-st[data-st=paid]{color:#13794a;border-color:#8fd3ae}
+.sc-inv-st[data-st=overdue]{color:#b42318;border-color:#f1a7a0}
+.sc-inv-st[data-st=cancelled]{color:#6b7280;border-color:#c8ccd4;text-decoration:line-through}
