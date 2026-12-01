@@ -2443,6 +2443,8 @@ function PsReviewModal(p){
   var s3=la.useState(""),err=s3[0],setErr=s3[1];
   var s4=la.useState([]),notes=s4[0],setNotes=s4[1];
   var s5=la.useState(""),nt=s5[0],setNt=s5[1];
+  var s6=la.useState([]),pg=s6[0],setPg=s6[1];
+  var aRef=la.useRef(false),lastAuto=la.useRef("");
   function set(k,val){setF(function(o){var n=Object.assign({},o);n[k]=val;return n})}
   la.useEffect(function(){
     if(!x.isDir)return;var live=true;
@@ -2467,6 +2469,47 @@ function PsReviewModal(p){
   },"Private note saved.")}
   function delNote(id){ka.act(async function(){Xn(await ve.from("hr_director_notes").delete().eq("id",id).select("id"));setNotes(function(o){return o.filter(function(n){return n.id!==id})})},"Note removed.")}
   var snap=(res&&res.goals_snapshot||[]);
+  var gl=snap.length?snap:pg;
+  la.useEffect(function(){
+    if(!x.isDir||locked||snap.length)return;var live=true;
+    ve.rpc("hr_review_preview",{p_review_id:v.id}).then(function(r){if(live&&r&&!r.error&&r.data&&Array.isArray(r.data.goals))setPg(r.data.goals)},function(){});
+    return function(){live=false};
+  },[v.id,x.isDir,locked,snap.length]);
+  function ccx_autoFb(){
+    var nm=String(x.name(v.user_id)||"").trim().split(/\s+/)[0]||"there";
+    var per=card?psPeriod(card):"this period";
+    var rows=gl.filter(function(g){return g&&g.pct!=null&&!isNaN(Number(g.pct))}).map(function(g){return{t:g.title,p:Number(g.pct),w:Number(g.weight)||0}});
+    if(!rows.length)return"";
+    var strong=rows.filter(function(r){return r.p>=90}).sort(function(a,b){return b.p-a.p||b.w-a.w});
+    var weak=rows.filter(function(r){return r.p<85}).sort(function(a,b){return a.p-b.p||b.w-a.w});
+    var sc=finalScore,lab=(locked&&res&&res.rating_label)||f.label||rr.label;
+    var tips=[[/brief/,"make sure the brief is fully clear and confirmed before starting, and ask early whenever something is unclear."],[/creative|concept|idea/,"check each concept against the creative direction and share early drafts so we align sooner."],[/design|quality/,"review the work against the quality checklist before handing it over."],[/time|deliver|deadline/,"plan the workload earlier and flag any risk to a deadline as soon as you see it."],[/product|output|volume/,"plan your daily output and prioritise the highest-impact tasks first."],[/revision/,"clarify expectations up front so we reduce revision rounds."],[/team|coordin|collab/,"keep teammates and account managers updated and respond quickly."]];
+    function tip(t){var k=String(t).toLowerCase();for(var i=0;i<tips.length;i++)if(tips[i][0].test(k))return tips[i][1];return"let's agree on a clear improvement plan for it."}
+    function pc(r){return r.t+" ("+psFmt(r.p)+"%)"}
+    function list(a){var n=a.map(pc);return n.length<2?n.join(""):n.slice(0,-1).join(", ")+" and "+n[n.length-1]}
+    var L=["Hi "+nm+","];
+    if(sc==null)L.push("","Here is your feedback for "+per+".");
+    else{
+      var tone=sc>=90?"Great work, and thank you for the consistency and effort.":sc>=75?"Good work overall, with clear room to grow.":sc>=60?"A mixed period: there is solid work to build on and a few areas that need attention.":"This period was below the expected standard, so let's work on a clear recovery plan together.";
+      L.push("","Your KPI result for "+per+" is "+psFmt(sc)+"%"+(lab?" ("+lab+")":"")+". "+tone);
+    }
+    if(strong.length)L.push("","What went well: "+list(strong)+".");
+    if(weak.length){
+      L.push("","What to focus on next:");
+      weak.forEach(function(r){L.push("• "+pc(r)+": "+tip(r.t))});
+      L.push("","Let's agree on a short action plan to lift "+(weak.length>1?"these":"this")+" before the next review. I'm confident you can get there.");
+    }else L.push("","Keep up the great work. Let's hold this standard and stretch it further next period.");
+    return L.join("\n");
+  }
+  la.useEffect(function(){
+    if(aRef.current||locked||!x.isDir||!gl.length)return;
+    aRef.current=true;if(f.fb.trim())return;
+    var t=ccx_autoFb();if(t){lastAuto.current=t;set("fb",t)}
+  },[gl.length,locked,x.isDir]);
+  function ccx_regen(){
+    if(f.fb.trim()&&f.fb!==lastAuto.current&&!window.confirm("Replace your current feedback with a new one generated from the scorecard?"))return;
+    var t=ccx_autoFb();if(t){lastAuto.current=t;set("fb",t)}
+  }
   var ro=function(k,t){return h("div",{className:"ps-ro"},h("span",{className:"dx-stat-l"},k),h("p",null,t||"—"))};
   return h(Ln,{title:"Review — "+x.name(v.user_id),onClose:p.onClose,wide:true},
     h("div",{className:"ps-rhead"},
@@ -2481,7 +2524,8 @@ function PsReviewModal(p){
         h("label",null,"Rating (optional)",h(Gt,{value:f.label,onChange:function(z){set("label",z)},options:x.thr.map(function(t){return t.label}),placeholder:"Auto from score",label:"Rating"}))),
       h("p",{className:"hint"},"Leave the score and rating empty to use the scorecard result and your rating scale."),
       h("label",null,"Manager evaluation",h("textarea",{rows:3,value:f.me,onChange:function(e){set("me",e.target.value)}})),
-      h("label",null,"Feedback for the employee *",h("textarea",{rows:3,value:f.fb,onChange:function(e){set("fb",e.target.value)}})),
+      h("label",null,h("span",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}},"Feedback for the employee *",gl.length>0&&h("button",{type:"button","data-testid":"fb-regen",className:"btn btn-sm",onClick:ccx_regen},"Auto-fill from scorecard")),h("textarea",{rows:gl.length?13:3,value:f.fb,"data-testid":"fb-text",onChange:function(e){set("fb",e.target.value)}})),
+      gl.length>0&&h("p",{className:"hint"},"Written automatically from the scorecard. Edit it freely before you save or share."),
       h("div",{className:"grid2"},
         h("label",null,"Strengths",h("textarea",{rows:3,value:f.st,onChange:function(e){set("st",e.target.value)}})),
         h("label",null,"Areas for improvement",h("textarea",{rows:3,value:f.im,onChange:function(e){set("im",e.target.value)}}))),
