@@ -914,3 +914,10 @@ button.hh-kpi:hover{transform:translateY(-2px);border-color:var(--brand)}
 .splash .splash-logo{width:min(62vmin,340px)!important;margin:0!important;filter:none}
 .splash .splash-line{background:linear-gradient(90deg,transparent,#0d5fb3,transparent);box-shadow:none}
 :root[data-theme=dark] .auth-brand img.zc-logo-full{background:#fff;border-radius:16px;padding:8px}
+
+/* automatic weekly reports (NOUR) */
+.wr-auto-h{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.wr-auto-h h2{margin:0 0 4px}
+.wr-auto .hint{margin:4px 0 0}
+.wr-switch{display:inline-flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;flex:none}
+.wr-switch input{width:20px;height:20px;accent-color:var(--primary,#0d5fb3)}

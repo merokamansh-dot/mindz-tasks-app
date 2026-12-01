@@ -4243,8 +4243,8 @@ function WrReport(p) {
         h("label", null, h("input", { type: "checkbox", checked: !!f.d, onChange: () => p.onFocus(i) }), h("span", null, f.t)) :
         h("span", null, h("i", { className: "wr-sq" + (f.d ? " on" : "") }, f.d ? "✓" : ""), f.t))))),
     r.kudos && h("section", { className: "wr-kudos" }, h("span", { "aria-hidden": "true" }, "★"), h("div", null, h("b", null, "Shout-out"), h("p", null, r.kudos))),
-    r.message && h("section", { className: "wr-msg" }, h("p", null, r.message), h("span", null, "— " + (p.from || "Amir"))),
-    h("footer", { className: "wr-foot" }, h("span", null, "Prepared by " + (p.from || "Amir Ayman") + (r.sent_at ? " · " + psDate(r.sent_at) : "")), h("span", null, "Feedback for growth, not payroll.")));
+    r.message && h("section", { className: "wr-msg" }, h("p", null, r.message), h("span", null, "— " + (st.auto ? "NOUR · AI HR Manager" : (p.from || "Amir")))),
+    h("footer", { className: "wr-foot" }, h("span", null, "Prepared by " + (st.auto ? "NOUR · AI HR Manager, MINDz" : (p.from || "Amir Ayman")) + (r.sent_at ? " · " + psDate(r.sent_at) : "")), h("span", null, "Feedback for growth, not payroll.")));
 }
 
 /* ---------- Director: write and send ---------- */
@@ -4253,6 +4253,23 @@ function wrFrom(r) { return r ? { competencies: r.competencies || [], wins: r.wi
 function WrChips(p) {
   const h = ccx_h;
   return h("div", { className: "wr-chips" }, p.items.map((t, i) => h("span", { key: i, className: "wr-chip " + p.tone }, t, h("button", { type: "button", "aria-label": "Remove", onClick: () => p.onRemove(i) }, "×"))));
+}
+/* Director switch: the automatic Saturday reports written and sent by NOUR */
+function WrAuto() {
+  const h = ccx_h, ka = Ka();
+  const [st, setSt] = la.useState(null), [err, setErr] = la.useState("");
+  la.useEffect(() => { let dead = false; wrRpc("weekly_auto_get", {}).then(r => { if (!dead) setSt(r); }).catch(e => { if (!dead) setErr(e && e.message ? e.message : "Could not load"); }); return () => { dead = true; }; }, []);
+  if (!st) return err ? h("section", { className: "pc-card wr-auto" }, h("p", { className: "hint", role: "alert" }, err)) : null;
+  const day = d => d ? new Date(String(d).slice(0, 10) + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }) : "—";
+  const hh = String(st.send_hour == null ? 10 : st.send_hour).padStart(2, "0") + ":00", lr = st.last_result || {};
+  const last = st.last_week ? "Last run: week of " + wrRange(st.last_week, true) + " · " + (lr.sent || 0) + " sent" + (lr.no_activity ? " · " + lr.no_activity + " skipped (no activity recorded)" : "") + (lr.already_written ? " · " + lr.already_written + " already written by you" : "") + (lr.failed ? " · " + lr.failed + " failed" : "") : "No automatic run yet.";
+  const toggle = () => ka.act(async () => { setSt(await wrRpc("weekly_auto_set", { p_enabled: !st.enabled })); }, st.enabled ? "Automatic weekly reports are off." : "Automatic weekly reports are on.");
+  return h("section", { className: "pc-card wr-auto", "data-testid": "wr-auto" },
+    h("div", { className: "wr-auto-h" },
+      h("div", null, h("h2", null, "Automatic weekly reports by NOUR"),
+        h("p", { className: "hint" }, "Every Saturday at " + hh + " (Cairo time), NOUR writes a report for each active employee from their Z Cloud activity (tasks, deadlines, ratings, active time), signs it as NOUR and sends it with a notification. Reports you wrote yourself are never replaced.")),
+      h("label", { className: "wr-switch" }, h("input", { type: "checkbox", role: "switch", "aria-label": "Automatic weekly reports", checked: !!st.enabled, disabled: ka.busy, onChange: toggle, "data-testid": "wr-auto-toggle" }), h("span", null, st.enabled ? "On" : "Off"))),
+    h("p", { className: "hint" }, (st.enabled ? "Next send: " + day(st.next_send) + " at " + hh : "Paused: nothing is sent automatically.") + " · " + last));
 }
 function WrDirector(p) {
   const h = ccx_h, hr = p.hr, ka = Ka(), reports = p.reports;
@@ -4306,6 +4323,7 @@ function WrDirector(p) {
   const rpt = emp ? Object.assign(build(), { sent_at: rep && rep.sent_at }) : null;
   return h("div", { className: "wr-dir" },
     h(PsHead, { title: "Weekly Reports", text: "Pick the person and the week, choose the competencies, rate them and send. Each person gets a notification and a designed report." }),
+    h(WrAuto, null),
     h("section", { className: "pc-card wr-pick" },
       h("div", { className: "wr-selects" },
         h("label", null, h("span", null, "Employee"), h("select", { "data-testid": "wr-emp", value: emp, onChange: e => pickEmp(e.target.value) }, h("option", { value: "" }, "Choose a team member…"), emps.map(e => h("option", { key: e.id, value: e.id }, e.name + (e.title ? " — " + e.title : ""))))),
