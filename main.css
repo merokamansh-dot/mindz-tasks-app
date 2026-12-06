@@ -945,3 +945,10 @@ button.hh-kpi:hover{transform:translateY(-2px);border-color:var(--brand)}
 :root:root:root select.st-completed{background-color:var(--ok-tint);color:var(--ok)}
 :root:root:root select.st-canceled{background-color:var(--soft2);color:#6b7783;text-decoration:line-through}
 :root[data-theme=dark]:root select.st-canceled{background-color:#2c2c2e;color:#9a9aa2}
+
+:root:root:root select.st-client_review,.st-client_review{background-color:#efe7fb;color:#5b34a8}
+:root:root:root select.st-waiting_client,.st-waiting_client{background-color:#fff0d6;color:#7a4a00}
+:root[data-theme=dark]:root select.st-client_review,:root[data-theme=dark] .st-client_review{background-color:#2e2347;color:#c9b3ff}
+:root[data-theme=dark]:root select.st-waiting_client,:root[data-theme=dark] .st-waiting_client{background-color:#3b2f14;color:#f3c76b}
+section.stats[aria-label$="task overview"]{grid-template-columns:repeat(4,1fr)}
+@media(min-width:720px){section.stats[aria-label$="task overview"]{grid-template-columns:repeat(7,1fr)}}
