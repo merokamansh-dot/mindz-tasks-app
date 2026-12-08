@@ -4153,7 +4153,7 @@ function zsBriefText(b) {
   var f = [["Client", b.client], ["Project", b.project], ["Audience", b.audience], ["Venue / city", b.venue], ["Date", b.date], ["Budget level", b.budget], ["Notes", b.notes]];
   return f.filter(function (x) { return String(x[1] || "").trim(); }).map(function (x) { return x[0] + ": " + String(x[1]).trim(); }).join("\n");
 }
-function zsDesignSummary(d) { var sp = d.spec; return d.name + ': "' + sp.headline + '", colours ' + sp.palette.join(" ") + ", layout " + sp.layout + ", pattern " + sp.motif; }
+function zsDesignSummary(d) { var sp = d.spec, cn = d.concept; return d.name + ': "' + sp.headline + '", colours ' + sp.palette.join(" ") + ", layout " + sp.layout + (sp.scene ? ", hero " + sp.scene.hero + ", sky " + sp.scene.sky : ", pattern " + sp.motif) + (cn && cn.tagline ? ", tagline: " + cn.tagline : "") + (cn && cn.story ? ", story: " + cn.story.slice(0, 160) : ""); }
 function zsSendBrief(b, sel) {
   var o = Object.assign({}, b); delete o.assets; delete o.designs;
   var n = zsAssetNote(b.assets, sel);
@@ -4460,15 +4460,15 @@ function ZsRoomBody(p) {
       var r = await ve.functions.invoke("zstudio-chat", { body: body });
       if (r.error) throw new Error("offline");
       var opts = r.data && r.data.options; if (!Array.isArray(opts) || !opts.length) throw new Error("empty");
-      specs = opts.slice(0, 6).map(function (o, i) { return { name: String(o.name || "Option " + (i + 1)).slice(0, 40), idea: String(o.idea || "").slice(0, 220), spec: zsNormSpec(o, type.color, i) }; });
+      specs = opts.slice(0, 6).map(function (o, i) { return { name: String(o.name || "Option " + (i + 1)).slice(0, 40), idea: String(o.idea || "").slice(0, 280), spec: zsNormSpec(o, type.color, i), concept: zscNormConcept(o.concept) }; });
     } catch (e) {
       local = true;
-      specs = zsLocalDesigns({ count: 6, base: extra.base ? extra.base.spec.palette[2] : type.color, colors: cols, brief: brief, item: item, typeName: type.name }).map(function (o, i) { return { name: o.name, idea: o.idea, spec: zsNormSpec(o, type.color, i) }; });
+      specs = zsLocalDesigns({ count: 6, base: extra.base ? extra.base.spec.palette[2] : type.color, colors: cols, brief: brief, item: item, typeName: type.name }).map(function (o, i) { return { name: o.name, idea: o.idea, spec: zsNormSpec(o, type.color, i), concept: zscNormConcept(o.concept) }; });
       p.toast.push("info", "The AI is busy, so these are starter designs. Edit them, or press Generate again in a minute.");
     }
     var stamp = Date.now(), made = specs.map(function (o, i) {
-      if (logoA && !o.spec.logo) o.spec.logo = { id: logoA.id, at: "tl", size: 20, plate: false };
-      return { id: "d" + stamp.toString(36) + i, k: k, fmt: fmtKey, name: o.name, idea: o.idea, spec: o.spec, fav: false, local: local };
+      if (logoA && !o.spec.logo) o.spec.logo = { id: logoA.id, at: "tl", size: 20, plate: o.spec.layout === "scene" };
+      return { id: "d" + stamp.toString(36) + i, k: k, fmt: fmtKey, name: o.name, idea: o.idea, spec: o.spec, concept: o.concept || null, fav: false, local: local };
     });
     var all = made.concat(designs);
     while (all.length > 48) { var di = -1; for (var q = all.length - 1; q >= 0; q--) if (!all[q].fav) { di = q; break; } if (di < 0) break; all.splice(di, 1); }
@@ -4770,7 +4770,8 @@ var ZS_FMT = {
 var ZS_GFMT = { social: "square", carousel: "square", hashtag: "square", reels: "story", story: "story", ledtower: "tall", rollup: "roll", tunnel: "banner", gate: "banner", cup: "banner", signage: "port",
   podium: "port", leaflet: "port", brochure: "port", quote: "port", frame: "port", badge: "badge", chairribbon: "strip", tablemat: "mat", coaster: "circle", giveaway: "square", bag: "square",
   tshirt: "square", sticker: "square", usb: "square", package: "square", stationery: "port", backdrop: "land", stage: "land", screen: "land", video: "land", animation: "land", storyboard: "land" };
-var ZS_LAYOUTS = ["bold", "split", "center", "frame", "diagonal", "glow", "minimal", "board"];
+var ZS_LAYOUTS = ["bold", "split", "center", "frame", "diagonal", "glow", "minimal", "board", "scene"];
+var ZS_TYPO_LAYOUTS = ["bold", "split", "center", "frame", "diagonal", "glow", "minimal", "board"];
 var ZS_MOTIFS = ["circles", "dots", "waves", "lines", "rays", "rings", "blocks", "glyph", "none"];
 var ZS_FONTS = { bold: "'Segoe UI','Noto Sans Arabic',Tahoma,Arial,sans-serif|800", serif: "Georgia,'Noto Naskh Arabic','Times New Roman',serif|700", clean: "'Segoe UI','Noto Sans Arabic',Tahoma,Arial,sans-serif|400" };
 function zsFmtOf(item, typeKey) {
@@ -4797,11 +4798,12 @@ function zsNormSpec(o, base, i) {
   var pal = Array.isArray(o.palette) ? o.palette.map(function (x) { return String(x || "").trim(); }) : [];
   var dark = zsMix(base, "#0b1220", 0.78), p = [zsHexOk(pal[0]) ? pal[0] : dark, zsHexOk(pal[1]) ? pal[1] : "#ffffff", zsHexOk(pal[2]) ? pal[2] : base, zsHexOk(pal[3]) ? pal[3] : zsRot(base, 40)];
   if (zsContrast(p[0], p[1]) < 4) p[1] = zsReadable(p[0]);
-  var lay = ZS_LAYOUTS.indexOf(o.layout) >= 0 ? o.layout : ZS_LAYOUTS[(i || 0) % ZS_LAYOUTS.length];
+  var scn = o.layout === "scene" || (o.scene && typeof o.scene === "object" && ZS_TYPO_LAYOUTS.indexOf(o.layout) < 0) ? zscNormScene(o.scene, i || 0) : null;
+  var lay = scn ? "scene" : ZS_TYPO_LAYOUTS.indexOf(o.layout) >= 0 ? o.layout : ZS_TYPO_LAYOUTS[(i || 0) % ZS_TYPO_LAYOUTS.length];
   var mot = ZS_MOTIFS.indexOf(o.motif) >= 0 ? o.motif : ZS_MOTIFS[((i || 0) * 3 + 1) % ZS_MOTIFS.length];
   var logo = o.logo && o.logo.id ? { id: String(o.logo.id), at: o.logo.at || "tl", size: Math.max(8, Math.min(60, +o.logo.size || 22)), plate: !!o.logo.plate } : null;
   return { headline: String(o.headline || "Your headline").slice(0, 80), sub: String(o.sub || "").slice(0, 160), cta: String(o.cta || "").slice(0, 32), palette: p, layout: lay, motif: mot,
-    font: ZS_FONTS[o.font] ? o.font : "bold", icon: o.icon !== false && o.icon !== "false", logo: logo };
+    font: ZS_FONTS[o.font] ? o.font : "bold", icon: o.icon !== false && o.icon !== "false", logo: logo, tag: String(o.tag || "").slice(0, 40), scene: scn };
 }
 /* text measuring and wrapping (estimated: designs are SVG, so text is wrapped by hand) */
 function zsTw(s, fs) { var w = 0; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); w += c === 32 ? 0.3 : (c >= 0x600 && c <= 0x6ff) ? 0.5 : (c >= 65 && c <= 90) ? 0.66 : 0.56; } return w * fs; }
@@ -4831,12 +4833,14 @@ var ZS_ATP = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mc: [0.5, 0.5
 function zsRender(spec, fmtKey, ctx) {
   ctx = ctx || {};
   var F = ZS_FMT[fmtKey] || ZS_FMT.land, W = F.w, H = F.h, p = spec.palette, m = Math.min(W, H) * 0.07, ar = W / H;
-  var mode = ar >= 1.25 ? "land" : (1 / ar) >= 1.25 ? "tall" : "sq", strip = ar >= 4, lay = strip ? "strip" : spec.layout;
+  var mode = ar >= 1.25 ? "land" : (1 / ar) >= 1.25 ? "tall" : "sq", strip = ar >= 4, lay = spec.layout === "scene" && spec.scene ? "scene" : strip ? "strip" : spec.layout;
   var fp = (ZS_FONTS[spec.font] || ZS_FONTS.bold).split("|"), rtl = /[؀-ۿ]/.test(spec.headline + spec.sub);
-  var bg = "", art = "", R, av = "mid", al = "start", gl = ctx.glyph || "", uid = "z" + Math.abs((spec.headline + spec.layout).split("").reduce(function (a, c) { return (a * 31 + c.charCodeAt(0)) | 0; }, 7)).toString(36);
+  var bg = "", art = "", R, av = "mid", al = "start", gl = ctx.glyph || "", uid = "z" + Math.abs((spec.headline + spec.layout + fmtKey + spec.palette.join("") + JSON.stringify(spec.scene || "")).split("").reduce(function (a, c) { return (a * 31 + c.charCodeAt(0)) | 0; }, 7)).toString(36);
   var mo = function (id, x, y, w, h, c1, c2, op) { return zsMotif(spec.motif, uid + id, x, y, w, h, c1, c2, op, gl); };
-  var defs = "", textFill = p[1], iconBox = null;
-  if (lay === "strip") {
+  var defs = "", textFill = p[1], iconBox = null, tfil = "", tagAcc = p[2];
+  if (lay === "scene") {
+    var SC = zscCompose(spec, F, p, uid, rtl); defs = SC.defs; bg = SC.art; art = ""; R = SC.R; al = SC.al; av = SC.av; tfil = ' filter="url(#' + SC.tf + ')"'; tagAcc = SC.accent;
+  } else if (lay === "strip") {
     bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>';
     art = '<rect x="0" y="0" width="' + H * 1.2 + '" height="' + H + '" fill="' + p[2] + '"/><rect x="' + (W - H * 1.2) + '" y="0" width="' + H * 1.2 + '" height="' + H + '" fill="' + p[2] + '"/>' + mo("a", H * 1.2, 0, W - H * 2.4, H, p[2], p[3], 0.18);
     R = { x: H * 1.6, y: H * 0.1, w: W - H * 3.2, h: H * 0.8 }; al = "middle";
@@ -4878,16 +4882,21 @@ function zsRender(spec, fmtKey, ctx) {
   out += bg + art;
   if (spec.icon && gl && iconBox && spec.motif !== "glyph") { var iw = Math.min(iconBox[2], iconBox[3] * 1.5) * 0.5, isc = iw / 120; out += '<g transform="translate(' + (iconBox[0] + iconBox[2] / 2 - iw / 2) + ' ' + (iconBox[1] + iconBox[3] / 2 - 40 * isc) + ') scale(' + isc + ')" opacity=".92">' + gl + '</g>'; }
   /* text */
-  var onAccent = false, tf = textFill, fs0 = Math.min(W, H) * (strip ? 0.46 : 0.13), lh = 1.12;
-  var hf = zsFit(spec.headline, R.w, R.h * (spec.sub ? 0.66 : 0.9), fs0, Math.max(10, Math.min(W, H) * 0.035), lh, strip ? 1 : 4);
+  var onAccent = false, tf = textFill, fs0 = Math.min(W, H) * (strip ? 0.46 : lay === "scene" ? 0.15 : 0.13), lh = 1.12;
+  var tagFs = lay === "scene" && spec.tag && !strip ? Math.max(12, Math.min(W, H) * 0.03) : 0, tagH = tagFs ? tagFs * 2.6 : 0;
+  var hf = zsFit(spec.headline, R.w, (R.h - tagH) * (spec.sub ? 0.66 : 0.9), fs0, Math.max(10, Math.min(W, H) * 0.035), lh, strip ? 1 : 4);
   var sub = !strip && spec.sub ? zsFit(spec.sub, R.w, Math.max(0, R.h - hf.lines.length * hf.fs * lh - hf.fs * 0.5), hf.fs * 0.4, Math.max(9, Math.min(W, H) * 0.024), 1.35, 4) : { lines: [], fs: 0 };
   var ctaH = !strip && spec.cta ? Math.max(hf.fs * 0.36, 16) * 2.1 : 0;
-  var total = hf.lines.length * hf.fs * lh + (sub.lines.length ? hf.fs * 0.28 + sub.lines.length * sub.fs * 1.35 : 0) + (ctaH ? hf.fs * 0.35 + ctaH : 0);
+  var total = tagH + hf.lines.length * hf.fs * lh + (sub.lines.length ? hf.fs * 0.28 + sub.lines.length * sub.fs * 1.35 : 0) + (ctaH ? hf.fs * 0.35 + ctaH : 0);
   var y0 = av === "top" ? R.y : av === "bot" ? R.y + R.h - total : R.y + (R.h - total) / 2; if (y0 < R.y) y0 = R.y;
   var ax = al === "middle" ? R.x + R.w / 2 : (rtl ? R.x + R.w : R.x), anchor = al === "middle" ? "middle" : "start", dirA = rtl ? ' direction="rtl"' : "";
   var y = y0;
-  hf.lines.forEach(function (ln) { y += hf.fs * lh; out += '<text x="' + ax + '" y="' + (y - hf.fs * 0.22) + '" font-size="' + hf.fs + '" font-weight="' + fp[1] + '" fill="' + tf + '" text-anchor="' + anchor + '"' + dirA + '>' + zmEsc(ln) + '</text>'; });
-  if (sub.lines.length) { y += hf.fs * 0.28; sub.lines.forEach(function (ln) { y += sub.fs * 1.35; out += '<text x="' + ax + '" y="' + (y - sub.fs * 0.3) + '" font-size="' + sub.fs + '" fill="' + tf + '" opacity=".82" text-anchor="' + anchor + '"' + dirA + '>' + zmEsc(ln) + '</text>'; }); }
+  if (tagH) {
+    var bw = tagFs * 2.6, bx = anchor === "middle" ? ax - bw / 2 : (rtl ? ax - bw : ax), tg = rtl ? spec.tag : spec.tag.toUpperCase();
+    out += '<rect x="' + bx + '" y="' + (y0 + tagFs * 0.1) + '" width="' + bw + '" height="' + Math.max(3, tagFs * 0.16) + '" rx="2" fill="' + tagAcc + '"/><text x="' + ax + '" y="' + (y0 + tagFs * 1.85) + '" font-size="' + tagFs + '" font-weight="800" fill="' + tagAcc + '" text-anchor="' + anchor + '"' + (rtl ? "" : ' letter-spacing="' + zscN(tagFs * 0.14) + '"') + dirA + tfil + '>' + zmEsc(tg) + '</text>'; y = y0 + tagH;
+  }
+  hf.lines.forEach(function (ln) { y += hf.fs * lh; out += '<text x="' + ax + '" y="' + (y - hf.fs * 0.22) + '" font-size="' + hf.fs + '" font-weight="' + fp[1] + '" fill="' + tf + '" text-anchor="' + anchor + '"' + dirA + tfil + '>' + zmEsc(ln) + '</text>'; });
+  if (sub.lines.length) { y += hf.fs * 0.28; sub.lines.forEach(function (ln) { y += sub.fs * 1.35; out += '<text x="' + ax + '" y="' + (y - sub.fs * 0.3) + '" font-size="' + sub.fs + '" fill="' + tf + '" opacity=".92" text-anchor="' + anchor + '"' + dirA + tfil + '>' + zmEsc(ln) + '</text>'; }); }
   if (ctaH) {
     var cf = ctaH / 2.1, cw = zsTw(spec.cta, cf) + cf * 1.8, cy = y + hf.fs * 0.35, cx = al === "middle" ? ax - cw / 2 : (rtl ? ax - cw : ax);
     out += '<rect x="' + cx + '" y="' + cy + '" width="' + cw + '" height="' + ctaH + '" rx="' + ctaH / 2 + '" fill="' + p[2] + '"/><text x="' + (cx + cw / 2) + '" y="' + (cy + ctaH / 2 + cf * 0.34) + '" font-size="' + cf + '" font-weight="700" fill="' + zsReadable(p[2]) + '" text-anchor="middle"' + dirA + '>' + zmEsc(spec.cta) + '</text>';
@@ -4901,16 +4910,44 @@ function zsRender(spec, fmtKey, ctx) {
   if (F.circle) out += '</g>';
   return out + '</svg>';
 }
-/* local starter designs (used when the AI is offline, and as the base for variations) */
+/* local starter designs (used when the AI is offline, and as the base for variations): illustrated scenes picked from the brief words */
+var ZSC_KEYS = [
+  [/vision|eye|ophth|optic|tecnis|عين|نظر|بصر/i, ["lens", "bulbs", "portal"]], [/year|anniv|legacy|history|سنة|عام|ذكرى|تاريخ/i, ["numeral", "hourglass", "steps"]],
+  [/heart|cardio|قلب|رعاية/i, ["pulse", "shield", "bloom"]], [/grow|future|نمو|مستقبل|تطور/i, ["tree", "steps", "rocket"]],
+  [/hope|awareness|cancer|oncolog|توعية|أمل|سرطان|ورم/i, ["ribbon", "butterfly", "bloom"]], [/brain|neuro|glioma|alzheimer|مخ|أعصاب|عصب/i, ["brain", "portal", "bulbs"]],
+  [/ramadan|eid|رمضان|عيد/i, ["lantern", "crescent", "balloons"]], [/partner|team|together|شراكة|فريق|تعاون/i, ["puzzle", "bridge", "globe"]],
+  [/science|research|innovat|ابتكار|بحث|علم/i, ["atom", "dna", "molecule"]], [/launch|new product|جديد|إطلاق|اطلاق/i, ["rocket", "portal", "compass"]],
+  [/compet|limit|award|win|حدود|تحدي|مسابقة|جائزة/i, ["summit", "podium", "trophy"]], [/learn|educat|congress|conference|academy|مؤتمر|تعليم|ندوة/i, ["book", "bulbs", "globe"]],
+  [/bank|corporate|business|financ|بنك|شركة/i, ["skyline", "bridge", "compass"]], [/world|global|uae|egypt|الإمارات|مصر/i, ["globe", "sailboat", "bridge"]],
+  [/celebrat|party|gala|احتفال/i, ["balloons", "trophy", "bulbs"]], [/protect|safe|prevent|vaccin|حماية|وقاية|لقاح/i, ["shield", "bloom", "pulse"]],
+  [/women|wellness|health|صحة|سيدات/i, ["bloom", "pulse", "shield"]], [/diabet|سكر|insulin|pharma|drug|medic|دواء|علاج/i, ["capsule", "molecule", "pulse"]]
+];
+var ZSC_LINE = { hourglass: "Every minute counts", lens: "See what comes next", pulse: "Made with heart", tree: "Grow what matters", butterfly: "Change begins here", ribbon: "Stand with hope", numeral: "Years of trust", bridge: "Closing the distance", steps: "One step higher", portal: "A new chapter opens", compass: "Find your direction", puzzle: "The missing piece", lantern: "Light in every night", atom: "Where science begins", dna: "Written in all of us", summit: "Beyond the limit", skyline: "Built for tomorrow", book: "Learn. Share. Lead.", gears: "Precision in motion", podium: "Made to win", rocket: "Ready for launch", sailboat: "A journey worth taking", bloom: "Care that blossoms", shield: "Protection comes first", bulbs: "Ideas worth sharing", globe: "One world of care", brain: "The mind matters", balloons: "A reason to celebrate", crescent: "A season of light", trophy: "Excellence, recognised", molecule: "Science for people", capsule: "Take it to heart" };
+var ZSC_PRESETS = [
+  { sky: "dusk", ground: "hills", light: "rays", props: ["sparkles"] }, { sky: "night", ground: "stage", light: "spot", props: ["stars", "sparkles"] }, { sky: "dawn", ground: "dunes", light: "glow", props: ["birds", "petals"] },
+  { sky: "aurora", ground: "sea", light: "bokeh", props: ["sparkles", "bubbles"] }, { sky: "studio", ground: "city", light: "glow", props: ["confetti"] }, { sky: "paper", ground: "hills", light: "none", props: ["leaves", "butterflies"] }
+];
+function zscNormConcept(c) {
+  if (!c || typeof c !== "object") return null;
+  var t = (Array.isArray(c.touch) ? c.touch : []).map(function (x) { return x && typeof x === "object" ? { item: String(x.item || "").slice(0, 60), how: String(x.how || "").slice(0, 260) } : null; }).filter(function (x) { return x && x.how; }).slice(0, 8);
+  var o = { tagline: String(c.tagline || "").slice(0, 120), story: String(c.story || "").slice(0, 520), look: String(c.look || "").slice(0, 220), wow: String(c.wow || "").slice(0, 220), touch: t };
+  return o.tagline || o.story || o.look || o.wow || t.length ? o : null;
+}
 function zsLocalDesigns(o) {
-  var base = o.base || "#0d5fb3", cols = o.colors || [], proj = String(o.brief.project || o.brief.client || "").trim(), nm = o.item ? o.item.name : o.typeName;
-  var hl = [proj || nm, "Be part of it", proj ? "Made for " + (o.brief.client || "you") : "Made to be seen", (proj || nm) + " 2027", "Together we move", "Think different"];
-  var subs = [o.item ? o.item.name : "", o.brief.audience || "", o.brief.venue || "", o.brief.date || "", "", ""];
-  var out = [], i, c;
+  var base = o.base || "#0d5fb3", cols = o.colors || [], b = o.brief || {}, proj = String(b.project || b.client || "").trim(), nm = o.item ? o.item.name : o.typeName;
+  var txt = [b.client, b.project, b.audience, b.notes, nm].join(" "), heroes = [], i, c;
+  ZSC_KEYS.forEach(function (k) { if (k[0].test(txt)) k[1].forEach(function (h) { if (heroes.indexOf(h) < 0) heroes.push(h); }); });
+  ["bulbs", "portal", "compass", "steps", "bridge", "sailboat", "puzzle", "globe"].forEach(function (h) { if (heroes.indexOf(h) < 0) heroes.push(h); });
+  var num = (txt.match(/\b(\d{2,3})\b/) || [])[1] || "", out = [];
   for (i = 0; i < o.count; i++) {
+    var hero = heroes[i % heroes.length], pr = ZSC_PRESETS[i % ZSC_PRESETS.length], lightSky = pr.sky === "dawn" || pr.sky === "paper";
     c = cols.length ? cols[i % cols.length] : zsRot(base, (i * 47) % 360);
-    var dark = zsMix(c, "#0b1220", 0.78), light = zsMix(c, "#ffffff", 0.92), flip = i % 3 === 1, pal = flip ? [light, zsMix(c, "#0b1220", 0.8), c, zsRot(c, 35)] : [dark, "#ffffff", c, zsRot(c, 40 + i * 10)];
-    out.push({ name: "Starter " + (i + 1), idea: "Starter design built from " + (cols.length ? "the logo colours" : "the brief colours") + ". Edit it or ask the AI for real options.", headline: hl[i % hl.length], sub: subs[i % subs.length], cta: i % 2 ? "" : "Learn more", palette: pal, layout: ZS_LAYOUTS[(i * 3) % ZS_LAYOUTS.length], motif: ZS_MOTIFS[(i * 2 + 1) % 8], font: i % 3 === 2 ? "serif" : "bold", icon: true });
+    var pal = lightSky ? [zsMix(c, "#ffffff", 0.9), zsMix(c, "#0b1220", 0.82), zsMix(c, "#000000", 0.05), zsRot(c, 45)] : [zsMix(c, "#0b1220", 0.8), "#ffffff", c, zsRot(c, 40 + i * 10)];
+    var line = hero === "numeral" && num ? num + " years of trust" : ZSC_LINE[hero];
+    out.push({ name: (ZSC_HERO_LABEL[hero] || hero).replace(/ \(.*/, "") + " scene", idea: "Starter scene built from your brief words (" + (ZSC_HERO_LABEL[hero] || hero) + "). Press Generate when the AI is back for a full concept with story and touchpoints.",
+      tag: nm || proj, headline: line, sub: b.audience || b.venue || "", cta: "", palette: pal, layout: "scene", font: i % 3 === 2 ? "serif" : "bold", icon: false,
+      scene: { hero: hero, hero2: i % 2 ? heroes[(i + 3) % heroes.length] : "", sky: pr.sky, ground: pr.ground, light: pr.light, props: pr.props, num: num && hero === "numeral" ? num : "", flip: i % 2 === 1 },
+      concept: { tagline: line, story: "", look: "", wow: "", touch: [] } });
   }
   return out;
 }
@@ -4946,6 +4983,13 @@ function ZsDesignSvg(p) {
     return zsH("div", { className: "zs-dsvg", dangerouslySetInnerHTML: { __html: zsRender(p.spec, p.fmt, { logoUrl: u, glyph: p.ctx.glyph }) } });
   });
 }
+function ZsConcept(p) {
+  var c = p.c; if (!c || !(c.tagline || c.story || c.look || c.wow || (c.touch && c.touch.length))) return null;
+  var row = function (l, v) { return v ? zsH("p", { className: "zsc-row", dir: "auto" }, zsH("b", null, l), v) : null; };
+  return zsH("details", { className: "zsc-det", open: !!p.open, "data-testid": "zsc-concept" }, zsH("summary", null, "The concept"),
+    c.tagline ? zsH("p", { className: "zsc-tag", dir: "auto" }, c.tagline) : null, row("Story  ", c.story), row("Look  ", c.look), row("Wow moment  ", c.wow),
+    c.touch && c.touch.length ? zsH("div", { className: "zsc-touch" }, zsH("b", null, "How it lives in each item"), zsH("ul", null, c.touch.map(function (t, i) { return zsH("li", { key: i, dir: "auto" }, t.item ? zsH("strong", null, t.item + ": ") : null, t.how); }))) : null);
+}
 function ZsDesigns(p) {
   var designs = p.designs, sel = p.sel;
   var s1 = la.useState("all"), filt = s1[0], setFilt = s1[1];
@@ -4975,7 +5019,7 @@ function ZsDesigns(p) {
     zsH("div", { className: "zs-dgrid" }, shown.map(function (d) {
       return zsH("div", { key: d.id, className: "zs-dcard" + (d.fav ? " fav" : ""), "data-testid": "zs-dcard" },
         zsH("button", { type: "button", className: "zs-dthumb", onClick: function () { p.onEdit(d); }, "aria-label": "Open " + d.name }, zsH(ZsDesignSvg, { spec: d.spec, fmt: d.fmt, ctx: zsDesignCtx(d, p.assets, sel) })),
-        zsH("div", { className: "zs-dmeta" }, zsH("b", null, d.name), zsH("small", null, nameOf(d.k) + " · " + (ZS_FMT[d.fmt] || ZS_FMT.land).l + (d.local ? " · starter" : "")), d.idea ? zsH("p", { dir: "auto" }, d.idea) : null),
+        zsH("div", { className: "zs-dmeta" }, zsH("b", null, d.name), zsH("small", null, nameOf(d.k) + " · " + (ZS_FMT[d.fmt] || ZS_FMT.land).l + (d.local ? " · starter" : "")), d.idea ? zsH("p", { dir: "auto" }, d.idea) : null, zsH(ZsConcept, { c: d.concept })),
         zsH("div", { className: "zs-dact" },
           zsH("button", { type: "button", className: "btn btn-sm" + (d.fav ? " btn-primary" : ""), onClick: function () { p.onFav(d); }, "aria-pressed": !!d.fav, "data-testid": "zs-d-fav" }, d.fav ? "Chosen" : "Choose"),
           zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { p.onEdit(d); }, "data-testid": "zs-d-edit" }, "Edit"),
@@ -5002,18 +5046,20 @@ function ZsDesignEditor(p) {
   var pals = ["Background", "Text", "Accent", "Accent 2"];
   return zsH(Ln, { title: "Edit design: " + d.name, onClose: p.onClose, wide: true },
     zsH("div", { className: "zs-ded", "data-testid": "zs-editor" },
-      zsH("div", { className: "zs-dprev" }, zsH(ZsDesignSvg, { spec: sp, fmt: d.fmt, ctx: ctx }), d.idea ? zsH("p", { className: "hint", dir: "auto" }, d.idea) : null),
+      zsH("div", { className: "zs-dprev" }, zsH(ZsDesignSvg, { spec: sp, fmt: d.fmt, ctx: ctx }), d.idea ? zsH("p", { className: "hint", dir: "auto" }, d.idea) : null, zsH(ZsConcept, { c: d.concept, open: true })),
       zsH("div", { className: "zs-form" },
+        sp.layout === "scene" ? zsFld("Eyebrow (small line above the headline)", zsH("input", { dir: "auto", value: sp.tag || "", maxLength: 40, onChange: function (e) { setSp("tag", e.target.value); }, "data-testid": "zs-e-tag" })) : null,
         zsFld("Headline", zsH("textarea", { rows: 2, dir: "auto", value: sp.headline, onChange: function (e) { setSp("headline", e.target.value); }, "data-testid": "zs-e-headline" })),
         zsFld("Supporting line", zsH("textarea", { rows: 2, dir: "auto", value: sp.sub, onChange: function (e) { setSp("sub", e.target.value); } })),
         zsFld("Button / call to action", zsH("input", { dir: "auto", value: sp.cta, onChange: function (e) { setSp("cta", e.target.value); } })),
         zsH("div", { className: "zs-pal" }, pals.map(function (n, i) { return zsH("label", { key: n }, n, zsH("input", { type: "color", value: sp.palette[i], onChange: function (e) { setPal(i, e.target.value); } })); })),
         zsH("div", { className: "zs-two" },
-          zsFld("Layout", zsH("select", { value: sp.layout, onChange: function (e) { setSp("layout", e.target.value); }, "data-testid": "zs-e-layout" }, ZS_LAYOUTS.map(function (x) { return zsH("option", { key: x, value: x }, x); }))),
+          zsFld("Layout", zsH("select", { value: sp.layout, onChange: function (e) { var v = e.target.value; setD(function (c) { var n = Object.assign({}, c), s2 = Object.assign({}, c.spec); s2.layout = v; if (v === "scene" && !s2.scene) s2.scene = zscNormScene({}, 0); n.spec = s2; return n; }); }, "data-testid": "zs-e-layout" }, ZS_LAYOUTS.map(function (x) { return zsH("option", { key: x, value: x }, x === "scene" ? "scene (illustrated)" : x); }))),
           zsFld("Pattern", zsH("select", { value: sp.motif, onChange: function (e) { setSp("motif", e.target.value); } }, ZS_MOTIFS.map(function (x) { return zsH("option", { key: x, value: x }, x); })))),
         zsH("div", { className: "zs-two" },
           zsFld("Type style", zsH("select", { value: sp.font, onChange: function (e) { setSp("font", e.target.value); } }, [["bold", "Bold sans"], ["serif", "Elegant serif"], ["clean", "Light and clean"]].map(function (x) { return zsH("option", { key: x[0], value: x[0] }, x[1]); }))),
           zsFld("Format", zsH("select", { value: d.fmt, onChange: function (e) { setD(Object.assign({}, d, { fmt: e.target.value })); } }, Object.keys(ZS_FMT).map(function (x) { return zsH("option", { key: x, value: x }, ZS_FMT[x].l); })))),
+        sp.layout === "scene" && sp.scene ? zsH(ZsSceneControls, { sc: sp.scene, onChange: function (n) { setSp("scene", n); } }) : null,
         zsH("label", { className: "zs-check" }, zsH("input", { type: "checkbox", checked: sp.icon, onChange: function (e) { setSp("icon", e.target.checked); } }), "Use the item icon in the pattern"),
         logos.length ? zsH("div", { className: "zs-form" },
           zsFld("Logo", zsH("select", { value: lg ? lg.id : "", onChange: function (e) { if (!e.target.value) setSp("logo", null); else setLogo({ id: e.target.value }); }, "data-testid": "zs-e-logo" }, [zsH("option", { key: "n", value: "" }, "No logo")].concat(logos.map(function (a) { return zsH("option", { key: a.id, value: a.id }, a.label); })))),
@@ -5192,7 +5238,7 @@ function ZsMkTab(p) {
   }
   function make(tpl) {
     var stamp = Date.now(), list = specsFor(6).map(function (o, i) {
-      var sp = JSON.parse(JSON.stringify(o.spec)); if (logoA && !sp.logo) sp.logo = { id: logoA.id, at: "tl", size: 20, plate: false };
+      var sp = JSON.parse(JSON.stringify(o.spec)); if (logoA && !sp.logo) sp.logo = { id: logoA.id, at: "tl", size: 20, plate: sp.layout === "scene" };
       return { id: "m" + stamp.toString(36) + i, tpl: tpl.id, k: scope, name: o.name, spec: sp, fav: false, tint: false, ts: stamp };
     });
     var next = list.concat(mockups); while (next.length > 36) { var di = -1; for (var q = next.length - 1; q >= 0; q--) if (!next[q].fav) { di = q; break; } if (di < 0) break; next.splice(di, 1); }
@@ -6176,7 +6222,7 @@ function Zt3Tab(p) {
   function recsFor(s, haveCount) {
     var plan = plans[s.k]; if (!plan || plan.kind === "none") return []; var logoA = logoFor(s.k), sps = specsFor(s.k, plan.picks.length), stamp = Date.now();
     return plan.picks.slice(haveCount || 0).map(function (pk, i) {
-      var j = i + (haveCount || 0), sp = JSON.parse(JSON.stringify(sps[j % sps.length].spec)); if (logoA && !sp.logo) sp.logo = { id: logoA.id, at: "tl", size: 20, plate: false };
+      var j = i + (haveCount || 0), sp = JSON.parse(JSON.stringify(sps[j % sps.length].spec)); if (logoA && !sp.logo) sp.logo = { id: logoA.id, at: "tl", size: 20, plate: sp.layout === "scene" };
       return { id: zt3Rid(), kind: "3d", b: pk.b, v: pk.v, cw: j % 3, o: {}, k: s.k, name: sps[j % sps.length].name, spec: sp, fav: false, ts: stamp + j };
     });
   }
@@ -6227,6 +6273,401 @@ function Zt3Tab(p) {
       zsH("summary", null, "Classic photo templates (real stands photographed in white)"),
       zsH(ZsMkTab, { mockups: legacy, sel: p.sel, assets: p.assets, designs: p.designs, type: p.type, brief: p.brief, scope: p.scope, setScope: p.setScope, toast: p.toast, onChange: function (nl) { commit(my, nl); } })),
     view ? zsH(Zt3Viewer, { rec: view, logoA: logoFor(view.k), glyph: zt3GlyphOf(sel, view.k), name: nameOf(view.k), toast: p.toast, onClose: function () { setView(null); }, onSave: saveRec }) : null);
+}
+
+/* ---------- MINZy Studio: illustrated concept scenes, part 1: the hero illustrations (zsc) ---------- */
+function zscRnd(seed) { var s = (seed >>> 0) || 1; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+function zscN(v) { return Math.round(v * 10) / 10; }
+function zscSpark(cx, cy, r, fill, op) { return '<path d="M' + cx + ' ' + (cy - r) + 'Q' + cx + ' ' + cy + ' ' + (cx + r) + ' ' + cy + 'Q' + cx + ' ' + cy + ' ' + cx + ' ' + (cy + r) + 'Q' + cx + ' ' + cy + ' ' + (cx - r) + ' ' + cy + 'Q' + cx + ' ' + cy + ' ' + cx + ' ' + (cy - r) + 'Z" fill="' + fill + '" opacity="' + (op == null ? 1 : op) + '"/>'; }
+function zscStarPts(cx, cy, R, r, n, rot) { var pts = [], i; for (i = 0; i < n * 2; i++) { var a = rot + i * Math.PI / n, d = i % 2 ? r : R; pts.push(zscN(cx + Math.cos(a) * d) + "," + zscN(cy + Math.sin(a) * d)); } return pts.join(" "); }
+function zscGear(cx, cy, R, r, n, hole) {
+  var pts = [], i, st = Math.PI * 2 / n;
+  for (i = 0; i < n; i++) { var a = i * st, k = [-0.28, -0.16, 0.16, 0.28], rr = [r, R, R, r]; k.forEach(function (q, j) { var an = a + q * st * 1.6; pts.push((j ? "L" : (i ? "L" : "M")) + zscN(cx + Math.cos(an) * rr[j]) + " " + zscN(cy + Math.sin(an) * rr[j])); }); }
+  return pts.join("") + "Z" + 'M' + (cx + hole) + ' ' + cy + 'A' + hole + ' ' + hole + ' 0 1 0 ' + (cx - hole) + ' ' + cy + 'A' + hole + ' ' + hole + ' 0 1 0 ' + (cx + hole) + ' ' + cy + 'Z';
+}
+function zscPiece(x, y, s, e) {
+  var P = [[x, y], [x + s, y], [x + s, y + s], [x, y + s]], d = "M" + x + " " + y, i, r = s * 0.17;
+  for (i = 0; i < 4; i++) {
+    var p = P[i], q = P[(i + 1) % 4], dx = (q[0] - p[0]) / s, dy = (q[1] - p[1]) / s, t = e[i];
+    var ax = p[0] + dx * s * 0.36, ay = p[1] + dy * s * 0.36, bx = p[0] + dx * s * 0.64, by = p[1] + dy * s * 0.64;
+    d += "L" + zscN(ax) + " " + zscN(ay);
+    if (t) d += "A" + zscN(r) + " " + zscN(r) + " 0 1 " + (t > 0 ? 1 : 0) + " " + zscN(bx) + " " + zscN(by);
+    d += "L" + q[0] + " " + q[1];
+  }
+  return d + "Z";
+}
+var ZSC_H = {};
+ZSC_H.hourglass = function (K) {
+  var body = "M112 66H288C288 148 236 176 216 200C236 224 288 252 288 334H112C112 252 164 224 184 200C164 176 112 148 112 66Z", cl = K.clip(body), sand = K.g(K.l, K.b), fr = K.g(K.a, K.a2), i, s = "";
+  s += '<path d="' + body + '" fill="#ffffff" fill-opacity=".14"/><g clip-path="url(#' + cl + ')"><path d="M104 118Q200 154 296 118V210H104Z" fill="' + sand + '"/><path d="M104 334Q200 236 296 334Z" fill="' + sand + '"/><rect x="196.5" y="198" width="7" height="96" fill="' + sand + '"/>';
+  for (i = 0; i < 5; i++) s += '<circle cx="' + (200 + (i % 2 ? 4 : -4)) + '" cy="' + (214 + i * 17) + '" r="2.6" fill="' + K.l + '"/>';
+  s += '</g><path d="' + body + '" fill="none" stroke="#ffffff" stroke-opacity=".8" stroke-width="5" stroke-linejoin="round"/><path d="M130 86C130 146 166 172 188 194" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="8" stroke-linecap="round"/>';
+  s += '<rect x="92" y="66" width="10" height="268" rx="5" fill="' + fr + '"/><rect x="298" y="66" width="10" height="268" rx="5" fill="' + fr + '"/><rect x="84" y="40" width="232" height="30" rx="15" fill="' + fr + '"/><rect x="84" y="330" width="232" height="30" rx="15" fill="' + fr + '"/><rect x="100" y="46" width="200" height="6" rx="3" fill="#ffffff" opacity=".35"/>';
+  return s;
+};
+ZSC_H.lens = function (K) {
+  var i, s = "", iris = K.rg(K.l, K.a2, 200, 200, 84, 1, 1);
+  s += '<ellipse cx="200" cy="200" rx="196" ry="56" fill="none" stroke="' + K.b + '" stroke-width="3" stroke-opacity=".55" transform="rotate(-18 200 200)" stroke-dasharray="2 9"/>';
+  s += '<path d="M24 200Q200 52 376 200Q200 348 24 200Z" fill="#ffffff" fill-opacity=".96"/><path d="M24 200Q200 52 376 200Q200 348 24 200Z" fill="' + K.rg("#ffffff", K.l, 200, 200, 190, 0, 0.55) + '"/>';
+  s += '<circle cx="200" cy="200" r="86" fill="' + iris + '"/><circle cx="200" cy="200" r="86" fill="none" stroke="' + K.a2 + '" stroke-width="5"/>';
+  for (i = 0; i < 28; i++) { var a = i * Math.PI / 14; s += '<line x1="' + zscN(200 + Math.cos(a) * 34) + '" y1="' + zscN(200 + Math.sin(a) * 34) + '" x2="' + zscN(200 + Math.cos(a) * 82) + '" y2="' + zscN(200 + Math.sin(a) * 82) + '" stroke="' + K.b + '" stroke-width="2.4" opacity=".55"/>'; }
+  s += '<circle cx="200" cy="200" r="60" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="3"/><circle cx="200" cy="200" r="34" fill="#0b1220"/><circle cx="172" cy="172" r="15" fill="#ffffff" opacity=".92"/><circle cx="226" cy="230" r="6" fill="#ffffff" opacity=".6"/>';
+  s += '<path d="M24 200Q200 52 376 200" fill="none" stroke="' + K.a2 + '" stroke-width="12" stroke-linecap="round"/><path d="M24 200Q200 348 376 200" fill="none" stroke="' + K.a2 + '" stroke-width="7" stroke-linecap="round" opacity=".7"/>';
+  s += '<path d="M60 160Q120 112 176 96" fill="none" stroke="' + K.a2 + '" stroke-width="5" stroke-linecap="round" opacity=".0"/>';
+  return s;
+};
+ZSC_H.pulse = function (K) {
+  var h = "M200 344C70 252 40 156 96 106C146 62 188 92 200 128C212 92 254 62 304 106C360 156 330 252 200 344Z";
+  return '<path d="' + h + '" fill="' + K.rg(K.l, K.a, 150, 120, 230, 1, 1) + '"/><path d="' + h + '" fill="' + K.g(K.a, K.a2) + '" opacity=".55"/><path d="M110 130C120 108 150 96 172 112" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="12" stroke-linecap="round"/>'
+    + '<path d="M16 214H118L146 214L168 150L202 292L228 188L248 214H384" fill="none" stroke="' + K.b + '" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/><path d="M16 214H118L146 214L168 150L202 292L228 188L248 214H384" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="384" cy="214" r="9" fill="#ffffff"/>';
+};
+ZSC_H.tree = function (K) {
+  var i, s = "", tr = zsMix(K.a2, "#000000", 0.35), cn = [[200, 140, 92], [124, 188, 70], [276, 188, 70], [200, 232, 66], [104, 126, 46], [296, 126, 46], [200, 70, 52], [150, 90, 50], [250, 90, 50]], rnd = zscRnd(11);
+  s += '<path d="M180 350C188 290 184 250 164 206L238 206C216 250 212 290 222 350Z" fill="' + K.g(tr, zsMix(tr, "#000000", 0.4), { x2: 1, y2: 0 }) + '"/><path d="M164 350C176 340 190 340 196 350M214 350C226 340 242 342 252 352" fill="none" stroke="' + tr + '" stroke-width="9" stroke-linecap="round"/>';
+  s += '<path d="M200 270C182 250 170 236 150 226M204 258C222 242 240 232 258 222" fill="none" stroke="' + tr + '" stroke-width="8" stroke-linecap="round"/>';
+  cn.forEach(function (c, j) { s += '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="' + c[2] + '" fill="' + K.g(zsMix(K.a, "#ffffff", 0.18 + (j % 3) * 0.06), K.a2) + '"/>'; });
+  cn.slice(0, 4).forEach(function (c) { s += '<circle cx="' + (c[0] - c[2] * 0.25) + '" cy="' + (c[1] - c[2] * 0.3) + '" r="' + c[2] * 0.55 + '" fill="#ffffff" opacity=".08"/>'; });
+  for (i = 0; i < 34; i++) { var a = rnd() * 6.283, d = Math.sqrt(rnd()) * 118, x = 200 + Math.cos(a) * d * 1.1, y = 150 + Math.sin(a) * d * 0.9, r = 3 + rnd() * 4.5; s += '<circle cx="' + zscN(x) + '" cy="' + zscN(y) + '" r="' + zscN(r * 2.6) + '" fill="' + K.b + '" opacity=".25"/><circle cx="' + zscN(x) + '" cy="' + zscN(y) + '" r="' + zscN(r) + '" fill="' + (i % 3 ? K.l : "#ffffff") + '"/>'; }
+  return s;
+};
+ZSC_H.butterfly = function (K) {
+  var up = "M200 204C150 70 40 40 26 120C14 186 100 222 200 208Z", lo = "M200 210C122 222 66 284 106 336C146 372 190 296 200 218Z", s = "", wg = K.g(K.a, K.b, { x1: 0, y1: 0, x2: 1, y2: 1 }), wg2 = K.g(K.b, K.a, { x1: 0, y1: 0, x2: 1, y2: 1 });
+  function wing() { return '<path d="' + up + '" fill="' + wg + '"/><path d="' + lo + '" fill="' + wg2 + '"/><path d="' + up + '" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="3"/><path d="' + lo + '" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="3"/><circle cx="92" cy="118" r="26" fill="#ffffff" opacity=".28"/><circle cx="92" cy="118" r="12" fill="#ffffff" opacity=".55"/><circle cx="62" cy="150" r="9" fill="#ffffff" opacity=".4"/><circle cx="124" cy="296" r="15" fill="#ffffff" opacity=".35"/><path d="M200 206C150 160 100 130 40 122M200 208C150 190 90 190 44 170M200 214C160 250 130 280 112 318" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="2.4"/>'; }
+  s += wing() + '<g transform="translate(400 0) scale(-1 1)">' + wing() + '</g>';
+  s += '<ellipse cx="200" cy="232" rx="10" ry="84" fill="' + K.d + '"/><circle cx="200" cy="140" r="13" fill="' + K.d + '"/><path d="M196 130C184 96 168 84 150 80M204 130C216 96 232 84 250 80" fill="none" stroke="' + K.d + '" stroke-width="4" stroke-linecap="round"/><circle cx="150" cy="80" r="6" fill="' + K.d + '"/><circle cx="250" cy="80" r="6" fill="' + K.d + '"/>';
+  return s;
+};
+ZSC_H.ribbon = function (K) {
+  var d = "M200 138C150 40 74 92 108 164C134 218 206 252 262 346", gr = K.g(K.l, K.a), s = "";
+  function half() { return '<path d="' + d + '" fill="none" stroke="' + K.a2 + '" stroke-width="54" stroke-linecap="round" stroke-linejoin="round" opacity=".5" transform="translate(5 8)"/><path d="' + d + '" fill="none" stroke="' + K.a + '" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/><path d="' + d + '" fill="none" stroke="' + K.l + '" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" opacity=".6" transform="translate(-9 -4)"/>'; }
+  s += half() + '<g transform="translate(400 0) scale(-1 1)">' + half() + '</g>';
+  return s;
+};
+ZSC_H.numeral = function (K) {
+  var t = String(K.num || "25").slice(0, 4), n = t.length, fs = n <= 1 ? 340 : n === 2 ? 270 : n === 3 ? 196 : 152, i, s = "", y = 200 + fs * 0.36;
+  for (i = 16; i >= 1; i--) s += '<text x="' + (200 + i * 0.9) + '" y="' + (y + i * 1.1) + '" font-size="' + fs + '" font-weight="900" text-anchor="middle" fill="' + zsMix(K.a2, "#000000", 0.15 + i * 0.012) + '">' + zmEsc(t) + '</text>';
+  s += '<text x="200" y="' + y + '" font-size="' + fs + '" font-weight="900" text-anchor="middle" fill="' + K.g(K.l, K.a) + '" stroke="#ffffff" stroke-opacity=".55" stroke-width="3">' + zmEsc(t) + '</text>';
+  s += '<text x="200" y="' + (y - 4) + '" font-size="' + fs + '" font-weight="900" text-anchor="middle" fill="none" stroke="' + K.b + '" stroke-opacity=".5" stroke-width="2" stroke-dasharray="1 7" stroke-linecap="round">' + zmEsc(t) + '</text>';
+  return s + zscSpark(70, 70, 22, "#ffffff", 0.9) + zscSpark(340, 110, 14, K.l, 0.9);
+};
+ZSC_H.bridge = function (K) {
+  var i, s = "", sd = K.g(K.a, K.a2), deck = 272;
+  s += '<rect x="86" y="118" width="26" height="232" fill="' + sd + '"/><rect x="288" y="118" width="26" height="232" fill="' + sd + '"/><rect x="80" y="108" width="38" height="16" rx="3" fill="' + K.l + '"/><rect x="282" y="108" width="38" height="16" rx="3" fill="' + K.l + '"/>';
+  s += '<path d="M14 ' + (deck - 6) + 'L99 116M301 116L386 ' + (deck - 6) + '" stroke="' + K.b + '" stroke-width="5" fill="none"/><path d="M99 116Q200 396 301 116" fill="none" stroke="' + K.b + '" stroke-width="6"/>';
+  for (i = 1; i < 14; i++) { var t = i / 14, x = (1 - t) * (1 - t) * 99 + 2 * (1 - t) * t * 200 + t * t * 301, y = (1 - t) * (1 - t) * 116 + 2 * (1 - t) * t * 396 + t * t * 116; s += '<line x1="' + zscN(x) + '" y1="' + zscN(y) + '" x2="' + zscN(x) + '" y2="' + deck + '" stroke="' + K.l + '" stroke-width="2.2" opacity=".8"/>'; }
+  s += '<rect x="0" y="' + deck + '" width="400" height="16" rx="4" fill="' + K.g(K.l, K.a) + '"/><rect x="0" y="' + (deck + 16) + '" width="400" height="5" fill="' + K.a2 + '" opacity=".6"/>';
+  s += '<circle cx="99" cy="112" r="6" fill="#ffffff"/><circle cx="301" cy="112" r="6" fill="#ffffff"/>';
+  return s;
+};
+ZSC_H.steps = function (K) {
+  var i, s = "", sun = K.rg("#ffffff", K.b, 318, 96, 96, 1, 0);
+  s += '<circle cx="318" cy="96" r="96" fill="' + sun + '"/><circle cx="318" cy="96" r="42" fill="' + K.g("#ffffff", K.b) + '"/>';
+  for (i = 0; i < 6; i++) { var x = 30 + i * 54, y = 332 - i * 40; s += '<rect x="' + x + '" y="' + y + '" width="56" height="' + (352 - y) + '" fill="' + K.g(zsMix(K.a, "#000000", 0.12 + i * 0.03), K.a2) + '"/><rect x="' + x + '" y="' + y + '" width="56" height="14" fill="' + K.l + '" opacity="' + (0.95 - i * 0.04) + '"/>'; }
+  s += '<g transform="translate(150 190)"><circle cx="0" cy="-34" r="11" fill="' + K.d + '"/><path d="M-11 -20Q0 -26 11 -20L14 18H5L0 6L-5 18H-14Z" fill="' + K.d + '"/></g>';
+  s += '<path d="M290 150L308 162L300 140Z" fill="' + K.l + '" opacity="0"/>' + zscSpark(250, 70, 14, "#ffffff", 0.9);
+  return s;
+};
+ZSC_H.portal = function (K) {
+  var arch = "M96 350V176A104 104 0 0 1 304 176V350Z", inner = "M122 350V178A78 78 0 0 1 278 178V350Z", s = "";
+  s += '<path d="M60 356L140 300H260L340 356Z" fill="' + K.rg("#ffffff", K.b, 200, 330, 160, 0.5, 0) + '"/>';
+  s += '<path d="' + arch + '" fill="' + K.g(K.a, K.a2) + '"/><path d="' + inner + '" fill="' + K.rg("#ffffff", K.b, 200, 220, 130, 1, 1) + '"/>';
+  s += '<path d="M150 350L186 196H214L250 350Z" fill="#ffffff" opacity=".28"/><path d="M96 350V176A104 104 0 0 1 304 176" fill="none" stroke="' + K.l + '" stroke-width="5" opacity=".7"/>';
+  s += '<g transform="translate(200 300)"><circle cx="0" cy="-44" r="10" fill="' + K.d + '"/><path d="M-10 -30Q0 -36 10 -30L13 14H4L0 2L-4 14H-13Z" fill="' + K.d + '"/></g>';
+  s += '<rect x="76" y="346" width="248" height="14" rx="4" fill="' + K.a2 + '"/>' + zscSpark(330, 120, 16, "#ffffff", 0.85) + zscSpark(70, 100, 12, K.l, 0.85);
+  return s;
+};
+ZSC_H.compass = function (K) {
+  var i, s = "", ring = K.g(K.l, K.a2, { x1: 0, y1: 0, x2: 1, y2: 1 });
+  s += '<circle cx="200" cy="200" r="156" fill="' + ring + '"/><circle cx="200" cy="200" r="132" fill="' + K.d + '"/><circle cx="200" cy="200" r="132" fill="' + K.rg(K.a, K.d, 200, 200, 132, 0.4, 0) + '"/>';
+  for (i = 0; i < 48; i++) { var a = i * Math.PI / 24, l = i % 6 === 0 ? 24 : i % 2 ? 9 : 14; s += '<line x1="' + zscN(200 + Math.cos(a) * (128 - l)) + '" y1="' + zscN(200 + Math.sin(a) * (128 - l)) + '" x2="' + zscN(200 + Math.cos(a) * 126) + '" y2="' + zscN(200 + Math.sin(a) * 126) + '" stroke="' + K.l + '" stroke-width="' + (i % 6 === 0 ? 4 : 2) + '" opacity=".85"/>'; }
+  s += '<g transform="rotate(38 200 200)"><path d="M200 70L222 200L200 200Z" fill="' + K.b + '"/><path d="M200 70L178 200L200 200Z" fill="' + zsMix(K.b, "#ffffff", 0.35) + '"/><path d="M200 330L222 200L200 200Z" fill="' + K.l + '" opacity=".85"/><path d="M200 330L178 200L200 200Z" fill="#ffffff" opacity=".6"/></g><circle cx="200" cy="200" r="13" fill="' + K.g("#ffffff", K.l) + '"/><circle cx="200" cy="200" r="5" fill="' + K.d + '"/>';
+  s += '<text x="200" y="86" font-size="26" font-weight="800" text-anchor="middle" fill="' + K.l + '">N</text>';
+  return s;
+};
+ZSC_H.puzzle = function (K) {
+  var S = 128, s = "";
+  function pc(x, y, e, c, rot, dx) { return '<g transform="' + (rot ? 'rotate(' + rot + ' ' + (x + S / 2) + ' ' + (y + S / 2) + ')' : '') + '"><path d="' + zscPiece(x, y, S, e) + '" fill="' + c + '" transform="translate(5 8)" opacity=".3"/><path d="' + zscPiece(x, y, S, e) + '" fill="' + c + '"/><path d="' + zscPiece(x, y, S, e) + '" fill="none" stroke="#ffffff" stroke-opacity=".4" stroke-width="3"/></g>'; }
+  s += pc(40, 70, [0, 1, 1, 0], K.g(K.a, K.a2));
+  s += pc(168, 70, [0, 0, -1, -1], K.g(K.b, K.b2));
+  s += pc(40, 198, [-1, 1, 0, 0], K.g(zsMix(K.a, "#ffffff", 0.25), K.a));
+  s += pc(212, 252, [1, 0, 0, 0], K.g(K.l, "#ffffff"), 14);
+  s += zscSpark(330, 118, 22, "#ffffff", 0.9) + zscSpark(300, 214, 11, K.l, 0.9);
+  return s;
+};
+ZSC_H.lantern = function (K) {
+  var body = "M130 132C86 190 86 252 130 304H270C314 252 314 190 270 132Z", s = "", gl = K.rg("#ffffff", K.b, 200, 218, 110, 1, 0.85);
+  s += '<line x1="200" y1="0" x2="200" y2="64" stroke="' + K.l + '" stroke-width="4"/><circle cx="200" cy="64" r="12" fill="' + K.b + '"/><circle cx="200" cy="218" r="190" fill="' + K.rg(K.b, K.b, 200, 218, 190, 0.35, 0) + '"/>';
+  s += '<path d="M146 112H254L274 138H126Z" fill="' + K.g(K.a, K.a2) + '"/><path d="M178 84H222L254 112H146Z" fill="' + K.g(K.l, K.a) + '"/>';
+  s += '<path d="' + body + '" fill="' + gl + '"/><path d="' + body + '" fill="none" stroke="' + K.a + '" stroke-width="8"/>';
+  s += '<path d="M200 138C170 190 170 252 200 304M200 138C230 190 230 252 200 304M128 214H272" fill="none" stroke="' + K.a2 + '" stroke-width="5" opacity=".75"/>';
+  s += '<path d="M126 304H274L256 338H144Z" fill="' + K.g(K.a, K.a2) + '"/><path d="M178 338H222L200 372Z" fill="' + K.b + '"/><circle cx="200" cy="222" r="26" fill="#ffffff" opacity=".85"/>';
+  return s;
+};
+ZSC_H.atom = function (K) {
+  var s = "", i, ang = [0, 60, 120], tt = [0.6, 2.4, 4.4];
+  s += '<circle cx="200" cy="200" r="150" fill="' + K.rg(K.b, K.b, 200, 200, 150, 0.22, 0) + '"/>';
+  ang.forEach(function (a, j) { s += '<ellipse cx="200" cy="200" rx="172" ry="62" fill="none" stroke="' + (j % 2 ? K.b : K.a) + '" stroke-width="6" transform="rotate(' + a + ' 200 200)"/>'; });
+  ang.forEach(function (a, j) { var t = tt[j], x = 172 * Math.cos(t), y = 62 * Math.sin(t), r = a * Math.PI / 180, px = 200 + x * Math.cos(r) - y * Math.sin(r), py = 200 + x * Math.sin(r) + y * Math.cos(r); s += '<circle cx="' + zscN(px) + '" cy="' + zscN(py) + '" r="17" fill="' + K.b + '" opacity=".3"/><circle cx="' + zscN(px) + '" cy="' + zscN(py) + '" r="11" fill="' + K.g("#ffffff", K.l) + '"/>'; });
+  return s + '<circle cx="200" cy="200" r="34" fill="' + K.rg("#ffffff", K.a, 190, 190, 40, 1, 1) + '"/><circle cx="188" cy="188" r="9" fill="#ffffff" opacity=".8"/>';
+};
+ZSC_H.dna = function (K) {
+  var i, s = "", N = 30, p1 = [], p2 = [], rows = [];
+  for (i = 0; i <= N; i++) { var t = i * 0.42, y = 30 + i * (330 / N), x1 = 200 + 82 * Math.sin(t), x2 = 200 - 82 * Math.sin(t), z = Math.cos(t); rows.push([x1, x2, y, z]); }
+  rows.forEach(function (r) { s += '<line x1="' + zscN(r[0]) + '" y1="' + zscN(r[2]) + '" x2="' + zscN(r[1]) + '" y2="' + zscN(r[2]) + '" stroke="' + K.l + '" stroke-width="5" opacity="' + (0.35 + Math.abs(r[3]) * 0.4) + '" stroke-linecap="round"/>'; });
+  function strand(idx, c) { var d = ""; rows.forEach(function (r, j) { d += (j ? "L" : "M") + zscN(r[idx]) + " " + zscN(r[2]); }); return '<path d="' + d + '" fill="none" stroke="' + c + '" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'; }
+  s += strand(0, K.a) + strand(1, K.b);
+  rows.forEach(function (r, j) { if (j % 2 === 0) s += '<circle cx="' + zscN(r[0]) + '" cy="' + zscN(r[2]) + '" r="' + zscN(9 + r[3] * 3) + '" fill="' + K.g("#ffffff", K.a) + '"/><circle cx="' + zscN(r[1]) + '" cy="' + zscN(r[2]) + '" r="' + zscN(9 - r[3] * 3) + '" fill="' + K.g("#ffffff", K.b) + '"/>'; });
+  return '<g transform="rotate(16 200 200)">' + s + '</g>';
+};
+ZSC_H.summit = function (K) {
+  var s = "", rnd = zscRnd(5);
+  s += '<path d="M-10 352L108 178L176 262L268 94L410 352Z" fill="' + K.g(K.a, K.a2) + '"/><path d="M268 94L232 168L254 158L268 184L284 156L306 170Z" fill="#ffffff" opacity=".95"/><path d="M268 94L300 352H410Z" fill="#000000" opacity=".16"/>';
+  s += '<path d="M108 178L84 214L100 208L110 226L124 206L136 214Z" fill="#ffffff" opacity=".9"/><path d="M-10 352L96 232L210 352Z" fill="' + K.g(K.a2, K.d) + '"/><path d="M96 232L130 352H210Z" fill="#000000" opacity=".18"/>';
+  s += '<line x1="268" y1="94" x2="268" y2="30" stroke="' + K.l + '" stroke-width="4"/><path d="M270 32L318 46L270 62Z" fill="' + K.b + '"/>' + zscSpark(70, 70, 14, "#ffffff", 0.9) + zscSpark(350, 60, 10, K.l, 0.9);
+  return s;
+};
+ZSC_H.skyline = function (K) {
+  var s = "", x = 0, rnd = zscRnd(21), i, B = [];
+  while (x < 400) { var w = 28 + rnd() * 26, h = 90 + rnd() * 190; B.push([x, w, h]); x += w + 3; }
+  B.forEach(function (b, j) { var y = 352 - b[2]; s += '<rect x="' + zscN(b[0]) + '" y="' + zscN(y) + '" width="' + zscN(b[1]) + '" height="' + zscN(b[2]) + '" fill="' + K.g(zsMix(K.a2, K.d, 0.3 + (j % 3) * 0.12), K.d) + '"/>'; for (i = 0; i < b[2] / 18; i++) for (var q = 0; q < b[1] / 12 - 1; q++) if (rnd() > 0.45) s += '<rect x="' + zscN(b[0] + 6 + q * 12) + '" y="' + zscN(y + 8 + i * 17) + '" width="6" height="8" fill="' + (rnd() > 0.5 ? K.b : K.l) + '" opacity="' + zscN(0.5 + rnd() * 0.5) + '"/>'; });
+  var tall = B.slice().sort(function (a, b) { return b[2] - a[2]; })[0];
+  return s + '<line x1="' + zscN(tall[0] + tall[1] / 2) + '" y1="' + (352 - tall[2]) + '" x2="' + zscN(tall[0] + tall[1] / 2) + '" y2="' + (352 - tall[2] - 36) + '" stroke="' + K.l + '" stroke-width="3"/><circle cx="' + zscN(tall[0] + tall[1] / 2) + '" cy="' + (352 - tall[2] - 38) + '" r="5" fill="' + K.b + '"/>';
+};
+ZSC_H.book = function (K) {
+  var s = "", i, pg = K.g("#ffffff", zsMix(K.l, "#ffffff", 0.4), { x1: 0, y1: 0, x2: 1, y2: 0 }), pr = K.g(zsMix(K.l, "#ffffff", 0.4), "#ffffff", { x1: 0, y1: 0, x2: 1, y2: 0 });
+  s += '<path d="M200 128C160 56 120 24 96 48C140 74 156 100 156 140Z" fill="' + K.b + '" opacity=".0"/>';
+  s += '<path d="M200 340C150 306 78 304 30 326V176C78 152 150 152 200 184Z" fill="' + K.a2 + '"/><path d="M200 340C250 306 322 304 370 326V176C322 152 250 152 200 184Z" fill="' + K.a2 + '"/>';
+  s += '<path d="M200 322C152 290 84 288 40 306V162C84 140 152 140 200 172Z" fill="' + pg + '"/><path d="M200 322C248 290 316 288 360 306V162C316 140 248 140 200 172Z" fill="' + pr + '"/>';
+  for (i = 0; i < 6; i++) { var y = 178 + i * 18; s += '<path d="M54 ' + (y - 6) + 'C100 ' + (y - 22) + ' 160 ' + (y - 6) + ' 188 ' + (y + 14) + '" fill="none" stroke="' + K.a + '" stroke-opacity=".28" stroke-width="3"/><path d="M346 ' + (y - 6) + 'C300 ' + (y - 22) + ' 240 ' + (y - 6) + ' 212 ' + (y + 14) + '" fill="none" stroke="' + K.a + '" stroke-opacity=".28" stroke-width="3"/>'; }
+  s += '<path d="M200 172V322" stroke="' + K.a2 + '" stroke-width="5"/>';
+  s += '<path d="M200 150C186 100 190 62 200 26C210 62 214 100 200 150Z" fill="' + K.rg("#ffffff", K.b, 200, 90, 70, 0.9, 0) + '"/>' + zscSpark(150, 90, 15, "#ffffff", 0.9) + zscSpark(256, 70, 19, K.l, 0.9) + zscSpark(300, 120, 10, "#ffffff", 0.8) + zscSpark(104, 130, 9, K.l, 0.8);
+  return s;
+};
+ZSC_H.gears = function (K) {
+  return '<path fill-rule="evenodd" d="' + zscGear(160, 224, 118, 96, 12, 34) + '" fill="' + K.g(K.l, K.a, { x1: 0, y1: 0, x2: 1, y2: 1 }) + '"/><path fill-rule="evenodd" d="' + zscGear(300, 122, 72, 56, 8, 20) + '" fill="' + K.g(K.b, K.b2, { x1: 0, y1: 0, x2: 1, y2: 1 }) + '"/><path fill-rule="evenodd" d="' + zscGear(298, 300, 52, 40, 8, 14) + '" fill="' + K.g("#ffffff", K.l, { x1: 0, y1: 0, x2: 1, y2: 1 }) + '"/>'
+    + '<circle cx="160" cy="224" r="76" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width="4"/><circle cx="160" cy="224" r="16" fill="' + K.d + '"/><circle cx="300" cy="122" r="9" fill="' + K.d + '"/>';
+};
+ZSC_H.podium = function (K) {
+  var s = "", blk = function (x, y, w, h, n, c) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + (352 - y) + '" fill="' + K.g(c, zsMix(c, "#000000", 0.35)) + '"/><rect x="' + x + '" y="' + y + '" width="' + w + '" height="12" fill="#ffffff" opacity=".35"/><text x="' + (x + w / 2) + '" y="' + (y + h * 0.62) + '" font-size="' + (w * 0.5) + '" font-weight="900" text-anchor="middle" fill="#ffffff" opacity=".9">' + n + '</text>'; };
+  s += '<path d="M60 0L120 352H0Z" fill="' + K.rg("#ffffff", "#ffffff", 60, 180, 200, 0.0, 0) + '"/>';
+  s += blk(40, 236, 108, 116, "2", K.a2) + blk(252, 266, 108, 86, "3", K.a2) + blk(146, 190, 108, 162, "1", K.a);
+  s += '<path d="M176 190V150L200 112L224 150V190Z" fill="' + K.g(K.b, K.b2) + '"/><path d="M176 150L200 126L224 150" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="3"/>';
+  s += '<polygon points="' + zscStarPts(200, 76, 26, 11, 5, -Math.PI / 2) + '" fill="' + K.g("#ffffff", K.b) + '"/>' + zscSpark(120, 140, 14, "#ffffff", 0.9) + zscSpark(286, 154, 12, K.l, 0.9);
+  return s;
+};
+ZSC_H.rocket = function (K) {
+  var s = "", i;
+  for (i = 0; i < 7; i++) s += '<circle cx="' + (150 - i * 22) + '" cy="' + (300 + i * 14) + '" r="' + (16 + i * 5) + '" fill="#ffffff" opacity="' + zscN(0.42 - i * 0.05) + '"/>';
+  s += '<g transform="rotate(38 200 200)"><path d="M200 292C180 340 186 360 200 384C214 360 220 340 200 292Z" fill="' + K.rg("#ffffff", K.b, 200, 330, 60, 1, 0.9) + '"/><path d="M200 40C250 96 258 178 242 270H158C142 178 150 96 200 40Z" fill="' + K.g("#ffffff", zsMix(K.l, "#ffffff", 0.3), { x1: 0, y1: 0, x2: 1, y2: 0 }) + '"/><path d="M200 40C226 70 240 100 244 130H156C160 100 174 70 200 40Z" fill="' + K.a + '"/><circle cx="200" cy="170" r="26" fill="' + K.a2 + '"/><circle cx="200" cy="170" r="19" fill="' + K.rg("#ffffff", K.b, 194, 164, 22, 1, 1) + '"/><path d="M158 220L112 292L158 276Z" fill="' + K.a + '"/><path d="M242 220L288 292L242 276Z" fill="' + K.a + '"/><rect x="170" y="270" width="60" height="16" rx="6" fill="' + K.a2 + '"/></g>' + zscSpark(330, 80, 16, "#ffffff", 0.9) + zscSpark(70, 120, 11, K.l, 0.8);
+  return s;
+};
+ZSC_H.sailboat = function (K) {
+  var s = "", i;
+  s += '<path d="M200 54V286H98Z" fill="' + K.g("#ffffff", K.l, { x1: 0, y1: 0, x2: 1, y2: 0 }) + '"/><path d="M212 96V286H300Z" fill="' + K.g(K.b, K.b2, { x1: 0, y1: 0, x2: 1, y2: 0 }) + '"/><line x1="206" y1="40" x2="206" y2="296" stroke="' + K.d + '" stroke-width="6"/><path d="M206 40L246 52L206 64Z" fill="' + K.b + '"/>';
+  s += '<path d="M72 296H336L300 342H112Z" fill="' + K.g(K.a, K.a2) + '"/><path d="M72 296H336L330 308H78Z" fill="#ffffff" opacity=".35"/>';
+  for (i = 0; i < 3; i++) s += '<path d="M' + (30 + i * 20) + ' ' + (350 + i * 8) + 'Q' + (100 + i * 20) + ' ' + (336 + i * 8) + ' ' + (170 + i * 10) + ' ' + (350 + i * 8) + 'T' + (320 + i * 20) + ' ' + (350 + i * 8) + '" fill="none" stroke="#ffffff" stroke-opacity="' + (0.6 - i * 0.15) + '" stroke-width="5" stroke-linecap="round"/>';
+  return s;
+};
+ZSC_H.bloom = function (K) {
+  var s = "", i, row = function (angs, sc, c1, c2, op) { return angs.map(function (a) { return '<path d="M200 316C150 250 160 150 200 78C240 150 250 250 200 316Z" transform="rotate(' + a + ' 200 316) translate(' + (200 - 200 * sc) + ' ' + (316 - 316 * sc) + ') scale(' + sc + ')" fill="' + K.g(c1, c2) + '" opacity="' + op + '"/>'; }).join(""); };
+  s += row([-72, 72], 0.82, K.b, K.a, 0.85) + row([-48, 48], 0.92, K.l, K.b, 0.95) + row([-24, 24], 1, K.l, K.a, 1) + row([0], 1.06, "#ffffff", K.l, 1);
+  s += '<path d="M200 316C176 276 178 190 200 120C222 190 224 276 200 316Z" fill="#ffffff" opacity=".35"/>';
+  s += '<ellipse cx="200" cy="334" rx="130" ry="16" fill="' + K.a2 + '" opacity=".5"/><ellipse cx="200" cy="338" rx="90" ry="9" fill="#ffffff" opacity=".25"/>' + zscSpark(70, 120, 14, "#ffffff", 0.9) + zscSpark(336, 90, 11, K.l, 0.9);
+  return s;
+};
+ZSC_H.shield = function (K) {
+  var sh = "M200 44L336 92V204C336 278 276 328 200 360C124 328 64 278 64 204V92Z";
+  return '<path d="' + sh + '" fill="' + K.g(K.l, K.a2, { x1: 0, y1: 0, x2: 1, y2: 1 }) + '"/><path d="M200 66L318 106V204C318 266 268 308 200 336C132 308 82 266 82 204V106Z" fill="' + K.g(K.a, K.a2) + '"/><path d="M200 66L318 106V204C318 266 268 308 200 336Z" fill="#000000" opacity=".16"/><path d="M200 66L82 106V204C82 266 132 308 200 336Z" fill="#ffffff" opacity=".1"/>'
+    + '<rect x="176" y="120" width="48" height="140" rx="10" fill="#ffffff"/><rect x="130" y="166" width="140" height="48" rx="10" fill="#ffffff"/><rect x="176" y="120" width="48" height="140" rx="10" fill="' + K.b + '" opacity=".18"/>';
+};
+ZSC_H.bulbs = function (K) {
+  var s = "", L = [[90, 150, 38], [150, 230, 30], [200, 190, 52], [255, 250, 32], [310, 160, 40]];
+  L.forEach(function (b, i) { var x = b[0], y = b[1], r = b[2]; s += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="' + (y - r - 14) + '" stroke="' + K.l + '" stroke-width="3" opacity=".8"/><circle cx="' + x + '" cy="' + y + '" r="' + (r * 2.6) + '" fill="' + K.rg(K.b, K.b, x, y, r * 2.6, 0.38, 0) + '"/><rect x="' + (x - r * 0.38) + '" y="' + (y - r - 16) + '" width="' + (r * 0.76) + '" height="20" rx="4" fill="' + K.a2 + '"/><circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + K.rg("#ffffff", K.b, x - r * 0.2, y - r * 0.2, r * 1.2, 1, 1) + '"/><path d="M' + (x - r * 0.4) + ' ' + (y + r * 0.4) + 'L' + (x - r * 0.15) + ' ' + (y - r * 0.1) + 'L' + x + ' ' + (y + r * 0.2) + 'L' + (x + r * 0.15) + ' ' + (y - r * 0.1) + 'L' + (x + r * 0.4) + ' ' + (y + r * 0.4) + '" fill="none" stroke="' + K.a + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="' + (x - r * 0.4) + '" cy="' + (y - r * 0.45) + '" r="' + (r * 0.16) + '" fill="#ffffff" opacity=".9"/>'; });
+  return s;
+};
+ZSC_H.globe = function (K) {
+  var s = "", cl = K.clip("M200 70A130 130 0 1 1 199.9 70Z");
+  s += '<circle cx="200" cy="200" r="130" fill="' + K.g(K.l, K.a2, { x1: 0.2, y1: 0, x2: 0.8, y2: 1 }) + '"/><g clip-path="url(#' + cl + ')"><path d="M110 120C150 96 190 120 176 160C166 190 124 188 112 214C98 180 88 140 110 120Z" fill="' + K.b + '" opacity=".85"/><path d="M226 180C270 168 316 196 300 252C290 290 240 286 228 252C214 228 208 192 226 180Z" fill="' + K.b + '" opacity=".85"/><path d="M180 270C204 262 224 286 206 318C190 330 164 306 180 270Z" fill="' + K.b + '" opacity=".7"/>';
+  [[40, 130], [85, 130], [130, 130]].forEach(function (r) { s += '<ellipse cx="200" cy="200" rx="' + r[0] + '" ry="130" fill="none" stroke="#ffffff" stroke-opacity=".28" stroke-width="2.4"/>'; });
+  [-80, -40, 0, 40, 80].forEach(function (y) { s += '<line x1="60" y1="' + (200 + y) + '" x2="340" y2="' + (200 + y) + '" stroke="#ffffff" stroke-opacity=".22" stroke-width="2.4"/>'; });
+  s += '<circle cx="150" cy="150" r="140" fill="' + K.rg("#ffffff", "#ffffff", 150, 140, 150, 0.35, 0) + '"/></g>';
+  s += '<ellipse cx="200" cy="200" rx="188" ry="54" fill="none" stroke="' + K.b + '" stroke-width="5" transform="rotate(-24 200 200)" stroke-dasharray="1 0"/><circle cx="352" cy="148" r="12" fill="' + K.g("#ffffff", K.l) + '"/>';
+  s += '<g transform="translate(262 112)"><path d="M0 0C-22 -26 -22 -52 0 -64C22 -52 22 -26 0 0Z" fill="' + K.g("#ffffff", K.l) + '"/><circle cx="0" cy="-42" r="8" fill="' + K.a2 + '"/></g>';
+  return s;
+};
+ZSC_H.brain = function (K) {
+  var s = "", i, rnd = zscRnd(9), lobe = "M196 94C158 56 90 70 76 128C46 142 42 196 70 222C60 262 102 300 146 288C162 318 196 314 196 280Z", pts = [];
+  function side() { return '<path d="' + lobe + '" fill="' + K.g(K.l, K.a) + '"/><path d="' + lobe + '" fill="none" stroke="' + K.a2 + '" stroke-width="5"/><path d="M104 138C132 142 134 172 112 182M82 214C112 206 138 220 126 244M146 288C150 264 168 252 190 256M170 122C150 140 156 168 186 172M120 100C130 116 150 112 156 100" fill="none" stroke="' + K.a2 + '" stroke-width="5" stroke-linecap="round" opacity=".7"/>'; }
+  s += '<circle cx="200" cy="200" r="190" fill="' + K.rg(K.b, K.b, 200, 200, 190, 0.28, 0) + '"/>' + side() + '<g transform="translate(400 0) scale(-1 1)">' + side() + '</g><path d="M200 94V282" stroke="' + K.a2 + '" stroke-width="5" opacity=".6"/>';
+  for (i = 0; i < 14; i++) pts.push([90 + rnd() * 220, 110 + rnd() * 170]);
+  pts.forEach(function (a, j) { var b = pts[(j * 5 + 3) % pts.length]; s += '<line x1="' + zscN(a[0]) + '" y1="' + zscN(a[1]) + '" x2="' + zscN(b[0]) + '" y2="' + zscN(b[1]) + '" stroke="#ffffff" stroke-opacity=".5" stroke-width="2"/>'; });
+  pts.forEach(function (a) { s += '<circle cx="' + zscN(a[0]) + '" cy="' + zscN(a[1]) + '" r="11" fill="' + K.b + '" opacity=".35"/><circle cx="' + zscN(a[0]) + '" cy="' + zscN(a[1]) + '" r="5" fill="#ffffff"/>'; });
+  return s;
+};
+ZSC_H.balloons = function (K) {
+  var s = "", B = [[110, 150, 52, K.a], [200, 112, 60, K.b], [292, 150, 52, K.l], [152, 218, 50, K.a2], [250, 222, 50, K.b2]];
+  B.forEach(function (b) { s += '<path d="M' + b[0] + ' ' + (b[1] + b[2] * 1.2) + 'Q' + (b[0] + (b[0] < 200 ? 20 : -20)) + ' 300 200 360" fill="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="2.4"/>'; });
+  B.forEach(function (b, i) { var x = b[0], y = b[1], r = b[2]; s += '<ellipse cx="' + (x + 4) + '" cy="' + (y + 6) + '" rx="' + r * 0.86 + '" ry="' + r + '" fill="#000000" opacity=".12"/><ellipse cx="' + x + '" cy="' + y + '" rx="' + r * 0.86 + '" ry="' + r + '" fill="' + K.rg(zsMix(b[3], "#ffffff", 0.55), b[3], x - r * 0.3, y - r * 0.35, r * 1.3, 1, 1) + '"/><path d="M' + x + ' ' + (y + r) + 'l-7 11h14Z" fill="' + b[3] + '"/><ellipse cx="' + (x - r * 0.36) + '" cy="' + (y - r * 0.44) + '" rx="' + r * 0.16 + '" ry="' + r * 0.27 + '" fill="#ffffff" opacity=".6" transform="rotate(24 ' + (x - r * 0.36) + ' ' + (y - r * 0.44) + ')"/>'; });
+  return s;
+};
+ZSC_H.crescent = function (K) {
+  var m = K.mask('<rect width="400" height="400" fill="#fff"/><circle cx="252" cy="168" r="108" fill="#000"/>'), s = "";
+  s += '<circle cx="200" cy="200" r="190" fill="' + K.rg(K.b, K.b, 200, 200, 190, 0.3, 0) + '"/>';
+  s += '<circle cx="186" cy="204" r="136" fill="' + K.g("#ffffff", K.b, { x1: 0, y1: 0, x2: 1, y2: 1 }) + '" mask="url(#' + m + ')"/><circle cx="186" cy="204" r="136" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="3" mask="url(#' + m + ')"/>';
+  s += '<polygon points="' + zscStarPts(300, 150, 40, 17, 5, -Math.PI / 2) + '" fill="' + K.g("#ffffff", K.b) + '"/>' + zscSpark(80, 90, 14, "#ffffff", 0.9) + zscSpark(340, 300, 12, K.l, 0.9);
+  return s;
+};
+ZSC_H.trophy = function (K) {
+  var cup = "M122 70H278V160C278 218 242 252 200 258C158 252 122 218 122 160Z";
+  return '<path d="M122 96C70 96 60 170 126 190M278 96C330 96 340 170 274 190" fill="none" stroke="' + K.b + '" stroke-width="16" stroke-linecap="round"/><path d="' + cup + '" fill="' + K.g(K.l, K.b, { x1: 0, y1: 0, x2: 1, y2: 1 }) + '"/><path d="M142 84V158C142 204 164 232 196 242" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="10" stroke-linecap="round"/>'
+    + '<polygon points="' + zscStarPts(200, 150, 36, 15, 5, -Math.PI / 2) + '" fill="' + K.a2 + '"/><rect x="184" y="256" width="32" height="46" fill="' + K.g(K.b, K.b2) + '"/><rect x="140" y="300" width="120" height="22" rx="6" fill="' + K.g(K.a, K.a2) + '"/><rect x="120" y="320" width="160" height="30" rx="8" fill="' + K.g(K.a, K.a2) + '"/><rect x="132" y="326" width="136" height="5" rx="2" fill="#ffffff" opacity=".35"/>' + zscSpark(70, 70, 16, "#ffffff", 0.9) + zscSpark(338, 100, 12, K.l, 0.9);
+};
+ZSC_H.molecule = function (K) {
+  var s = "", N = [[120, 150], [200, 104], [280, 150], [280, 244], [200, 290], [120, 244], [200, 196], [352, 104], [352, 290], [48, 104]], E = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 6], [2, 7], [3, 8], [0, 9]];
+  E.forEach(function (e) { var a = N[e[0]], b = N[e[1]]; s += '<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + b[0] + '" y2="' + b[1] + '" stroke="' + K.l + '" stroke-width="12" stroke-linecap="round" opacity=".85"/>'; });
+  N.forEach(function (n, i) { var r = i < 6 ? 30 : i === 6 ? 22 : 24, c = i % 3 === 0 ? K.a : i % 3 === 1 ? K.b : K.l; s += '<circle cx="' + n[0] + '" cy="' + n[1] + '" r="' + r + '" fill="' + K.rg("#ffffff", c, n[0] - r * 0.3, n[1] - r * 0.3, r * 1.4, 1, 1) + '"/>'; });
+  return s;
+};
+ZSC_H.capsule = function (K) {
+  function cap(rot, c1, c2) { return '<g transform="rotate(' + rot + ' 200 200)"><rect x="70" y="146" width="260" height="108" rx="54" fill="' + K.g("#ffffff", K.l) + '"/><path d="M200 146H276A54 54 0 0 1 276 254H200Z" fill="' + K.g(c1, c2) + '"/><rect x="92" y="160" width="210" height="14" rx="7" fill="#ffffff" opacity=".5"/><rect x="198" y="146" width="4" height="108" fill="#000000" opacity=".15"/></g>'; }
+  return '<ellipse cx="200" cy="336" rx="150" ry="16" fill="#000000" opacity=".0"/>' + cap(-34, K.a, K.a2) + cap(26, K.b, K.b2).replace(/<rect x="92"[^>]*\/>/, "") + '<circle cx="320" cy="90" r="16" fill="' + K.rg("#ffffff", K.l, 316, 86, 20, 1, 1) + '"/>' + zscSpark(76, 98, 13, "#ffffff", 0.9);
+};
+var ZSC_HERO_LABEL = { hourglass: "Hourglass (time, legacy)", lens: "Eye / lens (vision)", pulse: "Heart + pulse (care)", tree: "Tree of lights (growth)", butterfly: "Butterfly (hope, change)", ribbon: "Awareness ribbon", numeral: "Giant number (anniversary)", bridge: "Bridge (connection)", steps: "Steps to the sun (progress)", portal: "Glowing doorway (new chapter)", compass: "Compass (direction)", puzzle: "Puzzle (partnership)", lantern: "Fanous lantern (Ramadan)", atom: "Atom (science)", dna: "DNA helix", summit: "Summit + flag (limits)", skyline: "City skyline", book: "Open book (learning)", gears: "Gears (process)", podium: "Podium (competition)", rocket: "Rocket (launch)", sailboat: "Sailboat (journey)", bloom: "Lotus bloom (wellbeing)", shield: "Shield (protection)", bulbs: "Light bulbs (ideas)", globe: "Globe (reach)", brain: "Brain network (neuro)", balloons: "Balloons (celebration)", crescent: "Crescent + star", trophy: "Trophy (awards)", molecule: "Molecule (pharma)", capsule: "Capsules (pharma)" };
+
+/* ---------- MINZy Studio: illustrated concept scenes, part 2: the scene composer (zsc) ---------- */
+var ZSC_SKY = ["dusk", "night", "dawn", "studio", "paper", "aurora"];
+var ZSC_GROUND = ["hills", "sea", "city", "stage", "dunes", "none"];
+var ZSC_LIGHT = ["rays", "glow", "spot", "bokeh", "none"];
+var ZSC_PROPS = ["sparkles", "butterflies", "confetti", "petals", "balloons", "stars", "bubbles", "leaves", "lanterns", "birds"];
+var ZSC_HEROES = Object.keys(ZSC_H);
+function zscLift(c, bg) { var i = 0, tone = zsLum(bg) < 0.4 ? "#ffffff" : "#000000"; while (zsContrast(c, bg) < 2.3 && i < 5) { c = zsMix(c, tone, 0.2); i++; } return c; }
+function zscKit(p, uid, num) {
+  var K = { u: uid, n: 0, defs: "", bg: p[0], t: p[1], num: num || "" };
+  K.a = zscLift(p[2], p[0]); K.b = zscLift(p[3], p[0]);
+  K.d = zsMix(p[0], "#000000", 0.5); K.l = zsMix(K.a, "#ffffff", 0.62); K.a2 = zsMix(K.a, "#000000", 0.38); K.b2 = zsMix(K.b, "#000000", 0.38);
+  K.id = function () { return K.u + "k" + (K.n++); };
+  K.g = function (c1, c2, o) { var id = K.id(); o = o || {}; K.defs += '<linearGradient id="' + id + '" x1="' + (o.x1 || 0) + '" y1="' + (o.y1 || 0) + '" x2="' + (o.x2 == null ? 0 : o.x2) + '" y2="' + (o.y2 == null ? 1 : o.y2) + '"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient>'; return "url(#" + id + ")"; };
+  K.rg = function (c1, c2, cx, cy, r, o1, o2) { var id = K.id(); K.defs += '<radialGradient id="' + id + '" gradientUnits="userSpaceOnUse" cx="' + zscN(cx) + '" cy="' + zscN(cy) + '" r="' + zscN(r) + '"><stop offset="0" stop-color="' + c1 + '" stop-opacity="' + o1 + '"/><stop offset="1" stop-color="' + c2 + '" stop-opacity="' + o2 + '"/></radialGradient>'; return "url(#" + id + ")"; };
+  K.clip = function (d) { var id = K.id(); K.defs += '<clipPath id="' + id + '"><path d="' + d + '"/></clipPath>'; return id; };
+  K.mask = function (inner) { var id = K.id(); K.defs += '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400">' + inner + '</mask>'; return id; };
+  return K;
+}
+function zscNormScene(o, i) {
+  o = o && typeof o === "object" ? o : {}; i = i || 0;
+  var pick = function (v, list, dflt) { return list.indexOf(v) >= 0 ? v : dflt; };
+  var props = (Array.isArray(o.props) ? o.props : []).filter(function (x) { return ZSC_PROPS.indexOf(x) >= 0; }).filter(function (x, j, a) { return a.indexOf(x) === j; }).slice(0, 3);
+  var hero = pick(o.hero, ZSC_HEROES, ZSC_HEROES[(i * 5 + 3) % ZSC_HEROES.length]);
+  return { hero: hero, hero2: ZSC_H[o.hero2] && o.hero2 !== hero && o.hero2 !== "numeral" ? o.hero2 : "", sky: pick(o.sky, ZSC_SKY, ZSC_SKY[i % 6]), ground: pick(o.ground, ZSC_GROUND, ZSC_GROUND[(i * 2 + 1) % 6]), light: pick(o.light, ZSC_LIGHT, ZSC_LIGHT[i % 4]), props: props.length ? props : [ZSC_PROPS[i % ZSC_PROPS.length]], num: String(o.num || "").replace(/[^0-9A-Za-z+%]/g, "").slice(0, 4), flip: !!o.flip };
+}
+function zscHills(W, H, y, amp, ph, n, c, seed) { var rnd = zscRnd(seed), a2 = rnd() * 6, d = "M0 " + H + "L0 " + zscN(y + amp * Math.sin(a2)), i; for (i = 1; i <= n; i++) { var x = W * i / n; d += "L" + zscN(x) + " " + zscN(y + amp * Math.sin(a2 + i * ph) + amp * 0.4 * Math.sin(a2 * 2 + i * ph * 2.3)); } return '<path d="' + d + 'L' + W + ' ' + H + 'Z" fill="' + c + '"/>'; }
+function zscSky(K, kind, W, H, cx, cy, rnd, p) {
+  var s = "", i;
+  if (kind === "dusk") { var g = K.id(); K.defs += '<linearGradient id="' + g + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + zsMix(p[0], "#000000", 0.35) + '"/><stop offset=".55" stop-color="' + zsMix(p[0], K.a, 0.3) + '"/><stop offset="1" stop-color="' + zsMix(p[0], K.b, 0.55) + '"/></linearGradient>'; s = '<rect width="' + W + '" height="' + H + '" fill="url(#' + g + ')"/>'; }
+  else if (kind === "night") { s = '<rect width="' + W + '" height="' + H + '" fill="' + K.g(zsMix(p[0], "#000000", 0.55), zsMix(p[0], K.a, 0.22)) + '"/>'; for (i = 0; i < 46; i++) s += '<circle cx="' + zscN(rnd() * W) + '" cy="' + zscN(rnd() * H * 0.7) + '" r="' + zscN(0.8 + rnd() * 2.2) + '" fill="#ffffff" opacity="' + zscN(0.3 + rnd() * 0.7) + '"/>'; }
+  else if (kind === "dawn") s = '<rect width="' + W + '" height="' + H + '" fill="' + K.g(zsMix(p[0], K.a, 0.16), zsMix(p[0], K.b, 0.5)) + '"/>';
+  else if (kind === "studio") s = '<rect width="' + W + '" height="' + H + '" fill="' + zsMix(p[0], "#000000", 0.25) + '"/><rect width="' + W + '" height="' + H + '" fill="' + K.rg(zsMix(p[0], K.a, 0.55), zsMix(p[0], "#000000", 0.35), cx, cy, Math.max(W, H) * 0.75, 1, 1) + '"/>';
+  else if (kind === "paper") s = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/><circle cx="' + zscN(W * 0.2) + '" cy="' + zscN(H * 0.3) + '" r="' + zscN(Math.min(W, H) * 0.5) + '" fill="' + K.a + '" opacity=".16"/><circle cx="' + zscN(W * 0.84) + '" cy="' + zscN(H * 0.62) + '" r="' + zscN(Math.min(W, H) * 0.38) + '" fill="' + K.b + '" opacity=".16"/><circle cx="' + zscN(W * 0.6) + '" cy="' + zscN(H * 0.1) + '" r="' + zscN(Math.min(W, H) * 0.22) + '" fill="' + K.l + '" opacity=".14"/>';
+  else { var bl = K.id(); K.defs += '<filter id="' + bl + '" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="' + zscN(Math.min(W, H) * 0.035) + '"/></filter>'; s = '<rect width="' + W + '" height="' + H + '" fill="' + K.g(zsMix(p[0], "#000000", 0.5), zsMix(p[0], K.a, 0.18)) + '"/><g filter="url(#' + bl + ')">'; [[0.1, 0.28, K.a, 0.5], [0.3, 0.38, K.b, 0.45], [0.55, 0.22, K.l, 0.35]].forEach(function (b, j) { s += '<path d="M-50 ' + zscN(H * (b[1] + 0.12)) + 'C' + zscN(W * 0.25) + ' ' + zscN(H * (b[1] - 0.18)) + ' ' + zscN(W * 0.6) + ' ' + zscN(H * (b[1] + 0.3)) + ' ' + zscN(W + 50) + ' ' + zscN(H * (b[1] - 0.05)) + 'L' + (W + 50) + ' ' + zscN(H * (b[1] + 0.2)) + 'C' + zscN(W * 0.6) + ' ' + zscN(H * (b[1] + 0.55)) + ' ' + zscN(W * 0.25) + ' ' + zscN(H * (b[1] + 0.1)) + ' -50 ' + zscN(H * (b[1] + 0.42)) + 'Z" fill="' + b[2] + '" opacity="' + b[3] + '"/>'; }); s += '</g>'; for (i = 0; i < 28; i++) s += '<circle cx="' + zscN(rnd() * W) + '" cy="' + zscN(rnd() * H * 0.6) + '" r="' + zscN(0.8 + rnd() * 1.8) + '" fill="#ffffff" opacity="' + zscN(0.3 + rnd() * 0.6) + '"/>'; }
+  return s;
+}
+function zscGround(K, kind, W, H, cx, gy, s, rnd, p) {
+  var back = "", front = "", i, top = gy - s * 0.04;
+  if (kind === "hills") {
+    back += zscHills(W, H, top - s * 0.2, s * 0.07, 0.62, 44, zsMix(p[0], K.a, 0.32), 3) + zscHills(W, H, top - s * 0.06, s * 0.07, 0.8, 44, zsMix(p[0], K.a, 0.5), 8);
+    front += zscHills(W, H, gy + s * 0.01, s * 0.045, 0.7, 44, zsMix(zsMix(p[0], K.a, 0.5), "#000000", 0.38), 14);
+    back += '<rect x="0" y="' + zscN(top + s * 0.08) + '" width="' + W + '" height="' + zscN(H - top) + '" fill="' + zsMix(zsMix(p[0], K.a, 0.5), "#000000", 0.2) + '"/>';
+  } else if (kind === "sea") {
+    back += '<rect x="0" y="' + zscN(top) + '" width="' + W + '" height="' + zscN(H - top) + '" fill="' + K.g(zsMix(p[0], K.b, 0.45), zsMix(p[0], "#000000", 0.5)) + '"/>';
+    for (i = 0; i < 9; i++) { var yy = top + (H - top) * (0.05 + i * 0.11), amp = 4 + i * 2.4, d = "M0 " + zscN(yy), x; for (x = 0; x <= W; x += W / 18) d += "L" + zscN(x) + " " + zscN(yy + amp * Math.sin(x / (W / 6) + i)); back += '<path d="' + d + '" fill="none" stroke="' + (i % 2 ? K.l : "#ffffff") + '" stroke-width="' + zscN(1.6 + i * 0.5) + '" opacity="' + zscN(0.14 + i * 0.03) + '"/>'; }
+    for (i = 0; i < 7; i++) back += '<rect x="' + zscN(cx - s * (0.34 - i * 0.04)) + '" y="' + zscN(top + s * 0.06 + i * s * 0.05) + '" width="' + zscN(s * (0.68 - i * 0.08)) + '" height="' + zscN(Math.max(2, s * 0.012)) + '" rx="3" fill="' + K.l + '" opacity="' + zscN(0.5 - i * 0.06) + '"/>';
+  } else if (kind === "city") {
+    var x = 0, layer = function (hmax, c, win) { var xx = -10, o = ""; while (xx < W) { var w = W * (0.035 + rnd() * 0.04), h = s * (0.12 + rnd() * hmax); o += '<rect x="' + zscN(xx) + '" y="' + zscN(top - h) + '" width="' + zscN(w) + '" height="' + zscN(h + s * 0.2) + '" fill="' + c + '"/>'; if (win) for (var yy = top - h + 8; yy < top - 6; yy += Math.max(10, s * 0.035)) for (var q = 0; q < w - 8; q += Math.max(9, s * 0.03)) if (rnd() > 0.55) o += '<rect x="' + zscN(xx + 5 + q) + '" y="' + zscN(yy) + '" width="' + zscN(Math.max(3, s * 0.012)) + '" height="' + zscN(Math.max(4, s * 0.018)) + '" fill="' + (rnd() > 0.5 ? K.b : K.l) + '" opacity=".75"/>'; xx += w + W * 0.004; } return o; };
+    back += layer(0.42, zsMix(p[0], K.a, 0.28), false) + layer(0.3, zsMix(p[0], "#000000", 0.4), true);
+    back += '<rect x="0" y="' + zscN(top) + '" width="' + W + '" height="' + zscN(H - top) + '" fill="' + K.g(zsMix(p[0], "#000000", 0.5), zsMix(p[0], "#000000", 0.75)) + '"/>';
+  } else if (kind === "stage") {
+    back += '<rect x="0" y="' + zscN(top) + '" width="' + W + '" height="' + zscN(H - top) + '" fill="' + K.g(zsMix(p[0], "#000000", 0.25), zsMix(p[0], "#000000", 0.7)) + '"/><rect x="0" y="' + zscN(top) + '" width="' + W + '" height="' + zscN(Math.max(2, s * 0.008)) + '" fill="' + K.l + '" opacity=".4"/>';
+    for (i = -8; i <= 8; i++) back += '<line x1="' + zscN(cx + i * s * 0.12) + '" y1="' + zscN(top) + '" x2="' + zscN(cx + i * s * 0.6) + '" y2="' + H + '" stroke="' + K.l + '" stroke-width="1.5" opacity=".1"/>';
+    back += '<ellipse cx="' + zscN(cx) + '" cy="' + zscN(gy + s * 0.01) + '" rx="' + zscN(s * 0.62) + '" ry="' + zscN(s * 0.1) + '" fill="' + K.g(K.a2, zsMix(K.a2, "#000000", 0.5)) + '"/><ellipse cx="' + zscN(cx) + '" cy="' + zscN(gy - s * 0.005) + '" rx="' + zscN(s * 0.6) + '" ry="' + zscN(s * 0.09) + '" fill="none" stroke="' + K.l + '" stroke-width="' + zscN(Math.max(2, s * 0.01)) + '" opacity=".7"/><ellipse cx="' + zscN(cx) + '" cy="' + zscN(gy + s * 0.015) + '" rx="' + zscN(s * 0.78) + '" ry="' + zscN(s * 0.13) + '" fill="none" stroke="' + K.b + '" stroke-width="' + zscN(Math.max(2, s * 0.008)) + '" opacity=".5"/>';
+  } else if (kind === "dunes") {
+    var sand = zsMix(p[0], K.b, 0.5);
+    back += zscHills(W, H, top - s * 0.14, s * 0.1, 0.5, 40, zsMix(sand, K.a, 0.2), 4) + zscHills(W, H, top, s * 0.08, 0.6, 40, sand, 9);
+    front += zscHills(W, H, gy + s * 0.025, s * 0.06, 0.55, 40, zsMix(sand, "#000000", 0.28), 17);
+    back += '<rect x="0" y="' + zscN(top + s * 0.1) + '" width="' + W + '" height="' + zscN(H) + '" fill="' + sand + '"/>';
+  }
+  return { back: back, front: front };
+}
+function zscLight(K, kind, W, H, cx, cy, s, gy) {
+  var o = "", i, R = Math.max(W, H);
+  if (kind === "rays") { var g = K.rg("#ffffff", "#ffffff", cx, cy, R * 0.8, 0.2, 0); for (i = 0; i < 18; i++) { var a = i * Math.PI / 9, a2 = a + Math.PI / 18; o += '<polygon points="' + zscN(cx) + ',' + zscN(cy) + ' ' + zscN(cx + Math.cos(a) * R) + ',' + zscN(cy + Math.sin(a) * R) + ' ' + zscN(cx + Math.cos(a2) * R) + ',' + zscN(cy + Math.sin(a2) * R) + '" fill="' + g + '"/>'; } o += '<circle cx="' + zscN(cx) + '" cy="' + zscN(cy) + '" r="' + zscN(s * 0.7) + '" fill="' + K.rg(K.b, K.b, cx, cy, s * 0.7, 0.45, 0) + '"/>'; }
+  else if (kind === "glow") o += '<circle cx="' + zscN(cx) + '" cy="' + zscN(cy) + '" r="' + zscN(s * 1.05) + '" fill="' + K.rg(K.b, K.b, cx, cy, s * 1.05, 0.62, 0) + '"/><circle cx="' + zscN(cx) + '" cy="' + zscN(cy) + '" r="' + zscN(s * 0.5) + '" fill="' + K.rg("#ffffff", "#ffffff", cx, cy, s * 0.5, 0.4, 0) + '"/>';
+  else if (kind === "spot") { var sid = K.id(); K.defs += '<linearGradient id="' + sid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".5"/><stop offset="1" stop-color="#ffffff" stop-opacity=".05"/></linearGradient>'; o += '<polygon points="' + zscN(cx - s * 0.1) + ',0 ' + zscN(cx + s * 0.1) + ',0 ' + zscN(cx + s * 0.62) + ',' + zscN(gy) + ' ' + zscN(cx - s * 0.62) + ',' + zscN(gy) + '" fill="url(#' + sid + ')"/><ellipse cx="' + zscN(cx) + '" cy="' + zscN(gy) + '" rx="' + zscN(s * 0.62) + '" ry="' + zscN(s * 0.09) + '" fill="#ffffff" opacity=".3"/><circle cx="' + zscN(cx) + '" cy="' + zscN(cy) + '" r="' + zscN(s * 0.8) + '" fill="' + K.rg(K.b, K.b, cx, cy, s * 0.8, 0.3, 0) + '"/>'; }
+  else if (kind === "bokeh") { var rnd = zscRnd(Math.round(W + H)), bl = K.id(); K.defs += '<filter id="' + bl + '" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="' + zscN(Math.min(W, H) * 0.012) + '"/></filter>'; o += '<g filter="url(#' + bl + ')">'; for (i = 0; i < 16; i++) o += '<circle cx="' + zscN(rnd() * W) + '" cy="' + zscN(rnd() * H * 0.85) + '" r="' + zscN(Math.min(W, H) * (0.02 + rnd() * 0.05)) + '" fill="' + (i % 3 ? K.b : K.l) + '" opacity="' + zscN(0.18 + rnd() * 0.3) + '"/>'; o += '</g><circle cx="' + zscN(cx) + '" cy="' + zscN(cy) + '" r="' + zscN(s * 0.9) + '" fill="' + K.rg(K.b, K.b, cx, cy, s * 0.9, 0.4, 0) + '"/>'; }
+  return o;
+}
+function zscProps(K, list, W, H, avoid, rnd, uid) {
+  var o = "", ok = function (x, y, r) { return !avoid || x + r < avoid[0] || x - r > avoid[0] + avoid[2] || y + r < avoid[1] || y - r > avoid[1] + avoid[3]; }, mn = Math.min(W, H), cols = [K.a, K.b, K.l, "#ffffff"];
+  list.forEach(function (kind) {
+    var i, tries, x, y, r;
+    if (kind === "sparkles") for (i = 0; i < 14; i++) { x = rnd() * W; y = rnd() * H * 0.8; r = mn * (0.012 + rnd() * 0.026); if (ok(x, y, r)) o += zscSpark(zscN(x), zscN(y), zscN(r), i % 2 ? "#ffffff" : K.l, zscN(0.55 + rnd() * 0.45)); }
+    else if (kind === "stars") for (i = 0; i < 26; i++) { x = rnd() * W; y = rnd() * H * 0.6; r = mn * (0.003 + rnd() * 0.005); if (ok(x, y, r)) o += '<circle cx="' + zscN(x) + '" cy="' + zscN(y) + '" r="' + zscN(r) + '" fill="#ffffff" opacity="' + zscN(0.5 + rnd() * 0.5) + '"/>'; }
+    else if (kind === "confetti") for (i = 0; i < 46; i++) { x = rnd() * W; y = rnd() * H * 0.92; r = mn * 0.012; if (ok(x, y, r)) o += '<rect x="' + zscN(x) + '" y="' + zscN(y) + '" width="' + zscN(r * (1 + rnd())) + '" height="' + zscN(r * 0.5) + '" fill="' + cols[i % 4] + '" opacity="' + zscN(0.7 + rnd() * 0.3) + '" transform="rotate(' + Math.round(rnd() * 180) + ' ' + zscN(x) + ' ' + zscN(y) + ')"/>'; }
+    else if (kind === "petals") for (i = 0; i < 18; i++) { x = rnd() * W; y = rnd() * H * 0.9; r = mn * (0.012 + rnd() * 0.014); if (ok(x, y, r * 2)) o += '<ellipse cx="' + zscN(x) + '" cy="' + zscN(y) + '" rx="' + zscN(r * 1.7) + '" ry="' + zscN(r) + '" fill="' + (i % 2 ? K.l : K.b) + '" opacity="' + zscN(0.55 + rnd() * 0.4) + '" transform="rotate(' + Math.round(rnd() * 180) + ' ' + zscN(x) + ' ' + zscN(y) + ')"/>'; }
+    else if (kind === "bubbles") for (i = 0; i < 16; i++) { x = rnd() * W; y = rnd() * H * 0.9; r = mn * (0.008 + rnd() * 0.026); if (ok(x, y, r)) o += '<circle cx="' + zscN(x) + '" cy="' + zscN(y) + '" r="' + zscN(r) + '" fill="#ffffff" fill-opacity=".1" stroke="#ffffff" stroke-opacity=".6" stroke-width="' + zscN(Math.max(1.4, r * 0.1)) + '"/>'; }
+    else if (kind === "leaves") for (i = 0; i < 14; i++) { x = rnd() * W; y = rnd() * H * 0.85; r = mn * (0.018 + rnd() * 0.02); if (ok(x, y, r * 2)) o += '<path d="M0 0C' + zscN(r) + ' ' + zscN(-r * 0.9) + ' ' + zscN(r * 2) + ' ' + zscN(-r * 0.5) + ' ' + zscN(r * 2.2) + ' 0C' + zscN(r * 1.4) + ' ' + zscN(r * 0.8) + ' ' + zscN(r * 0.4) + ' ' + zscN(r * 0.7) + ' 0 0Z" fill="' + (i % 2 ? K.a : K.b) + '" opacity=".85" transform="translate(' + zscN(x) + ' ' + zscN(y) + ') rotate(' + Math.round(rnd() * 360) + ')"/>'; }
+    else if (kind === "birds") for (i = 0; i < 6; i++) { x = rnd() * W; y = H * (0.08 + rnd() * 0.3); r = mn * (0.015 + rnd() * 0.016); if (ok(x, y, r * 2)) o += '<path d="M' + zscN(x - r * 2) + ' ' + zscN(y) + 'Q' + zscN(x - r) + ' ' + zscN(y - r * 1.4) + ' ' + zscN(x) + ' ' + zscN(y) + 'Q' + zscN(x + r) + ' ' + zscN(y - r * 1.4) + ' ' + zscN(x + r * 2) + ' ' + zscN(y) + '" fill="none" stroke="' + K.l + '" stroke-width="' + zscN(Math.max(2, r * 0.3)) + '" stroke-linecap="round"/>'; }
+    else if (kind === "butterflies") { var bf = uid + "bfs"; if (o.indexOf('id="' + bf + '"') < 0) K.defs += '<g id="' + bf + '">' + ZSC_H.butterfly(K) + '</g>'; for (i = 0; i < 7; i++) { x = rnd() * W; y = rnd() * H * 0.8; r = mn * (0.05 + rnd() * 0.04); if (ok(x, y, r)) o += '<use href="#' + bf + '" transform="translate(' + zscN(x - r / 2) + ' ' + zscN(y - r / 2) + ') scale(' + zscN(r / 400) + ') rotate(' + Math.round(rnd() * 50 - 25) + ' 200 200)" opacity=".95"/>'; } }
+    else if (kind === "balloons") for (i = 0; i < 7; i++) { x = (i < 4 ? rnd() * 0.22 : 0.78 + rnd() * 0.22) * W; y = H * (0.1 + rnd() * 0.5); r = mn * (0.028 + rnd() * 0.02); if (ok(x, y, r * 2)) o += '<path d="M' + zscN(x) + ' ' + zscN(y + r * 1.2) + 'q' + zscN(r * 0.6) + ' ' + zscN(r * 2.5) + ' 0 ' + zscN(r * 5) + '" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.6"/><ellipse cx="' + zscN(x) + '" cy="' + zscN(y) + '" rx="' + zscN(r * 0.86) + '" ry="' + zscN(r) + '" fill="' + K.rg(zsMix(cols[i % 3], "#ffffff", 0.5), cols[i % 3], x - r * 0.3, y - r * 0.3, r * 1.3, 1, 1) + '"/>'; }
+    else if (kind === "lanterns") { var ln = uid + "lns"; if (o.indexOf('id="' + ln + '"') < 0) K.defs += '<g id="' + ln + '">' + ZSC_H.lantern(K) + '</g>'; for (i = 0; i < 4; i++) { x = (0.06 + i * 0.3 + rnd() * 0.1) * W; r = mn * (0.1 + rnd() * 0.07); y = -r * 0.05; if (ok(x, r * 0.8, r * 0.6)) o += '<use href="#' + ln + '" transform="translate(' + zscN(x - r / 2) + ' ' + zscN(y) + ') scale(' + zscN(r / 400) + ')"/>'; } }
+  });
+  return o;
+}
+/* the whole illustrated scene. Returns the pieces zsRender needs. */
+function zscCompose(spec, F, p, uid, rtl) {
+  var sc = zscNormScene(spec.scene, 0), W = F.w, H = F.h, ar = W / H, strip = ar >= 4, mode = ar >= 1.25 ? "land" : (1 / ar) >= 1.25 ? "tall" : "sq", m = Math.min(W, H) * 0.07;
+  var K = zscKit(p, uid, sc.num), rnd = zscRnd(sc.hero.length * 977 + Math.round(W + H) + (spec.headline || "").length), s, cx, gy, R, al = "middle", av = "mid", flip = sc.flip !== !!rtl, s2 = 0, cx2 = 0, cx3 = null;
+  if (strip) { s = H * 1.02; gy = H * 0.98; cx = H * 0.62; cx3 = W - H * 0.62; R = { x: H * 1.45, y: H * 0.1, w: W - H * 2.9, h: H * 0.8 }; }
+  else if (mode === "land") { s = Math.min(H * 0.9, W * 0.46); gy = H * 0.84; cx = flip ? W * 0.27 : W * 0.73; R = { x: flip ? W * 0.53 : m, y: m * 1.1, w: W * 0.42, h: H - m * 2.2 }; al = "start"; cx2 = cx + (flip ? 1 : -1) * s * 0.8; s2 = s * 0.34; }
+  else if (mode === "tall") { s = Math.min(W * 1.02, H * 0.5); gy = H * 0.8; cx = W / 2; R = { x: m, y: m * 1.5, w: W - 2 * m, h: H * 0.3 }; av = "top"; cx2 = cx + (sc.flip ? -1 : 1) * s * 0.42; s2 = s * 0.36; }
+  else { s = Math.min(W * 0.84, H * 0.68); gy = H * 0.92; cx = W / 2; R = { x: m, y: m * 1.1, w: W - 2 * m, h: H * 0.32 }; av = "top"; cx2 = cx + (sc.flip ? -1 : 1) * s * 0.5; s2 = s * 0.34; }
+  if (spec.logo && spec.logo.id && !strip) {
+    var q = ZS_ATP[spec.logo.at] || ZS_ATP.tl, lw = W * spec.logo.size / 100, lhh = lw * 0.55, lx = m + (W - 2 * m - lw) * q[0], ly = m + (H - 2 * m - lhh) * q[1], pad = lw * 0.08;
+    if (lx < R.x + R.w && lx + lw > R.x && ly < R.y + R.h && ly + lhh > R.y) {
+      if (ly + lhh / 2 < H / 2) { var ny = ly + lhh + pad + m * 0.3; R.h = Math.max(R.h - (ny - R.y), H * 0.12); R.y = ny; } else { R.h = Math.max(ly - pad - R.y, H * 0.12); }
+    }
+  }
+  var cy = gy - s * 0.46, S = "";
+  S += zscSky(K, sc.sky, W, H, cx, cy, rnd, p);
+  S += zscLight(K, sc.light, W, H, cx, cy, s, gy);
+  var gr = zscGround(K, strip ? "none" : sc.ground, W, H, cx, gy, s, rnd, p);
+  S += gr.back;
+  var bl = K.id(); K.defs += '<filter id="' + bl + '" x="-30%" y="-100%" width="160%" height="300%"><feGaussianBlur stdDeviation="' + zscN(Math.max(3, s * 0.02)) + '"/></filter>';
+  var put = function (key, x, g, sz) { return '<ellipse cx="' + zscN(x) + '" cy="' + zscN(g + sz * 0.005) + '" rx="' + zscN(sz * 0.34) + '" ry="' + zscN(sz * 0.04) + '" fill="#000000" opacity=".38" filter="url(#' + bl + ')"/><g transform="translate(' + zscN(x - sz / 2) + ' ' + zscN(g - sz * 0.89) + ') scale(' + zscN(sz / 400) + ')">' + ZSC_H[key](K) + '</g>'; };
+  if (!strip && sc.hero2) S += put(sc.hero2, cx2, gy - s * 0.015, s2);
+  S += put(sc.hero, cx, gy, s);
+  if (strip) S += put(sc.hero, cx3, gy, s);
+  S += gr.front;
+  S += zscProps(K, sc.props, W, H, [R.x - m * 0.5, R.y - m * 0.5, R.w + m, R.h + m], rnd, uid);
+  var light = zsLum(p[1]) > 0.45, vg = K.rg("#000000", "#000000", W / 2, H * 0.48, Math.max(W, H) * 0.78, 0, 0.42), scr;
+  S += '<rect width="' + W + '" height="' + H + '" fill="' + vg + '"/>';
+  if (!strip) {
+    var sg = K.id(), horiz = mode === "land";
+    K.defs += '<linearGradient id="' + sg + '" x1="' + (horiz ? (flip ? 1 : 0) : 0) + '" y1="0" x2="' + (horiz ? (flip ? 0 : 1) : 0) + '" y2="' + (horiz ? 0 : 1) + '"><stop offset="0" stop-color="' + p[0] + '" stop-opacity=".78"/><stop offset=".62" stop-color="' + p[0] + '" stop-opacity=".34"/><stop offset="1" stop-color="' + p[0] + '" stop-opacity="0"/></linearGradient>';
+    S += horiz ? '<rect x="' + (flip ? W * 0.4 : 0) + '" y="0" width="' + zscN(W * 0.6) + '" height="' + H + '" fill="url(#' + sg + ')"/>' : '<rect x="0" y="0" width="' + W + '" height="' + zscN(H * 0.5) + '" fill="url(#' + sg + ')"/>';
+  }
+  var tf = K.id(); K.defs += '<filter id="' + tf + '" x="-10%" y="-20%" width="125%" height="150%"><feDropShadow dx="0" dy="' + zscN(Math.max(2, W * 0.003)) + '" stdDeviation="' + zscN(Math.max(3, W * 0.005)) + '" flood-color="' + (light ? "#000000" : "#ffffff") + '" flood-opacity="' + (light ? 0.5 : 0.55) + '"/></filter>';
+  return { defs: K.defs, art: S, R: R, al: al, av: av, tf: tf, accent: K.b };
+}
+function ZsSceneControls(p) {
+  var sc = p.sc, set = function (k, v) { var n = Object.assign({}, sc); n[k] = v; p.onChange(zscNormScene(n, 0)); };
+  var sel = function (label, k, list, labels, none) { return zsFld(label, zsH("select", { value: sc[k] || "", "data-testid": "zsc-" + k, onChange: function (e) { set(k, e.target.value); } }, (none ? [zsH("option", { key: "_", value: "" }, none)] : []).concat(list.map(function (x) { return zsH("option", { key: x, value: x }, labels && labels[x] || x); })))); };
+  return zsH("div", { className: "zsc-ctl", "data-testid": "zsc-controls" },
+    zsH("div", { className: "zsc-ctl-h" }, "Scene"),
+    sel("Hero object", "hero", ZSC_HEROES, ZSC_HERO_LABEL),
+    zsH("div", { className: "zs-two" }, sel("Supporting object", "hero2", ZSC_HEROES.filter(function (x) { return x !== "numeral"; }), ZSC_HERO_LABEL, "None"), sel("Sky", "sky", ZSC_SKY)),
+    zsH("div", { className: "zs-two" }, sel("Ground", "ground", ZSC_GROUND), sel("Light", "light", ZSC_LIGHT)),
+    zsH("div", { className: "zs-two" }, zsFld("Number (for the giant number object)", zsH("input", { value: sc.num || "", maxLength: 4, inputMode: "numeric", onChange: function (e) { set("num", e.target.value); } })),
+      zsH("label", { className: "zs-check" }, zsH("input", { type: "checkbox", checked: !!sc.flip, onChange: function (e) { set("flip", e.target.checked); } }), "Mirror the composition")),
+    zsH("div", { className: "zsc-props", role: "group", "aria-label": "Floating details" }, ZSC_PROPS.map(function (x) { var on = sc.props.indexOf(x) >= 0; return zsH("button", { key: x, type: "button", className: "zs-chip" + (on ? " on" : ""), onClick: function () { var n = on ? sc.props.filter(function (y) { return y !== x; }) : sc.props.concat([x]).slice(-3); set("props", n); } }, x); })));
 }
 
 /*OPSN_START*/
