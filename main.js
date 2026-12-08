@@ -6793,6 +6793,7 @@ function ZsvVoice(p) {
       setErr(e.message || "Something went wrong."); setPhase("idle");
     }
   }
+  var sa = la.useState(false), alt = sa[0], setAlt = sa[1];
   async function handle(blob, ext, dur) {
     setPhase("busy"); setErr(""); setStep("Saving the recording…");
     var who = await zsvWho();
@@ -6803,11 +6804,16 @@ function ZsvVoice(p) {
   }
   async function start() {
     if (phase !== "idle") return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") { setErr("This browser cannot record. Use Upload voice note instead."); return; }
     setErr("");
+    if (typeof window !== "undefined" && window.isSecureContext === false) { setErr("The microphone only works on a secure (https) page. Open Z Cloud from its normal link, or use the phone recorder below."); setAlt(true); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") { setErr("This browser or in-app viewer cannot record. Open Z Cloud in Chrome or Safari, or use the phone recorder below."); setAlt(true); return; }
+    var stream = null;
     try {
-      var stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      var mime = zsvMime(), mr = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream), r = R.current;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      catch (e1) { if (e1 && (e1.name === "NotAllowedError" || e1.name === "SecurityError" || e1.name === "NotFoundError")) throw e1; stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      var mime = zsvMime(), mr, r = R.current;
+      try { mr = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream); }
+      catch (e2) { mime = ""; mr = new MediaRecorder(stream); }
       r.chunks = []; r.cancel = false; r.stream = stream; r.mr = mr; r.t0 = Date.now();
       mr.ondataavailable = function (e) { if (e.data && e.data.size) r.chunks.push(e.data); };
       mr.onstop = function () {
@@ -6820,9 +6826,17 @@ function ZsvVoice(p) {
         if (blob.size < 1500 || dur < 1.5) { setErr("Nothing was recorded. Press the microphone and speak, then press Stop."); setPhase("idle"); return; }
         handle(blob, zsvExt(type, ""), dur);
       };
-      mr.start(1000); setSecs(0); setPhase("rec");
+      mr.start(1000); setSecs(0); setPhase("rec"); setAlt(false);
       r.timer = setInterval(function () { var s = (Date.now() - r.t0) / 1000; setSecs(s); if (s >= ZSV_MAX) stop(); }, 250);
-    } catch (e) { setErr(e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "The microphone is blocked. Allow it for this site in your browser settings, or use Upload voice note." : "Could not start the microphone. Use Upload voice note instead."); }
+    } catch (e) {
+      try { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); } catch (_) { /* ignore */ }
+      var n = e && e.name, m;
+      if (n === "NotAllowedError" || n === "SecurityError") m = "The microphone is blocked for this page. Tap the lock icon next to the address (or the browser menu, Site settings, Microphone) and choose Allow, then try again. If you opened Z Cloud from the home-screen icon, also allow the microphone for that app in your phone settings. Or use the phone recorder below.";
+      else if (n === "NotFoundError" || n === "OverconstrainedError") m = "No microphone was found on this device. Plug one in, or use the phone recorder below.";
+      else if (n === "NotReadableError" || n === "AbortError") m = "The microphone is busy, probably used by another app or call. Close it and try again, or use the phone recorder below.";
+      else m = "Could not start the microphone" + (n ? " (" + n + ")" : "") + ". Use the phone recorder below.";
+      setErr(m); setAlt(true);
+    }
   }
   function stop() { var r = R.current; try { if (r.mr && r.mr.state !== "inactive") r.mr.stop(); } catch (_) { /* ignore */ } }
   function cancel() { var r = R.current; r.cancel = true; stop(); }
@@ -6845,6 +6859,7 @@ function ZsvVoice(p) {
       zsH("label", { className: "btn zs-file" }, "Upload voice note", zsH("input", { type: "file", accept: "audio/*,.opus,.m4a,.ogg,.mp3,.wav,.webm", onChange: pick, "data-testid": "zsv-file" })),
       zsH("select", { value: lang, onChange: function (e) { setLang(e.target.value); }, "aria-label": "Language of the recording", className: "zsv-lang" }, [["auto", "Arabic + English (auto)"], ["ar", "Arabic"], ["en", "English"]].map(function (o) { return zsH("option", { key: o[0], value: o[0] }, o[1]); }))),
     err ? zsH("div", { className: "zsv-err", role: "alert", "data-testid": "zsv-err" }, zsH("span", null, err),
+      alt ? zsH("label", { className: "btn btn-sm btn-primary zs-file zsv-phone", "data-testid": "zsv-phone" }, "Record with the phone recorder", zsH("input", { type: "file", accept: "audio/*", capture: "user", onChange: pick, "data-testid": "zsv-capture" })) : null,
       pend ? zsH("span", { className: "zsv-errbtn" }, zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { run(pend.path, pend.dur, pend.who); }, "data-testid": "zsv-retry" }, "Retry"), zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { zsvDrop(pend.path); setPend(null); setErr(""); } }, "Discard")) : null) : null,
     voice.map(function (r, i) {
       var offset = 0; for (var q = 0; q < i; q++) offset += (voice[q].directions || []).length;
