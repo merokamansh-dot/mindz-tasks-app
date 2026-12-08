@@ -4565,7 +4565,7 @@ function ZsRoomBody(p) {
             return zsH("li", { key: s.k }, zsH("span", { className: "zs-mini" }, zsH(ZsRef, { svc: s, color: type.color, cls: "zs-minia" })), zsH("span", { className: "zs-iname" }, s.name),
               zsH("button", { type: "button", className: "zs-ibtn" + (n ? " has" : ""), title: "Attach a logo or reference to this item", onClick: function () { setAttach({ k: s.k, name: s.name }); }, "data-testid": "zs-attach-item" }, n ? "Files " + n : "Attach"),
               zsH("button", { type: "button", className: "zs-ibtn zs-ibtn-d", title: "Generate design options for this item", onClick: function () { genDesigns(s.k, {}); }, disabled: genBusy, "data-testid": "zs-item-design" }, "Design"),
-              zsH("button", { type: "button", className: "zs-ibtn", title: "Put this item on a white 3D mockup", onClick: function () { setMkScope(s.k); setView("mockups"); }, "data-testid": "zs-item-mock" }, "Mockup"),
+              zsH("button", { type: "button", className: "zs-ibtn", title: "See this item as a 3D or 2D mockup", onClick: function () { setMkScope(s.k); setView("mockups"); }, "data-testid": "zs-item-mock" }, "Mockup"),
               zsH("button", { type: "button", className: "zs-ibtn", title: "Ask for written ideas on this item", onClick: function () { setView("chat"); send("Give me ideas for " + s.name + ", consistent with the rest of the package."); }, disabled: busy }, "Ideas"),
               zsH("button", { type: "button", className: "zs-ibtn", "aria-label": "Remove " + s.name, onClick: function () { setSelection(sel.filter(function (x) { return x.k !== s.k; })); } }, "×"));
           })),
@@ -4575,7 +4575,7 @@ function ZsRoomBody(p) {
           zsH("button", { type: "button", role: "tab", "aria-selected": view === "designs", className: view === "designs" ? "on" : "", onClick: function () { setView("designs"); }, "data-testid": "zs-tab-designs" }, "Designs" + (designs.length ? " (" + designs.length + ")" : "")),
           zsH("button", { type: "button", role: "tab", "aria-selected": view === "mockups", className: view === "mockups" ? "on" : "", onClick: function () { setView("mockups"); }, "data-testid": "zs-tab-mockups" }, "Mockups" + ((brief.mockups || []).length ? " (" + brief.mockups.length + ")" : "")),
           zsH("button", { type: "button", role: "tab", "aria-selected": view === "chat", className: view === "chat" ? "on" : "", onClick: function () { setView("chat"); }, "data-testid": "zs-tab-chat" }, "Chat & ideas")),
-        view === "mockups" ? zsH(ZsMkTab, { mockups: brief.mockups || [], sel: sel, assets: assets, designs: designs, type: type, brief: brief, scope: mkScope, setScope: setMkScope, toast: p.toast, onChange: setMockups })
+        view === "mockups" ? zsH(Zt3Tab, { mockups: brief.mockups || [], sel: sel, assets: assets, designs: designs, type: type, brief: brief, scope: mkScope, setScope: setMkScope, toast: p.toast, onChange: setMockups })
         : view === "designs" ? zsH(ZsDesigns, { designs: designs, sel: sel, assets: assets, scope: dScope, busy: genBusy, toast: p.toast, signLogo: signLogo, onGenerate: genDesigns, onEdit: setEditD, onFav: favDesign, onDelete: delDesign })
         : zsH("div", { className: "zs-chat" },
         zsH("div", { className: "zs-log", "data-testid": "zs-log", "aria-live": "polite" },
@@ -5401,6 +5401,833 @@ function ZsBotHost() {
       open ? null : zsH("span", { className: "zsb-lbl" }, "MINZy")));
 }
 /*ZSB_END*/
+/* ---------- MINZy 3D engine: real 3D / 2D mockups built from the brief (three.js loaded from zs-3d/three.min.js) ---------- */
+var ZT3 = { lib: null, rend: null, cvs: {}, cvn: [], snaps: {}, snn: [] };
+var ZT3_B = {};
+
+function zt3Lib() {
+  if (window.THREE && window.THREE.REVISION) return Promise.resolve(window.THREE);
+  if (ZT3.lib) return ZT3.lib;
+  var bases = zsMkBases();
+  ZT3.lib = bases.reduce(function (pr, base) {
+    return pr.catch(function () {
+      return fetch(base + "zs-3d/three.min.js", { cache: "force-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.text(); }).then(function (t) {
+        if (t.length < 100000) throw new Error("bad file");
+        return new Promise(function (res, rej) {
+          var u = URL.createObjectURL(new Blob([t], { type: "text/javascript" })), s = document.createElement("script");
+          s.onload = function () { URL.revokeObjectURL(u); window.THREE && window.THREE.REVISION ? res(window.THREE) : rej(new Error("3D library missing")); };
+          s.onerror = function () { URL.revokeObjectURL(u); rej(new Error("3D library blocked")); };
+          s.src = u; document.head.appendChild(s);
+        });
+      });
+    });
+  }, Promise.reject(new Error("start"))).catch(function () { ZT3.lib = null; throw new Error("Could not load the 3D engine. Check your connection and press Retry."); });
+  return ZT3.lib;
+}
+function zt3HasGL() { if (ZT3.gl != null) return ZT3.gl; try { var c = document.createElement("canvas"), x = c.getContext("webgl2") || c.getContext("webgl"); ZT3.gl = !!x; if (x && x.getExtension) { var le = x.getExtension("WEBGL_lose_context"); if (le) le.loseContext(); } } catch (_) { ZT3.gl = false; } return ZT3.gl; }
+function zt3Setup(T, r) { r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.82; }
+function zt3Rend(T) {
+  if (ZT3.rend && !ZT3.rend.getContext().isContextLost()) return ZT3.rend;
+  var cv = document.createElement("canvas"), r = new T.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true, alpha: false });
+  zt3Setup(T, r); ZT3.rend = r; return r;
+}
+function zt3Env(T, r) {
+  if (r.__zenv) return r.__zenv;
+  var pm = new T.PMREMGenerator(r), sc = new T.Scene(); sc.background = new T.Color(0x3a4150);
+  var lm = function (c, k) { return new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k) }); }, add = function (w, h, d, c, k, x, y, z) { var m = new T.Mesh(new T.BoxGeometry(w, h, d), lm(c, k)); m.position.set(x, y, z); sc.add(m); };
+  add(9, 0.2, 6, 0xffffff, 7, 0, 6, 0); add(0.2, 4, 6, 0xffeedd, 5, 6, 2.5, 1); add(0.2, 4, 6, 0xd8e6ff, 3, -6, 2.5, 1); add(8, 3, 0.2, 0xffffff, 2.2, 0, 2.2, 6); add(14, 0.1, 14, 0x5a5f70, 1, 0, -0.3, 0);
+  r.__zenv = pm.fromScene(sc, 0.03).texture; pm.dispose(); return r.__zenv;
+}
+
+/* artwork panels: the brief's own design (zsRender) turned into a texture canvas */
+async function zt3Canvas(sp, logo, glyph, ar, role) {
+  var W, H; if (ar >= 1) { W = Math.min(1600, 1400); H = Math.max(48, Math.round(W / ar)); } else { H = 1400; W = Math.max(48, Math.round(H * ar)); }
+  var key = "zt3_" + W + "x" + H; if (!ZS_FMT[key]) ZS_FMT[key] = { l: "3D panel", w: W, h: H };
+  var s2 = sp; if (role === "plate") s2 = Object.assign({}, sp, { layout: "center", motif: "none", sub: "", cta: "" });
+  var ck = JSON.stringify([s2, logo ? logo.length + logo.slice(-24) : 0, glyph ? glyph.length : 0, W, H]);
+  if (ZT3.cvs[ck]) return ZT3.cvs[ck];
+  var svg = zsRender(s2, key, { logoUrl: logo, glyph: glyph }).replace("<svg ", '<svg width="' + W + '" height="' + H + '" ');
+  var im = await zsMkSvgImg(svg), cv = document.createElement("canvas"); cv.width = W; cv.height = H; cv.getContext("2d").drawImage(im, 0, 0, W, H);
+  ZT3.cvs[ck] = cv; ZT3.cvn.push(ck); while (ZT3.cvn.length > 36) delete ZT3.cvs[ZT3.cvn.shift()];
+  return cv;
+}
+
+function zt3Ctx(T, rec, logo, glyph) {
+  var sp = rec.spec, pal = sp.palette, cw = (rec.cw || 0) % 3, ac = pal[2], ac2 = pal[3], dk = zsMix(ac, "#141c33", 0.55), W = "#f3f4f6";
+  var X = { T: T, spec: sp, rec: rec, logo: logo, glyph: glyph, g: new T.Group(), pend: [], mats: {}, ac: ac, ac2: ac2, dk: dk, white: W, cw: cw, o: rec.o || {}, lamps: [], ink: pal[1], bg: pal[0] };
+  X.main = cw === 1 ? dk : cw === 2 ? ac : W; X.trim = cw === 2 ? W : ac; X.body = W;
+  X.mat = function (c, o) { var k = c + JSON.stringify(o || {}); if (X.mats[k]) return X.mats[k]; var m = new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, metalness: 0, envMapIntensity: 0.8 }, o || {})); X.mats[k] = m; return m; };
+  X.gloss = function (c) { return X.mat(c, { roughness: 0.2, metalness: 0.05, envMapIntensity: 1.1 }); };
+  X.metal = function (c) { return X.mat(c || "#c9ced6", { roughness: 0.3, metalness: 0.9, envMapIntensity: 1.2 }); };
+  X.glow = function (c) { var k = c + "|g"; if (!X.mats[k]) X.mats[k] = new T.MeshBasicMaterial({ color: c }); return X.mats[k]; };
+  X.add = function (m, x, y, z, ry, grp) { m.position.set(x || 0, y || 0, z || 0); if (ry) m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; (grp || X.g).add(m); return m; };
+  X.box = function (w, h, d, mat, x, y, z, ry, grp) { return X.add(new T.Mesh(new T.BoxGeometry(w, h, d), mat), x, (y || 0) + h / 2, z, ry, grp); };
+  X.cyl = function (rt, rb, h, mat, x, y, z, seg, grp) { return X.add(new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg || 40), mat), x, (y || 0) + h / 2, z, 0, grp); };
+  X.sph = function (r, mat, x, y, z, grp) { return X.add(new T.Mesh(new T.SphereGeometry(r, 32, 20), mat), x, y, z, 0, grp); };
+  X.shape = function (pts, d, mat, x, y, z, ry, grp, bev) { /* pts in x,y plane; extruded along z (centered) */
+    var s = new T.Shape(); pts.forEach(function (p, i) { i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1]); }); s.closePath();
+    var g = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: !!bev, bevelSize: bev || 0, bevelThickness: bev || 0, bevelSegments: 2, curveSegments: 12 }); g.translate(0, 0, -d / 2);
+    return X.add(new T.Mesh(g, mat), x, y, z, ry, grp); };
+  X.rrect = function (w, h, r) { r = Math.min(r, w / 2 - 0.0005, h / 2 - 0.0005); var s = new T.Shape(), x0 = -w / 2, y0 = -h / 2;
+    s.moveTo(x0 + r, y0); s.lineTo(x0 + w - r, y0); s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r); s.lineTo(x0 + w, y0 + h - r); s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h); s.lineTo(x0 + r, y0 + h); s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r); s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0); return s; };
+  X.rbox = function (w, h, d, r, mat, x, y, z, ry, grp) { var g = new T.ExtrudeGeometry(X.rrect(w, h, r), { depth: d, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, -d / 2); return X.add(new T.Mesh(g, mat), x, (y || 0) + h / 2, z, ry, grp); };
+  X.art = function (ar, o) { o = o || {};
+    var m = o.glow ? new T.MeshBasicMaterial({ color: 0xffffff }) : new T.MeshStandardMaterial({ color: 0xffffff, roughness: o.rough == null ? 0.45 : o.rough, metalness: 0, envMapIntensity: 0.5 });
+    X.pend.push({ m: m, ar: ar, role: o.role || "hero", glow: !!o.glow, draw: o.draw, rep: o.rep, flipX: o.flipX }); return m; };
+  X.panel = function (w, h, am, x, y, z, ry, o) { o = o || {}; var d = o.d || 0.03, sd = o.side || X.mat(o.edge || X.white); return X.add(new T.Mesh(new T.BoxGeometry(w, h, d), [sd, sd, sd, sd, am, o.back || sd]), x, (y || 0) + h / 2, z, ry, o.grp); };
+  X.lamp = function (c, k, x, y, z, dist) { var l = new T.PointLight(c, k, dist || 6, 1.6); l.position.set(x, y, z); X.g.add(l); X.lamps.push(l); return l; };
+  X.fill = async function () {
+    var uniq = {}, i; X.pend.forEach(function (p) { if (!p.draw) { var k = p.ar.toFixed(3) + p.role; uniq[k] = uniq[k] || zt3Canvas(sp, logo, glyph, p.ar, p.role); } });
+    for (i = 0; i < X.pend.length; i++) {
+      var p = X.pend[i], cv = p.draw ? await p.draw(zt3Canvas.bind(null, sp, logo, glyph)) : await uniq[p.ar.toFixed(3) + p.role];
+      var tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8; if (p.flipX) { tx.wrapS = T.RepeatWrapping; tx.repeat.x = -1; tx.offset.x = 1; } if (p.rep) { tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.repeat.set(p.rep[0], p.rep[1]); }
+      p.m.map = tx; if (!p.glow) { p.m.emissiveMap = tx; p.m.emissive = new T.Color(0xffffff); p.m.emissiveIntensity = 0.16; } p.m.needsUpdate = true;
+    }
+  };
+  return X;
+}
+
+function zt3GradTex(T, top, bot) {
+  var c = document.createElement("canvas"); c.width = 4; c.height = 256; var g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, top); gr.addColorStop(1, bot); g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+function zt3PoolTex(T) {
+  var c = document.createElement("canvas"); c.width = c.height = 256; var g = c.getContext("2d"), gr = g.createRadialGradient(128, 128, 4, 128, 128, 128);
+  gr.addColorStop(0, "rgba(255,255,255,.34)"); gr.addColorStop(0.55, "rgba(255,255,255,.10)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+}
+
+/* the scene: builder + studio (backdrop, floor, light) */
+async function zt3Make(rec, logo, glyph) {
+  var T = await zt3Lib(), B = ZT3_B[rec.b]; if (!B) throw new Error("No 3D model for this item yet");
+  var X = zt3Ctx(T, rec, logo, glyph), v = Math.max(0, Math.min((rec.v | 0), B.variants.length - 1));
+  B.build(X, v, X.o); await X.fill();
+  var S = { T: T, X: X, B: B, v: v, scene: new T.Scene(), group: X.g, cam: new T.PerspectiveCamera(32, 1.33, 0.1, 400) };
+  var ac = X.ac, bb = new T.Box3().setFromObject(X.g), size = bb.getSize(new T.Vector3()), ctr = bb.getCenter(new T.Vector3()), R = Math.max(0.12, size.length() / 2);
+  S.cam.near = Math.max(0.01, R * 0.04); S.cam.far = R * 80; S.cam.updateProjectionMatrix();
+  S.R = R; S.ctr = ctr; S.size = size; S.bb = bb;
+  S.scene.background = zt3GradTex(T, zsMix("#0c1322", ac, 0.12), zsMix("#232d45", ac, 0.1));
+  var pool = new T.Mesh(new T.CircleGeometry(R * 3.2, 64), new T.MeshBasicMaterial({ map: zt3PoolTex(T), transparent: true, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.002; pool.position.x = ctr.x; pool.position.z = ctr.z; S.scene.add(pool);
+  var sh = new T.Mesh(new T.PlaneGeometry(R * 8, R * 8), new T.ShadowMaterial({ opacity: 0.5 })); sh.rotation.x = -Math.PI / 2; sh.position.set(ctr.x, 0.004, ctr.z); sh.receiveShadow = true; S.scene.add(sh);
+  S.scene.add(X.g);
+  S.scene.add(new T.HemisphereLight(0xe3ecff, 0x2b3042, 0.5));
+  var key = new T.DirectionalLight(0xfff1de, 2.3); key.position.set(ctr.x + R * 1.3, R * 2.6, ctr.z + R * 1.9); key.target.position.copy(ctr); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); var sc = key.shadow.camera, e = R * 1.7; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = R * 0.2; sc.far = R * 9; key.shadow.bias = -R * 0.002; key.shadow.normalBias = R * 0.05; key.shadow.radius = 3;
+  S.scene.add(key); S.scene.add(key.target);
+  var rim = new T.DirectionalLight(new T.Color(zsMix(ac, "#ffffff", 0.55)), 1.1); rim.position.set(ctr.x - R * 2, R * 1.5, ctr.z - R * 2.4); rim.target.position.copy(ctr); S.scene.add(rim); S.scene.add(rim.target);
+  S.fillL = new T.DirectionalLight(0xffffff, 0.5); S.scene.add(S.fillL); S.scene.add(S.fillL.target); S.fillL.target.position.copy(ctr);
+  var cm = B.cam || {}; S.def = { az: cm.az != null ? cm.az : 0.62, el: cm.el != null ? cm.el : 0.2, fit: cm.fit || 1, ty: cm.ty != null ? cm.ty : 0.5 };
+  return S;
+}
+var ZT3_VIEWS = { hero: [null, null], front: [0, 0.08], left: [-0.85, 0.2], right: [0.85, 0.2], top: [0.5, 1.15], back: [3.1, 0.2] };
+function zt3Pose(S, view, aspect) {
+  var vw = typeof view === "string" ? ZT3_VIEWS[view] || ZT3_VIEWS.hero : [view && view.az, view && view.el];
+  var az = vw[0] == null ? S.def.az : vw[0] + (typeof view === "string" && S.B.cam && S.B.cam.azOff ? S.B.cam.azOff : 0), el = vw[1] == null ? S.def.el : vw[1];
+  var fov = S.cam.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(fov / 2) * Math.max(0.2, aspect)), fit = Math.max(S.R / Math.sin(fov / 2), S.R / Math.sin(hf / 2)) * 0.8 * S.def.fit;
+  return { az: az, el: el, dist: view && typeof view === "object" && view.zoom ? fit * view.zoom : fit, tx: S.ctr.x, ty: S.ctr.y, tz: S.ctr.z, fit: fit };
+}
+function zt3Place(S, P, aspect) {
+  var cam = S.cam, ce = Math.cos(P.el), x = P.tx + P.dist * Math.sin(P.az) * ce, y = P.ty + P.dist * Math.sin(P.el), z = P.tz + P.dist * Math.cos(P.az) * ce;
+  cam.aspect = aspect; cam.position.set(x, Math.max(0.03, y), z); cam.lookAt(P.tx, P.ty, P.tz); cam.near = Math.max(0.005, P.dist / 60); cam.far = P.dist * 12; cam.updateProjectionMatrix();
+  S.fillL.position.set(x, y + S.R * 0.4, z);
+}
+function zt3Draw(r, S, w, h, P) {
+  r.setPixelRatio(1); r.setSize(w, h, false); S.scene.environment = zt3Env(S.T, r); zt3Place(S, P, w / h); r.render(S.scene, S.cam);
+}
+function zt3Free(S) {
+  S.scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); var ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; ms.forEach(function (m) { ["map", "emissiveMap"].forEach(function (k) { if (m[k]) m[k].dispose(); }); m.dispose(); }); });
+  if (S.scene.background && S.scene.background.dispose) S.scene.background.dispose();
+}
+async function zt3Snap(rec, logo, glyph, w, h, view, asBlob) {
+  var S = await zt3Make(rec, logo, glyph), T = S.T, r = zt3Rend(T);
+  try { zt3Draw(r, S, w, h, zt3Pose(S, view || "hero", w / h)); var cv = r.domElement;
+    if (asBlob) return await new Promise(function (res) { cv.toBlob(res, "image/png"); });
+    return cv.toDataURL("image/jpeg", 0.9);
+  } finally { zt3Free(S); }
+}
+var ZT3_Q = Promise.resolve();
+function zt3Queue(fn) { var p = ZT3_Q.then(fn, fn); ZT3_Q = p.catch(function () { }); return p; }
+window.__ZT3 = { B: ZT3_B, snap: function (rec, w, h, view) { return zt3Snap(rec, "", "", w || 640, h || 480, view || "hero"); }, hasGL: zt3HasGL };
+/* ---------- MINZy 3D models, part 1: booths, stages, podiums, desks, gates, backdrops, signage ---------- */
+function zt3Wood(X, w, d) {
+  var T = X.T, c = document.createElement("canvas"); c.width = 512; c.height = 512; var g = c.getContext("2d"), n = 10, i, j;
+  for (i = 0; i < n; i++) { var l = 58 + ((i * 37) % 9) * 1.6; g.fillStyle = "hsl(32," + (42 + (i % 3) * 3) + "%," + l + "%)"; g.fillRect(0, i * 51.2, 512, 51.2);
+    for (j = 0; j < 26; j++) { g.fillStyle = "rgba(90,55,20," + (0.03 + ((i * 7 + j * 13) % 5) * 0.012) + ")"; g.fillRect(((i * 97 + j * 61) % 512), i * 51.2 + ((j * 17) % 50), 40 + ((j * 29) % 140), 1.2); }
+    g.fillStyle = "rgba(60,36,12,.35)"; g.fillRect(0, i * 51.2, 512, 1.4); g.fillRect(((i * 211) % 480) + 10, i * 51.2, 1.4, 51.2); }
+  var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.max(1, w / 1.4), Math.max(1, d / 1.4)); t.anisotropy = 8;
+  return new T.MeshStandardMaterial({ map: t, roughness: 0.42, metalness: 0.02, envMapIntensity: 0.8 });
+}
+function zt3Carpet(X, col, w, d) {
+  var T = X.T, c = document.createElement("canvas"); c.width = c.height = 128; var g = c.getContext("2d"), i; g.fillStyle = col; g.fillRect(0, 0, 128, 128);
+  for (i = 0; i < 1400; i++) { g.fillStyle = "rgba(" + (i % 2 ? "255,255,255" : "0,0,0") + ",.05)"; g.fillRect((i * 53) % 128, (i * 97) % 128, 1.4, 1.4); }
+  var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(w * 2, d * 2);
+  return new T.MeshStandardMaterial({ map: t, roughness: 0.95, metalness: 0 });
+}
+function zt3Plat(X, w, d, h, kind, z) {
+  var T = X.T, side = X.mat("#e8e9ee"), top = kind === "wood" ? zt3Wood(X, w, d) : kind === "carpet" ? zt3Carpet(X, X.dk, w, d) : X.mat(kind === "dark" ? X.dk : "#eef0f4", { roughness: 0.85, metalness: 0.0, envMapIntensity: 0.25 });
+  var m = new T.Mesh(new T.BoxGeometry(w, h, d), [side, side, top, side, side, side]); X.add(m, 0, h / 2, z || 0); m.castShadow = false; m.receiveShadow = true;
+  var tr = X.box(w + 0.02, Math.min(0.012, h * 0.45), d + 0.02, X.glow(X.ac), 0, 0.0, z || 0); tr.castShadow = false; return h;
+}
+function zt3Stool(X, x, z, col) {
+  var m = X.metal("#d4d8df"); X.cyl(0.015, 0.015, 0.6, m, x, 0.1, z, 12); X.cyl(0.19, 0.19, 0.04, m, x, 0.1, z, 24); X.cyl(0.17, 0.17, 0.07, X.mat(col || "#16181d", { roughness: 0.4 }), x, 0.7, z, 32);
+  var ring = new X.T.Mesh(new X.T.TorusGeometry(0.15, 0.008, 8, 28), m); ring.rotation.x = Math.PI / 2; X.add(ring, x, 0.34, z);
+}
+function zt3Spot(X, x, y, z, rx) {
+  var c = X.box(0.1, 0.14, 0.1, X.mat("#1a1c22", { roughness: 0.4 }), x, y, z); c.rotation.x = rx || 0; X.box(0.07, 0.01, 0.07, X.glow("#fff4d6"), x, y - 0.005, z);
+}
+function zt3Tv(X, w, h, x, y, z, ry, o) {
+  X.box(w + 0.05, h + 0.05, 0.04, X.mat("#0a0b0e", { roughness: 0.3 }), x, y - 0.025, z - 0.002, ry);
+  var am = X.art(w / h, { glow: true, role: (o && o.role) || "hero" }); X.panel(w, h, am, x + Math.sin(ry || 0) * 0.021, y, z + Math.cos(ry || 0) * 0.021, ry, { d: 0.006, edge: "#000000", back: X.mat("#000") });
+}
+function zt3Prism(X, pts, h, mat, y, grp) { /* plan polygon [x,z] extruded up */
+  var s = new X.T.Shape(); pts.forEach(function (p, i) { i ? s.lineTo(p[0], -p[1]) : s.moveTo(p[0], -p[1]); }); s.closePath();
+  var g = new X.T.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return X.add(new X.T.Mesh(g, mat), 0, y || 0, 0, 0, grp);
+}
+function zt3DeskBody(X, w, h, d, x, y, z, ry, style) {
+  /* counter: white body, accent cap, printed front. returns group so it can rotate */
+  var G = new X.T.Group(); G.position.set(x, y || 0, z); G.rotation.y = ry || 0; X.g.add(G);
+  var body = X.mat(X.cw === 1 ? "#f3f4f6" : X.main === X.white ? X.white : "#f3f4f6", { roughness: 0.3, envMapIntensity: 1 });
+  if (style === "slant") { X.box(w, h, d * 0.55, body, 0, 0, -d * 0.22, 0, G); var fp = X.panel(w, h * 0.92, X.art(w / (h * 0.92), { role: "plate" }), 0, 0.02, d * 0.12, 0, { d: 0.03, grp: G }); fp.rotation.x = -0.28; X.box(w + 0.04, 0.05, d, X.mat(X.trim, { roughness: 0.25 }), 0, h - 0.0, -0.02, 0, G); }
+  else if (style === "round") { var cy = new X.T.Mesh(new X.T.CylinderGeometry(d * 0.8, d * 0.8, h, 48, 1, false, -1.2, 2.4), body); X.add(cy, 0, h / 2, -d * 0.35, Math.PI, G); X.box(w * 0.7, 0.05, d * 0.5, X.mat(X.trim, { roughness: 0.25 }), 0, h, -0.05, 0, G);
+    X.panel(w * 0.6, h * 0.7, X.art(w * 0.6 / (h * 0.7), { role: "plate" }), 0, 0.12, d * 0.45, 0, { grp: G }); }
+  else {
+    X.box(w, h, d, body, 0, 0, 0, 0, G); X.box(w + 0.05, 0.05, d + 0.05, X.mat(X.trim, { roughness: 0.25 }), 0, h, 0, 0, G);
+    X.panel(w * 0.86, h * 0.72, X.art(w * 0.86 / (h * 0.72), { role: "plate" }), 0, h * 0.1, d / 2 + 0.018, 0, { d: 0.02, grp: G });
+  }
+  return G;
+}
+function zt3Lectern(X, x, z, ry, style) {
+  var G = new X.T.Group(); G.position.set(x, 0, z); G.rotation.y = ry || 0; X.g.add(G); var wh = X.mat("#f4f5f7", { roughness: 0.25, envMapIntensity: 1 }), tr = X.mat(X.trim, { roughness: 0.25 });
+  if (style === "curved") {
+    X.box(0.62, 0.05, 0.56, wh, 0, 0, 0, 0, G);
+    var pr = [[-0.21, 0.05], [0.2, 0.05], [0.26, 0.5], [0.34, 1.04], [0.34, 1.12], [-0.34, 1.0], [-0.3, 0.6]];
+    X.shape(pr.map(function (p) { return [p[0], p[1]]; }), 0.5, wh, 0, 0, 0, -Math.PI / 2, G);
+    X.box(0.5, 0.025, 0.62, tr, 0, 1.115, 0.0, 0, G).rotation.x = 0.1;
+    var pl = X.panel(0.4, 0.26, X.art(1.54, { role: "plate" }), 0, 0.64, 0.27, 0, { grp: G, d: 0.015 }); pl.rotation.x = -0.14;
+  } else {
+    X.box(0.7, 1.0, 0.5, wh, 0, 0, 0, 0, G); var tp = X.box(0.76, 0.05, 0.58, tr, 0, 1.0, 0, 0, G); tp.rotation.x = 0.12;
+    X.panel(0.52, 0.62, X.art(0.84, { role: "plate" }), 0, 0.18, 0.26, 0, { grp: G, d: 0.015 });
+  }
+  var neck = X.cyl(0.008, 0.008, 0.34, X.metal(), -0.04, 1.1, -0.04, 10, G); neck.rotation.z = 0.14; X.sph(0.02, X.mat("#111"), -0.01, 1.46, -0.03, G);
+  return G;
+}
+
+/* ---------------- BOOTHS ---------------- */
+ZT3_B.booth = { name: "Exhibition booth", kind: "3D", variants: ["Tower stand", "Frame booth", "Canopy booth", "V pavilion", "Corner lightbox stand"], cam: { az: 0.6, el: 0.2 },
+  build: function (X, v, o) {
+    var wide = o.size === "6x3" ? 2 : 1, W = 3 * wide, D = 3, H = 0.1, flo = v === 1 || v === 2 || v === 4 ? "wood" : v === 0 ? "dark" : "light";
+    zt3Plat(X, W, D, H, flo === "light" ? "white" : flo === "dark" ? "dark" : "wood");
+    var tr = X.mat(X.trim, { roughness: 0.28, envMapIntensity: 1 }), mn = X.mat(X.main, { roughness: 0.3, envMapIntensity: 1 }), wh = X.mat("#f4f5f7", { roughness: 0.3 }), bz = -D / 2 + 0.1;
+    var i, ox = wide === 2 ? -1.5 : 0;
+    if (v === 0) {
+      X.box(2.9, 2.55, 0.1, mn, ox + 0.05, H, bz); X.panel(2.2, 1.6, X.art(1.375), ox + 0.35, H + 0.55, bz + 0.06);
+      X.box(0.72, 3.05, 0.55, tr, ox - 1.1, H, bz + 0.22); X.panel(0.52, 1.1, X.art(0.47, { role: "plate" }), ox - 1.1, H + 1.3, bz + 0.5); X.box(0.04, 2.6, 0.02, X.glow("#ffffff"), ox - 0.74, H + 0.2, bz + 0.5);
+      X.box(1.9, 0.46, 0.12, X.mat("#14161c"), ox + 0.35, H + 2.55, bz + 0.12); X.panel(1.8, 0.38, X.art(4.7, { glow: true, role: "plate" }), ox + 0.35, H + 2.59, bz + 0.19, 0, { d: 0.01 });
+      for (i = -1; i <= 1; i++) zt3Spot(X, ox + 0.35 + i * 0.6, H + 3.0, bz + 0.4, 0.5);
+      zt3DeskBody(X, 1.3, 1.0, 0.5, ox + 0.3, H, bz + 1.5, 0); zt3Stool(X, ox + 1.15, bz + 2.0); zt3Stool(X, ox + 1.15, bz + 1.35);
+      X.box(0.95, 0.5, 0.04, X.mat("#0a0b0e"), ox + 1.3, H + 1.5, bz + 0.07); X.lamp("#ffe9c8", 3, ox, H + 2.4, bz + 1.2, 5);
+    } else if (v === 1) {
+      var fz = bz + 0.5, tk = 0.22; X.box(tk, 2.85, 0.8, tr, ox - 1.28, H, fz); X.box(tk, 2.85, 0.8, tr, ox + 1.28, H, fz); X.box(2.8, tk, 0.8, tr, ox, H + 2.85 - tk, fz);
+      X.box(2.34, 0.04, 0.5, X.glow("#ffffff"), ox, H + 2.6 - tk, fz + 0.05); X.box(2.35, 2.5, 0.08, wh, ox, H, bz - 0.04); X.panel(1.9, 1.5, X.art(1.27), ox + 0.1, H + 0.6, bz + 0.02);
+      zt3Tv(X, 0.5, 0.9, ox - 0.95, H + 0.7, bz + 0.05, 0); X.rbox(1.5, 1.0, 0.55, 0.22, X.mat("#f4f5f7", { roughness: 0.25 }), ox + 0.25, H, bz + 1.3, 0); X.panel(1.2, 0.62, X.art(1.93, { role: "plate" }), ox + 0.25, H + 0.18, bz + 1.585, 0, { d: 0.012 });
+      X.box(1.55, 0.04, 0.6, tr, ox + 0.25, H + 1.0, bz + 1.3); zt3Stool(X, ox + 1.0, bz + 1.0); zt3Stool(X, ox + 1.0, bz + 1.5);
+      X.box(0.6, 0.3, 0.06, tr, ox, H + 2.9, fz + 0.4); X.panel(0.55, 0.22, X.art(2.5, { role: "plate" }), ox, H + 2.94, fz + 0.44, 0, { d: 0.01 });
+    } else if (v === 2) {
+      X.box(2.5, 2.4, 0.1, mn, ox - 0.2, H, bz); X.panel(2.2, 1.7, X.art(1.3), ox - 0.2, H + 0.4, bz + 0.06); X.box(0.5, 2.95, 0.5, tr, ox + 1.15, H, bz + 0.2);
+      X.box(3.0, 0.26, 1.7, wh, ox, H + 2.55, bz + 0.75); X.panel(2.9, 0.22, X.art(8, { role: "plate" }), ox, H + 2.57, bz + 1.61, 0, { d: 0.01 }); X.box(3.0, 0.03, 1.7, tr, ox, H + 2.55, bz + 0.75);
+      for (i = -1; i <= 1; i++) zt3Spot(X, ox - 0.2 + i * 0.7, H + 2.4, bz + 1.1, 0);
+      zt3DeskBody(X, 1.4, 1.05, 0.58, ox - 0.4, H, bz + 1.3, 0, "slant"); zt3Stool(X, ox + 0.7, bz + 1.5); X.lamp("#ffe9c8", 3, ox, H + 2.2, bz + 1.1, 5);
+    } else if (v === 3) {
+      X.box(0.32, 2.85, 0.32, tr, ox - 1.28, H, bz + 0.4); X.box(0.32, 2.85, 0.32, tr, ox + 1.28, H, bz + 0.4); X.box(3.0, 0.25, 1.4, wh, ox, H + 2.62, bz + 0.5); X.box(3.0, 0.03, 1.4, tr, ox, H + 2.62, bz + 0.5);
+      X.box(2.5, 2.45, 0.1, wh, ox, H, bz); X.panel(1.9, 1.55, X.art(1.22), ox, H + 0.65, bz + 0.06);
+      zt3Prism(X, [[ox - 0.7, bz + 1.25], [ox + 0.7, bz + 1.25], [ox, bz + 2.25]], 1.0, mn, H); zt3Prism(X, [[ox - 0.76, bz + 1.2], [ox + 0.76, bz + 1.2], [ox, bz + 2.34]], 0.05, tr, H + 1.0);
+      [-1, 1].forEach(function (sg) { X.panel(0.7, 0.62, X.art(1.13, { role: "plate" }), ox + sg * 0.36, H + 0.2, bz + 1.77 + 0.012, sg * 0.96, { d: 0.012 }).position.x = ox + sg * 0.36 + sg * 0.008; }); X.box(0.9, 0.2, 0.6, tr, ox - 1.0, H, bz + 0.8); X.box(0.9, 0.2, 0.6, tr, ox + 1.0, H, bz + 0.8);
+      X.lamp("#ffe9c8", 3, ox, H + 2.3, bz + 1.0, 5);
+    } else {
+      X.box(2.9, 2.6, 0.1, wh, ox, H, bz); X.box(0.1, 2.6, 1.6, mn, ox - 1.4, H, bz + 0.75); X.panel(2.3, 1.8, X.art(1.27), ox + 0.2, H + 0.4, bz + 0.06); X.panel(1.4, 1.8, X.art(0.78), ox - 1.34, H + 0.4, bz + 0.8, Math.PI / 2, { d: 0.012 });
+      X.box(2.4, 0.55, 0.22, X.mat("#14161c"), ox + 0.2, H + 2.6, bz + 0.1); X.panel(2.3, 0.45, X.art(5.1, { glow: true, role: "plate" }), ox + 0.2, H + 2.65, bz + 0.222, 0, { d: 0.01 });
+      for (i = -1; i <= 1; i++) zt3Spot(X, ox + 0.2 + i * 0.8, H + 3.2, bz + 0.6, 0.45);
+      zt3DeskBody(X, 1.2, 1.05, 0.5, ox + 0.5, H, bz + 1.4, 0); for (i = 0; i < 3; i++) { X.box(0.5, 0.03, 0.2, tr, ox - 1.3 + 0.06, H + 0.9 + i * 0.4, bz + 0.5, Math.PI / 2); } X.lamp("#ffe9c8", 3, ox, H + 2.4, bz + 1.2, 5);
+      zt3Stool(X, ox - 0.45, bz + 1.9); zt3Stool(X, ox + 1.4, bz + 1.9);
+    }
+  } };
+
+/* ---------------- STAGES ---------------- */
+ZT3_B.stage = { name: "Stage & show set", kind: "3D", variants: ["LED wall stage", "Printed backdrop stage", "Split-screen stage"], cam: { az: 0.5, el: 0.17 },
+  build: function (X, v, o) {
+    var W = 7, D = 3.6, H = 0.5, tr = X.mat(X.trim, { roughness: 0.25 }), wh = X.mat("#f4f5f7", { roughness: 0.28, envMapIntensity: 1 }), i;
+    var T = X.T, side = X.mat("#eef0f4", { roughness: 0.3 }), top = X.gloss("#f1f2f5");
+    X.add(new T.Mesh(new T.BoxGeometry(W, H, D), [side, side, top, side, side, side]), 0, H / 2, 0); X.box(W + 0.02, 0.05, D + 0.02, X.glow(X.ac), 0, 0.05, 0);
+    X.box(W - 0.3, 0.05, 0.03, X.glow(X.ac), 0, 0.12, D / 2 + 0.004);
+    for (i = 0; i < 4; i++) X.box(1.2, 0.125, 0.25, wh, 3.9, i * 0.125, D / 2 - 0.5 + 0.0 + (3 - i) * 0.25 - 0.0, 0).position.z = D / 2 - 0.2 + (3 - i) * 0.25 - 0.0;
+    var bz = -D / 2 + 0.3;
+    if (v === 0) {
+      X.box(6.0, 3.1, 0.3, X.mat("#12141a", { roughness: 0.3 }), 0, H, bz); X.panel(5.8, 2.9, X.art(2.0, { glow: true }), 0, H + 0.1, bz + 0.16, 0, { d: 0.01 });
+      X.box(0.45, 3.5, 0.45, tr, -3.25, H, bz + 0.2); X.box(0.45, 3.5, 0.45, tr, 3.25, H, bz + 0.2); X.box(0.04, 3.2, 0.02, X.glow("#ffffff"), -3.0, H + 0.15, bz + 0.45); X.box(0.04, 3.2, 0.02, X.glow("#ffffff"), 3.0, H + 0.15, bz + 0.45);
+      zt3Lectern(X, -2.0, 0.8, 0.25, "curved");
+    } else if (v === 1) {
+      X.box(6.4, 3.0, 0.12, wh, 0, H, bz); X.panel(5.6, 2.5, X.art(2.24), 0, H + 0.25, bz + 0.07, 0, { d: 0.012 }); X.box(0.5, 3.3, 0.5, tr, -3.2, H, bz + 0.2); X.box(0.5, 3.3, 0.5, tr, 3.2, H, bz + 0.2);
+      X.box(6.4, 0.18, 0.5, tr, 0, H + 3.0, bz + 0.2); zt3DeskBody(X, 2.8, 0.78, 0.7, 0.2, H, 0.4, 0); for (i = -1; i <= 1; i++) { X.rbox(0.5, 0.45, 0.5, 0.08, X.mat("#1c1f27"), 0.2 + i * 0.95, H, -0.35, 0); X.rbox(0.5, 0.5, 0.08, 0.05, X.mat("#1c1f27"), 0.2 + i * 0.95, H + 0.45, -0.58, 0); }
+      for (i = 0; i < 2; i++) { X.panel(0.7, 1.9, X.art(0.37, { role: "plate" }), -2.9 + i * 0, H, 0.9 + i * 0.5, 0.3, { d: 0.02 }); }
+    } else {
+      var seg = [[-2.1, 0.45, 2.4], [0, 0, 3.0], [2.1, -0.45, 2.4]]; seg.forEach(function (s, k) { var h2 = k === 1 ? 2.8 : 2.3; X.box(s[2] + 0.1, h2 + 0.1, 0.25, X.mat("#12141a"), s[0], H, bz + 0.2, s[1]); X.panel(s[2], h2, X.art(s[2] / h2, { glow: true }), s[0] + Math.sin(s[1]) * 0.14, H + 0.05, bz + 0.2 + Math.cos(s[1]) * 0.14, s[1], { d: 0.01 }); });
+      zt3Lectern(X, 0, 1.0, 0, "curved"); X.box(0.4, 3.4, 0.4, tr, -3.5, H, bz + 0.1); X.box(0.4, 3.4, 0.4, tr, 3.5, H, bz + 0.1);
+    }
+    X.lamp("#ffe7c4", 3.5, 0, 3.2, 1.2, 9);
+  } };
+
+/* ---------------- PODIUM ---------------- */
+ZT3_B.podium = { name: "Podium / lectern", kind: "3D", variants: ["Curved lectern", "Block lectern", "Lectern on stage"], cam: { az: 0.55, el: 0.16, fit: 1.3 }, ground: true,
+  build: function (X, v, o) {
+    if (v === 2) { var T = X.T, side = X.mat("#eef0f4"); X.add(new T.Mesh(new T.BoxGeometry(2.4, 0.3, 1.6), [side, side, X.gloss("#f1f2f5"), side, side, side]), 0, 0.15, 0); X.box(2.42, 0.03, 1.62, X.glow(X.ac), 0, 0.04, 0); X.box(2.2, 2.4, 0.12, X.mat(X.main, { roughness: 0.3 }), 0, 0.3, -0.7); X.panel(2.0, 2.0, X.art(1.0), 0, 0.5, -0.63, 0, { d: 0.012 }); zt3Lectern(X, 0, 0.1, 0, "curved").position.y = 0.3; }
+    else { zt3Lectern(X, 0, 0, 0, v === 0 ? "curved" : "block"); X.box(0.9, 0.012, 0.9, X.glow(X.ac), 0, 0.0, 0.0); }
+  } };
+
+/* ---------------- DESKS ---------------- */
+ZT3_B.desk = { name: "Reception / registration desk", kind: "3D", variants: ["Straight desk + backdrop", "Round front desk", "Slant-front desk", "Compact desk"], cam: { az: 0.55, el: 0.18 },
+  build: function (X, v, o) {
+    var i, tr = X.mat(X.trim, { roughness: 0.28 }), bk = v === 3 ? false : o.backdrop !== false;
+    zt3Plat(X, 3.6, 2.4, 0.06, v === 1 ? "dark" : "white", 0);
+    if (bk) { X.box(3.4, 2.5, 0.1, X.mat(X.main, { roughness: 0.3 }), 0, 0.06, -1.0); X.panel(2.8, 1.5, X.art(1.87), 0, 0.5, -0.94, 0, { d: 0.012 }); X.box(0.18, 2.5, 0.3, tr, -1.7, 0.06, -0.95); X.box(0.18, 2.5, 0.3, tr, 1.7, 0.06, -0.95); }
+    zt3DeskBody(X, v === 3 ? 1.5 : 2.2, 1.05, 0.62, 0, 0.06, bk ? 0.15 : -0.05, 0, v === 1 ? "round" : v === 2 ? "slant" : "box");
+    if (bk) { zt3Stool(X, -1.05, -0.45); zt3Stool(X, 1.05, -0.45); }
+    for (i = 0; i < 2; i++) X.box(0.2, 0.012, 0.14, X.mat("#fff"), -0.4 + i * 0.5, 1.12, 0.15);
+  } };
+
+/* ---------------- GATES, ARCHES, TUNNELS ---------------- */
+ZT3_B.gate = { name: "Entrance gate / arch", kind: "3D", variants: ["Portal gate", "Angled gate", "Curved arch", "Triple ring arch", "Twin pillar gate"], cam: { az: 0.5, el: 0.12 },
+  build: function (X, v, o) {
+    var T = X.T, tr = X.mat(X.trim, { roughness: 0.28 }), mn = X.mat(X.main, { roughness: 0.3, envMapIntensity: 1 }), wh = X.mat("#f4f5f7", { roughness: 0.28 }), i;
+    var rug = X.mat(X.dk, { roughness: 0.95 }); X.box(3.2, 0.02, 7, rug, 0, 0, 0.6); X.box(3.2, 0.005, 0.02, X.glow(X.ac), 0, 0.02, 4.1);
+    if (v === 0) {
+      X.box(0.7, 3.4, 0.7, mn, -2.15, 0, 0); X.box(0.7, 3.4, 0.7, mn, 2.15, 0, 0); X.box(5.0, 0.95, 0.7, mn, 0, 3.2, 0);
+      X.panel(4.6, 0.75, X.art(6.1, { role: "plate" }), 0, 3.3, 0.37, 0, { d: 0.012 }); X.panel(0.55, 2.4, X.art(0.23, { role: "plate" }), -2.15, 0.5, 0.37, 0, { d: 0.012 }); X.panel(0.55, 2.4, X.art(0.23, { role: "plate" }), 2.15, 0.5, 0.37, 0, { d: 0.012 });
+      X.box(4.8, 0.04, 0.5, X.glow("#ffffff"), 0, 3.15, 0.1); X.box(0.74, 0.12, 0.74, tr, -2.15, 0, 0); X.box(0.74, 0.12, 0.74, tr, 2.15, 0, 0); X.box(0.05, 3.2, 0.04, X.glow(X.ac), -1.78, 0.1, 0.1); X.box(0.05, 3.2, 0.04, X.glow(X.ac), 1.78, 0.1, 0.1);
+    } else if (v === 1) {
+      X.shape([[0, 0], [0.75, 0], [0.75, 3.4], [0.15, 3.4]], 0.6, mn, -2.4, 0, 0, 0, null); X.shape([[0, 0], [0.75, 0], [0.6, 3.4], [0, 3.4]], 0.6, mn, 1.65, 0, 0, 0, null);
+      X.shape([[0, 0], [5.6, 0.0], [5.6, 0.85], [0.3, 1.05]], 0.6, tr, -2.8, 3.25, 0, 0, null); X.panel(4.8, 0.7, X.art(6.5, { role: "plate" }), 0.1, 3.38, 0.32, 0, { d: 0.012 });
+      X.box(4.7, 0.04, 0.05, X.glow("#ffffff"), 0, 3.22, 0.3);
+    } else if (v === 2) {
+      var R = 2.3, ring = new T.Mesh(new T.TorusGeometry(R, 0.22, 24, 64, Math.PI), mn); X.add(ring, 0, 0, 0); ring.position.y = 0.0;
+      var ring2 = new T.Mesh(new T.TorusGeometry(R, 0.06, 12, 64, Math.PI), X.glow(X.ac)); ring2.position.set(0, 0, 0.23); X.g.add(ring2);
+            /* curved sign band follows the arch top: a flat panel is cleaner and always readable */
+      X.panel(2.9, 0.62, X.art(4.7, { role: "plate" }), 0, 1.95, 0.27, 0, { d: 0.03 }); X.box(0.9, 0.12, 0.7, tr, -R, 0, 0); X.box(0.9, 0.12, 0.7, tr, R, 0, 0);
+      X.shape([[-0.4, 0], [0.4, 0], [0.4, 0.3], [-0.4, 0.3]], 0.1, mn, -3.6, 0, 0, 0, null);
+    } else if (v === 3) {
+      var rs = [[2.4, 0.18, X.main, 0], [2.05, 0.15, X.trim, -0.5], [1.7, 0.12, "#f4f5f7", -1.0]]; rs.forEach(function (r) { var m = new T.Mesh(new T.TorusGeometry(r[0], r[1], 20, 64, Math.PI), X.mat(r[2], { roughness: 0.28, envMapIntensity: 1 })); X.add(m, 0, 0, r[3]); X.box(0.5, 0.1, 0.5, X.mat(r[2]), -r[0], 0, r[3]); X.box(0.5, 0.1, 0.5, X.mat(r[2]), r[0], 0, r[3]); });
+      X.panel(2.8, 0.62, X.art(4.5, { role: "plate" }), 0, 2.2, -0.45, 0, { d: 0.02 }); X.box(3.0, 0.03, 0.02, X.glow(X.ac), 0, 2.12, -0.4);
+    } else {
+      X.shape([[0, 0], [0.8, 0], [0.7, 3.6], [0.25, 3.6]], 0.5, mn, -2.9, 0, 0, 0, null); X.shape([[0, 0], [0.8, 0], [0.55, 3.6], [0.1, 3.6]], 0.5, mn, 2.1, 0, 0, 0, null);
+      X.box(4.4, 0.8, 0.45, tr, 0, 3.2, 0); X.panel(4.0, 0.62, X.art(6.4, { role: "plate" }), 0, 3.29, 0.24, 0, { d: 0.012 }); X.box(0.9, 0.9, 0.45, X.mat("#14161c"), -2.9 - 0.5, 3.6, 0); X.panel(0.75, 0.75, X.art(1, { role: "plate" }), -3.4, 3.67, 0.24, 0, { d: 0.012 });
+    }
+  } };
+ZT3_B.tunnel = { name: "Entrance tunnel", kind: "3D", variants: ["Rib tunnel", "Light-line tunnel"], cam: { az: 0.45, el: 0.1, fit: 0.9 },
+  build: function (X, v, o) {
+    var n = 6, i, tr = X.mat(X.trim, { roughness: 0.3 }), mn = X.mat(X.main, { roughness: 0.3 }); X.box(3.0, 0.02, n * 1.5 + 0.8, X.mat(X.dk, { roughness: 0.95 }), 0, 0, 0);
+    for (i = 0; i < n; i++) { var z = -i * 1.5 + 2.0; X.box(0.3, 2.8, 0.25, v === 0 ? mn : tr, -1.55, 0, z); X.box(0.3, 2.8, 0.25, v === 0 ? mn : tr, 1.55, 0, z); X.box(3.4, 0.3, 0.25, v === 0 ? mn : tr, 0, 2.8, z); X.box(2.8, 0.03, 0.04, X.glow(i % 2 ? "#ffffff" : X.ac), 0, 2.78, z + 0.12); X.box(0.03, 2.7, 0.04, X.glow(X.ac), -1.39, 0.05, z + 0.12); X.box(0.03, 2.7, 0.04, X.glow(X.ac), 1.39, 0.05, z + 0.12); }
+    X.panel(3.3, 0.6, X.art(5.5, { role: "plate" }), 0, 3.2, 2.15, 0, { d: 0.04 }); X.panel(3.0, 2.6, X.art(1.15, { glow: true }), 0, 0.1, -n * 1.5 + 2.8, 0, { d: 0.03 });
+  } };
+
+/* ---------------- BACKDROPS / PHOTO WALL ---------------- */
+ZT3_B.backdrop = { name: "Backdrop & photo wall", kind: "3D", variants: ["Printed photo wall", "Step & repeat wall", "Curved wall + stools"], cam: { az: 0.5, el: 0.14 },
+  build: function (X, v, o) {
+    var T = X.T, tr = X.mat(X.trim, { roughness: 0.28 }); zt3Plat(X, 4.8, 3, 0.05, "white", 0.2);
+    if (v === 0) { X.box(4.4, 2.8, 0.12, X.mat(X.main), 0, 0.05, -1.0); X.panel(4.2, 2.6, X.art(1.62), 0, 0.15, -0.93, 0, { d: 0.01 }); X.box(0.12, 2.8, 0.7, tr, -2.25, 0.05, -0.85); X.box(0.12, 2.8, 0.7, tr, 2.25, 0.05, -0.85); X.box(0.8, 0.1, 0.5, X.mat("#2b2f38"), 0, 0.05, -0.6); }
+    else if (v === 1) { var rp = X.art(1.62, { rep: [3, 2], role: "plate" }); X.box(4.4, 2.8, 0.12, X.mat(X.white), 0, 0.05, -1.0); X.panel(4.2, 2.6, rp, 0, 0.15, -0.93, 0, { d: 0.01 }); X.box(4.5, 0.08, 0.1, X.metal(), 0, 2.85, -0.93); X.box(0.06, 2.8, 0.06, X.metal(), -2.22, 0.05, -0.93); X.box(0.06, 2.8, 0.06, X.metal(), 2.22, 0.05, -0.93); }
+    else { var cv = new T.Mesh(new T.CylinderGeometry(2.6, 2.6, 2.7, 64, 1, true, Math.PI - 0.9, 1.8), X.art(1.0, { flipX: true })); cv.material.side = T.DoubleSide; cv.rotation.y = 0; cv.castShadow = true; X.add(cv, 0, 1.4, 0.8); zt3Stool(X, -0.5, 0.1); zt3Stool(X, 0.5, 0.1);
+      X.box(2.2, 0.02, 0.9, X.mat(X.trim), 0, 0.05, 0.4); }
+  } };
+
+/* ---------------- SIGNAGE / TOTEMS / ROLL-UPS / LED / SCREENS ---------------- */
+ZT3_B.signage = { name: "Signage & wayfinding", kind: "3D", variants: ["Totem sign", "Direction post", "Three-sided totem"], cam: { az: 0.55, el: 0.12 },
+  build: function (X, v, o) {
+    var T = X.T, tr = X.mat(X.trim, { roughness: 0.28 }), mn = X.mat(X.main, { roughness: 0.3 }), i; zt3Plat(X, 2.4, 2.0, 0.04, "white", 0);
+    if (v === 0) { X.box(0.9, 0.12, 0.45, X.mat("#2b2f38"), 0, 0.04, 0); X.box(0.8, 2.5, 0.28, mn, 0, 0.16, 0); X.panel(0.7, 1.7, X.art(0.41), 0, 0.5, 0.15, 0, { d: 0.012 }); var b = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 0.1, 40), X.art(1, { role: "plate" })); b.rotation.x = Math.PI / 2; X.add(b, 0, 2.35, 0.16); X.box(0.84, 0.1, 0.32, tr, 0, 2.66, 0); }
+    else if (v === 1) { X.cyl(0.05, 0.05, 2.6, X.metal(), 0, 0.04, 0, 16); X.cyl(0.22, 0.26, 0.06, X.mat("#2b2f38"), 0, 0.04, 0, 30); [[2.2, 0.4, 0.2], [1.75, 0.4, -0.35], [1.3, 0.4, 0.55]].forEach(function (s, k) { X.panel(1.1, 0.34, X.art(3.2, { role: "plate" }), 0.55 * (s[2] > 0 ? 1 : -1) * 1, s[0], 0.06, 0, { d: 0.03 }); X.box(0.18, 0.34, 0.03, tr, s[2] > 0 ? 1.12 : -1.12, s[0], 0.06); }); X.box(0.5, 0.3, 0.06, tr, 0, 2.62, 0.0); }
+    else { X.shape([[-0.4, 0], [0.4, 0], [0, 0.69]], 2.4, mn, 0, 0.1, 0, 0, null); var pr = zt3Prism(X, [[-0.45, 0.26], [0.45, 0.26], [0, -0.52]], 2.4, mn, 0.1); X.panel(0.55, 1.9, X.art(0.29), 0, 0.4, 0.31, 0, { d: 0.01 }); X.box(1.0, 0.08, 0.04, tr, 0, 2.5, 0.0); }
+  } };
+ZT3_B.rollup = { name: "Roll-up & banner stands", kind: "3D", variants: ["Roll-up trio", "Single roll-up", "X-banner", "QR standee"], cam: { az: 0.45, el: 0.1 },
+  build: function (X, v, o) {
+    var T = X.T, n = v === 0 ? 3 : 1, i, tr = X.mat(X.trim, { roughness: 0.28 }); zt3Plat(X, n === 3 ? 3.6 : 2.2, 1.8, 0.03, "white", 0);
+    for (i = 0; i < n; i++) { var x = (i - (n - 1) / 2) * 1.05, rz = i === 1 ? 0.1 : 0;
+      if (v === 2) { X.panel(0.8, 1.8, X.art(0.44), x, 0.25, 0, 0, { d: 0.012 }); var l1 = X.box(0.02, 2.2, 0.02, X.metal("#222"), x - 0.2, 0, -0.02); l1.rotation.z = 0.25; var l2 = X.box(0.02, 2.2, 0.02, X.metal("#222"), x + 0.2, 0, -0.02); l2.rotation.z = -0.25; X.box(0.9, 0.06, 0.1, X.mat("#25282f"), x, 0.2, 0); }
+      else if (v === 3) { X.panel(0.85, 2.0, X.art(0.43, { draw: function (cvf) { return zt3QrBanner(X, cvf); } }), x, 0.2, 0, 0, { d: 0.012 }); X.rbox(0.9, 0.16, 0.22, 0.06, X.mat("#25282f"), x, 0, 0); }
+      else { X.rbox(0.95, 0.14, 0.26, 0.06, X.metal("#aeb4bf"), x, 0.0, rz, 0); X.panel(0.85, 2.0, X.art(0.425), x, 0.14, rz + 0.001, 0, { d: 0.012 }); X.cyl(0.012, 0.012, 2.1, X.metal(), x, 0.14, rz - 0.03, 10); X.box(0.88, 0.03, 0.03, X.metal(), x, 2.2, rz - 0.03); } }
+  } };
+async function zt3QrBanner(X, cvf) {
+  var base = await cvf(X.rec.spec ? 0.43 : 0.43, "hero"), cv = document.createElement("canvas"); cv.width = base.width; cv.height = base.height; var g = cv.getContext("2d"); g.drawImage(base, 0, 0);
+  var s = Math.round(cv.width * 0.5), x = (cv.width - s) / 2, y = cv.height * 0.62; g.fillStyle = "#fff"; g.fillRect(x - 14, y - 14, s + 28, s + 28); g.fillStyle = "#0b1220";
+  var n = 21, c = s / n, i, j, h = 7; for (i = 0; i < n; i++) for (j = 0; j < n; j++) { var fin = (i < 7 && j < 7) || (i > n - 8 && j < 7) || (i < 7 && j > n - 8); if (fin) { var a = i < 7 ? i : i - (n - 7), b2 = j < 7 ? j : j - (n - 7); if (a === 0 || a === 6 || b2 === 0 || b2 === 6 || (a >= 2 && a <= 4 && b2 >= 2 && b2 <= 4)) g.fillRect(x + i * c, y + j * c, c + 0.5, c + 0.5); } else if (((i * 7 + j * 13 + i * j) % 5) < 2) g.fillRect(x + i * c, y + j * c, c + 0.5, c + 0.5); }
+  return cv;
+}
+ZT3_B.ledtower = { name: "LED towers", kind: "3D", variants: ["Single tower", "Twin towers", "Video-wall trio"], cam: { az: 0.5, el: 0.12 },
+  build: function (X, v, o) {
+    var tw = v === 0 ? [[0, 3.2]] : v === 1 ? [[-0.9, 3.2], [0.9, 3.2]] : [[-1.1, 2.4], [0, 3.4], [1.1, 2.4]]; zt3Plat(X, v === 0 ? 2.2 : 4, 2, 0.04, "dark", 0);
+    tw.forEach(function (t, i) { X.box(0.95, 0.12, 0.6, X.mat("#1b1e25"), t[0], 0.04, 0); X.box(0.95, t[1], 0.2, X.mat("#12141a"), t[0], 0.16, 0); X.panel(0.85, t[1] - 0.12, X.art(0.85 / (t[1] - 0.12), { glow: true }), t[0], 0.2, 0.11, 0, { d: 0.01 }); X.box(0.97, 0.04, 0.22, X.glow(X.ac), t[0], t[1] + 0.16, 0); });
+  } };
+ZT3_B.screen = { name: "Screen stand", kind: "3D", variants: ["Floor TV stand", "Portrait kiosk screen", "Wall-mounted screen"], cam: { az: 0.5, el: 0.1 },
+  build: function (X, v, o) {
+    zt3Plat(X, 2.6, 2.0, 0.03, "white", 0);
+    if (v === 0) { X.box(0.8, 0.05, 0.5, X.metal("#2b2f38"), 0, 0.03, 0); X.box(0.07, 1.0, 0.07, X.metal("#2b2f38"), 0, 0.08, -0.05); zt3Tv(X, 1.4, 0.79, 0, 1.12, 0, 0); }
+    else if (v === 1) { X.rbox(0.9, 0.08, 0.5, 0.04, X.metal("#2b2f38"), 0, 0.03, 0); X.box(0.08, 1.4, 0.08, X.metal("#2b2f38"), 0, 0.1, -0.05); zt3Tv(X, 0.7, 1.24, 0, 1.0, 0, 0); }
+    else { X.box(2.6, 2.4, 0.1, X.mat(X.main), 0, 0.03, -0.8); zt3Tv(X, 1.6, 0.9, 0, 0.9, -0.72, 0); X.box(1.8, 0.04, 0.04, X.glow(X.ac), 0, 0.85, -0.72); }
+  } };
+ZT3_B.kiosk = { name: "Interactive touch kiosk", kind: "3D", variants: ["Standing touch kiosk", "Touch table"], cam: { az: 0.55, el: 0.2 },
+  build: function (X, v, o) {
+    zt3Plat(X, 2.2, 2.0, 0.03, "white", 0);
+    if (v === 0) { X.rbox(0.9, 0.08, 0.7, 0.04, X.mat("#2b2f38"), 0, 0.03, 0); X.box(0.5, 1.0, 0.3, X.mat(X.white), 0, 0.1, 0); var sc = X.box(0.62, 0.04, 0.5, X.mat("#0b0c10"), 0, 1.1, 0.05); sc.rotation.x = -0.5; var m = X.panel(0.56, 0.44, X.art(1.27, { glow: true }), 0, 1.1, 0.1, 0, { d: 0.005 }); m.position.set(0, 1.17, 0.12); m.rotation.x = -0.5; X.box(0.9, 0.5, 0.06, X.mat(X.trim), 0, 1.75, -0.1); X.panel(0.8, 0.4, X.art(2, { role: "plate" }), 0, 1.8, -0.065, 0, { d: 0.01 }); }
+    else { X.box(1.6, 0.85, 0.9, X.mat(X.white, { roughness: 0.25 }), 0, 0.03, 0); var tp = X.box(1.64, 0.04, 0.94, X.mat(X.trim), 0, 0.88, 0); var sp = new X.T.Mesh(new X.T.PlaneGeometry(1.4, 0.7), X.art(2, { glow: true })); sp.rotation.x = -Math.PI / 2; sp.position.set(0, 0.925, 0); X.g.add(sp); }
+  } };
+/* ---------- MINZy 3D models, part 2: furniture, giveaways, print, social, vehicles ---------- */
+function zt3Sheet(X, w, d, t, am, x, y, z, ry, tilt) {
+  var sd = X.mat("#ececf0"), m = new X.T.Mesh(new X.T.BoxGeometry(w, t, d), [sd, sd, am, sd, sd, sd]); X.add(m, x, y + t / 2, z, ry); if (tilt) m.rotation.z = tilt; return m;
+}
+function zt3Table(X, r, h) {
+  var cl = X.mat("#f6f6f8", { roughness: 0.85 }); X.cyl(r, r, 0.03, cl, 0, h, 0, 64); X.cyl(r * 0.99, r * 1.05, h, cl, 0, 0, 0, 64); X.cyl(r * 1.06, r * 1.06, 0.02, X.mat(X.trim, { roughness: 0.6 }), 0, 0.0, 0, 64);
+}
+function zt3PNotebook(X, x, y, z, ry, w, h, spiral) {
+  var t = 0.022, cov = X.art(w / h, { role: "hero", rough: 0.6 }); zt3Sheet(X, w, h, t, X.mat("#ffffff"), x, y, z, ry); var s = zt3Sheet(X, w, h, 0.012, cov, x, y + t - 0.001, z, ry);
+  X.box(0.012, 0.005, h, X.mat(X.trim), x - w / 2 + 0.008, y + t + 0.008, z, ry); if (!spiral) X.box(0.012, 0.006, h, X.mat(X.trim), x + w / 2 - 0.03, y + t + 0.01, z, ry);
+  if (spiral) for (var i = 0; i < 12; i++) { var rr = new X.T.Mesh(new X.T.TorusGeometry(0.007, 0.0016, 6, 14), X.metal("#2a2d33")); rr.rotation.set(0, 0, 0); X.add(rr, x - w / 2 + 0.004, y + t, z - h / 2 + 0.014 + i * ((h - 0.028) / 11), ry).rotation.y = Math.PI / 2; }
+  return s;
+}
+function zt3PMug(X, x, y, z, r, h, kind) {
+  var T = X.T, am = X.art((2 * Math.PI * r) / h, { role: "plate", rough: 0.25 }), top = kind === "paper" ? r * 0.72 : r, geo = new T.CylinderGeometry(top, r * (kind === "paper" ? 0.72 : 1), h, 56, 1, false);
+  var m = X.add(new T.Mesh(geo, [am, X.mat("#f3f3f5"), X.mat("#4a3426", { roughness: 0.4 })]), x, y + h / 2, z); m.rotation.y = Math.PI + 0.6 - (x * 1.2);
+  if (kind === "mug") { var hd = new T.Mesh(new T.TorusGeometry(h * 0.3, h * 0.055, 12, 24, Math.PI), X.mat("#f3f3f5", { roughness: 0.25 })); hd.rotation.z = -Math.PI / 2; X.add(hd, x + r * 0.95, y + h * 0.5, z, 0); hd.position.x = x + r * 0.95; }
+  if (kind === "paper") { X.cyl(r * 0.78, r * 0.74, h * 0.1, X.mat("#2b2f38", { roughness: 0.5 }), x, y + h, z, 40); X.cyl(r * 0.7, r * 0.7, 0.01, X.mat("#2b2f38"), x, y + h + h * 0.1, z, 40); }
+  if (kind === "tumbler") { X.cyl(r * 1.02, r * 1.02, h * 0.08, X.metal("#d9dce2"), x, y + h, z, 40); X.cyl(0.004, 0.004, h * 0.5, X.mat(X.trim), x + r * 0.2, y + h, z, 8).rotation.z = -0.12; }
+  return m;
+}
+
+ZT3_B.cup = { name: "Branded cups & mugs", kind: "3D", variants: ["Ceramic mugs", "Paper coffee cups", "Tumblers"], cam: { az: 0.5, el: 0.22, fit: 0.85 },
+  build: function (X, v, o) {
+    zt3Plat(X, 0.5, 0.3, 0.012, "white", 0); var i, k = v === 0 ? "mug" : v === 1 ? "paper" : "tumbler", H = v === 0 ? 0.095 : v === 1 ? 0.115 : 0.19, r = v === 0 ? 0.043 : v === 1 ? 0.04 : 0.036;
+    for (i = -1; i <= 1; i++) zt3PMug(X, i * 0.16, 0.02, i === 0 ? 0.04 : -0.02, r, H, k);
+    if (v === 0) X.cyl(0.07, 0.07, 0.006, X.mat(X.trim), 0, 0.02, 0.1, 30);
+  } };
+ZT3_B.notebook = { name: "Notebooks", kind: "3D", variants: ["Hardcover notebook", "Spiral notebooks", "Notebook & pen set"], cam: { az: 0.4, el: 0.55, fit: 0.9 },
+  build: function (X, v, o) {
+    zt3Plat(X, 0.5, 0.34, 0.01, "white", 0); if (v === 0) { zt3PNotebook(X, -0.12, 0.01, 0.0, 0.25, 0.15, 0.21); zt3PNotebook(X, 0.14, 0.01, -0.03, -0.12, 0.15, 0.21); }
+    else if (v === 1) { zt3PNotebook(X, -0.14, 0.01, 0.0, 0.3, 0.15, 0.21, true); zt3PNotebook(X, 0.0, 0.034, 0.0, 0.05, 0.15, 0.21, true); zt3PNotebook(X, 0.16, 0.01, 0.02, -0.2, 0.15, 0.21, true); }
+    else { zt3PNotebook(X, -0.05, 0.01, 0.0, 0.2, 0.15, 0.21); X.cyl(0.007, 0.007, 0.15, X.mat(X.trim, { roughness: 0.2 }), 0.15, 0.015, 0.03, 12).rotation.z = Math.PI / 2; X.cyl(0.008, 0.008, 0.01, X.metal(), 0.22, 0.02, 0.03, 12); }
+  } };
+ZT3_B.tote = { name: "Tote bags", kind: "3D", variants: ["Canvas tote", "Paper shopping bag", "Tote pair"], cam: { az: 0.35, el: 0.15 },
+  build: function (X, v, o) {
+    var T = X.T, mk = function (x, ry, col, paper) { var G = new T.Group(); G.position.set(x, 0, 0); G.rotation.y = ry; X.g.add(G); var w = paper ? 0.28 : 0.4, h = paper ? 0.34 : 0.42, d = paper ? 0.1 : 0.02, sd = X.mat(col, { roughness: 0.9 }); var m = new T.Mesh(new T.BoxGeometry(w, h, d), [sd, sd, sd, sd, X.art(w * 0.8 / (h * 0.8), { role: "hero", rough: 0.85 }), sd]); X.add(m, 0, 0.0 + h / 2 + 0.0, 0, 0, G);
+      X.panel(w * 0.78, h * 0.62, m.material[4], 0, 0.0, 0, 0, { grp: G }).visible = false; var hd = new T.Mesh(new T.TorusGeometry(w * 0.3, 0.008, 8, 32, Math.PI), X.mat(paper ? X.trim : col, { roughness: 0.8 })); X.add(hd, 0, h, 0.0, 0, G); return G; };
+    zt3Plat(X, 1.8, 1.2, 0.02, "white", 0); if (v === 2) { mk(-0.3, 0.3, "#f1ede4"); mk(0.3, -0.25, X.dk); } else if (v === 1) mk(0, 0.25, X.main === X.white ? X.ac : X.main, true); else mk(0, 0.2, "#f1ede4");
+  } };
+ZT3_B.shirt = { name: "Apparel & uniforms", kind: "3D", variants: ["T-shirt", "Polo uniform", "Shirt pair"], cam: { az: 0.3, el: 0.08, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, mk = function (x, col, polo, sc) { var G = new T.Group(); G.position.set(x, 0.05, 0); G.scale.setScalar(sc || 1); X.g.add(G);
+      var pts = [[-0.17, 0.0], [0.17, 0.0], [0.17, 0.5], [0.37, 0.42], [0.46, 0.6], [0.2, 0.74], [0.09, 0.74], [0, 0.69], [-0.09, 0.74], [-0.2, 0.74], [-0.46, 0.6], [-0.37, 0.42], [-0.17, 0.5]], sd = X.mat(col, { roughness: 0.88 });
+      var s = new T.Shape(); pts.forEach(function (p, i) { i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1]); }); s.closePath(); var g = new T.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3 }); g.translate(0, 0, -0.025); var m = new T.Mesh(g, sd); m.castShadow = true; G.add(m);
+      var nk = new T.Mesh(new T.CircleGeometry(0.075, 28, Math.PI, Math.PI), X.mat("#0b0d12", { roughness: 0.9 })); nk.position.set(0, 0.74, 0.04); G.add(nk);
+      var lg = X.panel(0.14, 0.14, X.art(1, { role: "plate", rough: 0.9 }), polo ? 0.1 : 0, polo ? 0.5 : 0.32, 0.05, 0, { grp: G, d: 0.004 }); if (polo) { X.box(0.1, 0.05, 0.012, X.mat(col), -0.06, 0.7, 0.045, 0.5, G); X.box(0.1, 0.05, 0.012, X.mat(col), 0.06, 0.7, 0.045, -0.5, G); X.box(0.008, 0.16, 0.006, X.mat(X.trim), 0, 0.55, 0.05, 0, G); } else { X.panel(0.3, 0.12, X.art(2.5, { role: "plate", rough: 0.9 }), 0, 0.12, 0.05, 0, { grp: G, d: 0.004 }); }
+      return G; };
+    zt3Plat(X, 2.0, 1.0, 0.02, "white", 0); var c1 = X.main === X.white ? "#f2f3f5" : X.main; if (v === 2) { mk(-0.4, c1, false, 0.95); mk(0.45, X.dk, true, 0.95); } else mk(0, c1, v === 1);
+  } };
+ZT3_B.usb = { name: "Tech gadgets", kind: "3D", variants: ["USB drives", "Power bank", "Desk set"], cam: { az: 0.4, el: 0.5, fit: 0.9 },
+  build: function (X, v, o) {
+    zt3Plat(X, 0.34, 0.22, 0.008, "white", 0); var i;
+    if (v === 0) for (i = -1; i <= 1; i++) { X.rbox(0.022, 0.012, 0.058, 0.004, X.mat(i === 0 ? X.trim : X.main, { roughness: 0.3 }), i * 0.07, 0.01, 0, 0.2 * i); X.box(0.016, 0.008, 0.022, X.metal(), i * 0.07 + 0.002, 0.012, 0.04 + 0.0, 0.2 * i); X.panel(0.02, 0.05, X.art(0.4, { role: "plate" }), i * 0.07, 0.02, 0, 0.2 * i, { d: 0.001 }).rotation.x = -Math.PI / 2; }
+    else if (v === 1) { var pb = X.rbox(0.07, 0.14, 0.022, 0.012, X.mat(X.main === X.white ? "#f2f3f5" : X.main, { roughness: 0.3 }), 0, 0.0, 0, 0); pb.rotation.x = -Math.PI / 2; pb.position.set(0, 0.012, 0); var pn = new X.T.Mesh(new X.T.PlaneGeometry(0.058, 0.118), X.art(0.49, { role: "plate" })); pn.rotation.x = -Math.PI / 2; pn.position.set(0, 0.0235, 0); X.g.add(pn); X.rbox(0.05, 0.04, 0.01, 0.008, X.mat("#1a1c22"), 0.1, 0.0, 0.03, 0.5).rotation.x = -Math.PI / 2; }
+    else { var mp = new X.T.Mesh(new X.T.PlaneGeometry(0.3, 0.22), X.art(1.36, { role: "hero", rough: 0.9 })); mp.rotation.x = -Math.PI / 2; mp.position.set(-0.1, 0.003, 0); mp.receiveShadow = true; X.g.add(mp); X.rbox(0.06, 0.1, 0.03, 0.025, X.mat("#1b1e25"), 0.12, 0.0, 0.0, 0).rotation.x = -Math.PI / 2; X.rbox(0.025, 0.012, 0.06, 0.004, X.mat(X.trim), 0.07, 0.01, 0.1, 0.3); }
+  } };
+ZT3_B.giftbox = { name: "Gift boxes & welcome kit", kind: "3D", variants: ["Open welcome kit", "Closed gift box", "Box stack"], cam: { az: 0.45, el: 0.42, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, i; zt3Plat(X, 0.85, 0.6, 0.012, "white", 0); var bx = X.main === X.white ? X.ac : X.main, bm = X.mat(bx, { roughness: 0.45 });
+    if (v === 0) { X.box(0.34, 0.1, 0.26, bm, 0, 0.01, 0); X.box(0.3, 0.004, 0.22, X.mat("#f7f7f9"), 0, 0.108, 0); zt3PNotebook(X, -0.06, 0.112, 0.0, 0.1, 0.13, 0.19); zt3PMug(X, 0.08, 0.112, 0.03, 0.035, 0.08, "mug"); X.cyl(0.012, 0.012, 0.11, X.mat(X.trim), 0.0, 0.112, 0.07, 14).rotation.z = Math.PI / 2;
+      X.panel(0.34, 0.26, X.art(1.3, { role: "hero" }), 0.0, 0.01, -0.2, 0, { d: 0.012 }).rotation.x = -0.25; }
+    else if (v === 1) { X.box(0.36, 0.16, 0.26, bm, 0, 0.01, 0); var lm = X.box(0.37, 0.05, 0.27, X.mat(bx, { roughness: 0.4 }), 0, 0.17, 0); var tp = new T.Mesh(new T.PlaneGeometry(0.3, 0.2), X.art(1.5, { role: "plate" })); tp.rotation.x = -Math.PI / 2; tp.position.set(0, 0.2205, 0); X.g.add(tp); X.box(0.03, 0.222, 0.272, X.mat("#f4f5f7"), 0, 0.0, 0).position.y = 0.11 + 0.01; X.box(0.372, 0.222, 0.03, X.mat("#f4f5f7"), 0, 0.0, 0).position.y = 0.11 + 0.01; for (i = -1; i <= 1; i += 2) { var lp = new T.Mesh(new T.TorusGeometry(0.035, 0.008, 8, 20), X.mat("#f4f5f7")); lp.rotation.set(0, i * 0.5, 0); X.add(lp, i * 0.03, 0.255, 0); } }
+    else { [[0.0, 0.0, 0.42, 0.14, 0.3], [0.04, 0.14, 0.3, 0.1, 0.22], [-0.3, 0.0, 0.24, 0.2, 0.2]].forEach(function (b, k) { var sd = X.mat(k === 1 ? X.trim : bx, { roughness: 0.45 }); var m = new T.Mesh(new T.BoxGeometry(b[2], b[3], b[4]), [sd, sd, X.art(b[2] / b[4], { role: "plate" }), sd, X.art(b[2] / b[3], { role: "plate" }), sd]); X.add(m, b[0], b[1] + 0.012 + b[3] / 2, 0.0, k === 1 ? 0.2 : -0.1 * k); }); }
+  } };
+ZT3_B.badge = { name: "Badges & lanyards", kind: "3D", variants: ["Badge on lanyard", "Badge set"], cam: { az: 0.1, el: 0.75, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, mk = function (x, y, z, ry, ang) { var G = new T.Group(); G.position.set(x, y, z); G.rotation.x = -Math.PI / 2; G.rotation.z = (ry || 0) + (ang || 0); G.position.y = y + 0.006; X.g.add(G);
+      var cd = X.panel(0.1, 0.14, X.art(0.7, { role: "hero", rough: 0.35 }), 0, 0, 0, 0, { grp: G, d: 0.004 }); cd.position.y = 0.0 + 0.07; X.box(0.018, 0.012, 0.008, X.metal(), 0, 0.14, 0, 0, G); X.box(0.03, 0.02, 0.004, X.metal(), 0, 0.152, 0, 0, G);
+      var ln = X.mat(X.trim, { roughness: 0.6 }); var a = X.box(0.02, 0.26, 0.003, ln, -0.04, 0.27, 0, 0, G); a.rotation.z = -0.08; var b = X.box(0.02, 0.26, 0.003, ln, 0.04, 0.27, 0, 0, G); b.rotation.z = 0.08; X.box(0.09, 0.012, 0.003, ln, 0, 0.4, 0, 0, G); return G; };
+    zt3Plat(X, 0.5, 0.5, 0.01, "white", 0); if (v === 0) mk(0, 0.012, 0.2, 0, 0); else { mk(-0.17, 0.012, 0.2, 0.0, 0); mk(0.0, 0.012, 0.2, 0, 0); mk(0.17, 0.012, 0.2, 0, 0); }
+  } };
+ZT3_B.vipchair = { name: "VIP chairs & ribbons", kind: "3D", variants: ["VIP armchair", "Chair with ribbon sash", "Chair pair"], cam: { az: 0.5, el: 0.2, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, ribbon = v === 1, mk = function (x, ry) { var G = new T.Group(); G.position.set(x, 0, 0); G.rotation.y = ry; X.g.add(G); var cv = X.mat(X.main === X.white ? "#f4f1ea" : X.main, { roughness: 0.7 }); var cz = X.mat(X.main === X.white ? "#ebe7de" : zsMix(X.main, "#ffffff", 0.08), { roughness: 0.8 });
+      X.rbox(0.62, 0.16, 0.6, 0.06, cz, 0, 0.3, 0, 0, G); X.rbox(0.7, 0.62, 0.14, 0.07, cv, 0, 0.42, -0.27, 0, G).rotation.x = -0.08; X.rbox(0.12, 0.34, 0.6, 0.05, cv, -0.37, 0.3, 0, 0, G); X.rbox(0.12, 0.34, 0.6, 0.05, cv, 0.37, 0.3, 0, 0, G);
+      [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.25], [0.3, 0.25]].forEach(function (l) { X.cyl(0.02, 0.014, 0.3, X.metal("#c8a85a"), l[0], 0, l[1], 12, G); });
+      if (ribbon) { X.panel(0.7, 0.16, X.art(4.4, { role: "plate" }), 0, 0.5, -0.19, 0, { grp: G, d: 0.01 }).rotation.x = -0.08; X.box(0.09, 0.45, 0.012, X.mat(X.trim), 0.2, 0.2, -0.17, 0.0, G); X.box(0.09, 0.4, 0.012, X.mat(X.trim), 0.3, 0.2, -0.17, 0, G).rotation.z = 0.2; } else { X.panel(0.3, 0.14, X.art(2.1, { role: "plate" }), 0, 0.55, -0.19, 0, { grp: G, d: 0.01 }).rotation.x = -0.08; }
+      return G; };
+    zt3Plat(X, 2.2, 1.6, 0.02, "dark", 0); if (v === 2) { mk(-0.55, 0.2); mk(0.55, -0.2); } else mk(0, 0);
+  } };
+ZT3_B.table = { name: "Tables: centerpiece, mats, coasters", kind: "3D", variants: ["Centerpiece", "Table mats & settings", "Coasters & glasses"], cam: { az: 0.5, el: 0.42, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, i; zt3Plat(X, 2.6, 2.6, 0.02, "dark", 0); zt3Table(X, 0.9, 0.75); var tp = 0.78;
+    if (v === 0) { X.cyl(0.14, 0.17, 0.04, X.mat(X.trim, { roughness: 0.25 }), 0, tp, 0, 40); X.cyl(0.05, 0.08, 0.34, X.gloss("#f4f5f7"), 0, tp + 0.04, 0, 32); var bd = new T.Mesh(new T.CylinderGeometry(0.095, 0.095, 0.12, 48, 1, true), X.art(6.2, { role: "plate" })); bd.material.side = T.DoubleSide; X.add(bd, 0, tp + 0.2, 0); X.sph(0.1, X.mat(X.trim, { roughness: 0.2 }), 0, tp + 0.46, 0); for (i = 0; i < 6; i++) { var a = i * 1.047; X.sph(0.045, X.mat(i % 2 ? X.ac2 : X.ac, { roughness: 0.5 }), Math.cos(a) * 0.14, tp + 0.4, Math.sin(a) * 0.14); } }
+    else if (v === 1) for (i = 0; i < 4; i++) { var a2 = i * Math.PI / 2 + 0.78, px = Math.cos(a2) * 0.55, pz = Math.sin(a2) * 0.55; var sh = zt3Sheet(X, 0.42, 0.3, 0.004, X.art(1.4, { role: "hero", rough: 0.7 }), px, tp + 0.03, pz, -a2 + Math.PI / 2); X.cyl(0.11, 0.11, 0.012, X.mat("#ffffff", { roughness: 0.2 }), px * 0.9, tp + 0.037, pz * 0.9, 32); X.cyl(0.03, 0.025, 0.09, X.mat("#dfe9f2", { roughness: 0.05, transparent: true, opacity: 0.6 }), px * 1.15, tp + 0.037, pz * 1.15, 16); }
+    else for (i = 0; i < 4; i++) { var a3 = i * Math.PI / 2 + 0.78, cx = Math.cos(a3) * 0.5, cz = Math.sin(a3) * 0.5; var cs = new T.Mesh(new T.CylinderGeometry(0.052, 0.052, 0.006, 40), [X.mat("#ffffff"), X.art(1, { role: "plate", rough: 0.4 }), X.mat("#ffffff")]); X.add(cs, cx, tp + 0.037, cz); X.cyl(0.032, 0.026, 0.1, X.mat("#dfe9f2", { roughness: 0.05, transparent: true, opacity: 0.55 }), cx, tp + 0.04, cz, 20); }
+  } };
+ZT3_B.shelf = { name: "Product display", kind: "3D", variants: ["Backlit shelf wall", "Plinth display"], cam: { az: 0.45, el: 0.16 },
+  build: function (X, v, o) {
+    var T = X.T, i, j; zt3Plat(X, 2.8, 1.8, 0.04, "white", 0.1);
+    var prod = function (x, y, z, s) { var sd = X.mat(X.main === X.white ? "#f4f5f7" : X.main, { roughness: 0.35 }); var m = new T.Mesh(new T.BoxGeometry(0.16 * s, 0.24 * s, 0.1 * s), [sd, sd, sd, sd, X.art(0.67, { role: "plate" }), sd]); X.add(m, x, y + 0.12 * s, z, 0); };
+    if (v === 0) { X.box(2.6, 2.4, 0.12, X.mat(X.main), 0, 0.04, -0.7); X.panel(2.4, 0.5, X.art(4.8, { glow: true, role: "plate" }), 0, 1.85, -0.63, 0, { d: 0.01 }); for (i = 0; i < 3; i++) { X.box(2.3, 0.03, 0.34, X.mat("#f4f5f7"), 0, 0.5 + i * 0.45, -0.5); X.box(2.3, 0.012, 0.01, X.glow("#ffffff"), 0, 0.5 + i * 0.45 + 0.0, -0.33); for (j = 0; j < 6; j++) prod(-0.95 + j * 0.38, 0.53 + i * 0.45, -0.5, 0.95); } }
+    else { for (i = 0; i < 3; i++) { var h = 0.3 + i * 0.22; X.box(0.55, h, 0.55, X.mat("#f4f5f7", { roughness: 0.25 }), -0.8 + i * 0.8, 0.04, 0.0); X.box(0.57, 0.02, 0.57, X.mat(X.trim), -0.8 + i * 0.8, 0.04 + h, 0); prod(-0.8 + i * 0.8, 0.06 + h, 0, 1.6); } X.panel(2.3, 0.9, X.art(2.55, { glow: true }), 0.0, 0.1, -0.7, 0, { d: 0.02 }); }
+  } };
+ZT3_B.flat = { name: "Print & stationery", kind: "2D", variants: ["Stationery set", "Brochure spread", "Leaflet fan", "Sticker sheet"], cam: { az: 0.0, el: 1.15, fit: 0.9 }, ground: true,
+  build: function (X, v, o) {
+    var T = X.T, i, tbl = new T.Mesh(new T.BoxGeometry(0.95, 0.02, 0.68), X.mat(zsMix("#e7e3dc", X.ac, 0.04), { roughness: 0.8 })); X.add(tbl, 0, -0.02 + 0.01, 0);
+    if (v === 0) { zt3Sheet(X, 0.21, 0.297, 0.002, X.art(0.707, { role: "hero", rough: 0.75 }), -0.2, 0.0, 0.0, 0.05); zt3Sheet(X, 0.22, 0.11, 0.002, X.art(2, { role: "plate", rough: 0.75 }), 0.12, 0.0, -0.12, -0.3); for (i = 0; i < 5; i++) zt3Sheet(X, 0.09, 0.055, 0.002, X.art(1.64, { role: i % 2 ? "plate" : "hero", rough: 0.6 }), 0.05 + i * 0.012, 0.002 * i, 0.1 - i * 0.012, 0.4); zt3Sheet(X, 0.23, 0.32, 0.004, X.art(0.72, { role: "hero", rough: 0.75 }), 0.27, 0.0, 0.12, -0.12); X.cyl(0.006, 0.006, 0.14, X.mat(X.trim, { roughness: 0.2 }), 0.0, 0.012, 0.2, 12).rotation.z = Math.PI / 2; }
+    else if (v === 1) { zt3Sheet(X, 0.21, 0.297, 0.002, X.art(0.707, { role: "hero", rough: 0.7 }), -0.115, 0.0, 0.0, 0); zt3Sheet(X, 0.21, 0.297, 0.002, X.art(0.707, { role: "plate", rough: 0.7 }), 0.115, 0.0, 0.0, 0); zt3Sheet(X, 0.15, 0.21, 0.003, X.art(0.71, { role: "hero", rough: 0.7 }), 0.4, 0.0, 0.14, -0.2); }
+    else if (v === 2) for (i = 0; i < 5; i++) zt3Sheet(X, 0.21, 0.297, 0.002, X.art(0.707, { role: i % 2 ? "plate" : "hero", rough: 0.7 }), -0.34 + i * 0.17, 0.003 * i, 0.0, -0.5 + i * 0.25);
+    else { zt3Sheet(X, 0.3, 0.3, 0.002, X.mat("#ffffff"), 0, 0.0, 0, 0.1); for (i = 0; i < 9; i++) { var c = new T.Mesh(new T.CircleGeometry(0.043, 40), X.art(1, { role: "plate", rough: 0.35 })); c.rotation.x = -Math.PI / 2; c.rotation.z = 0.1; c.position.set((i % 3 - 1) * 0.095, 0.0035, ((i / 3 | 0) - 1) * 0.095); X.g.add(c); } }
+  } };
+ZT3_B.litstand = { name: "Brochure & literature stand", kind: "3D", variants: ["Floor literature rack", "Table brochure holder"], cam: { az: 0.5, el: 0.15, fit: 0.9 },
+  build: function (X, v, o) {
+    var i, j, T = X.T; zt3Plat(X, 1.8, 1.2, 0.02, "white", 0);
+    if (v === 0) { X.box(0.6, 0.04, 0.5, X.mat("#2b2f38"), 0, 0.02, 0); X.box(0.5, 1.5, 0.06, X.mat(X.main), 0, 0.06, -0.15); X.panel(0.46, 0.4, X.art(1.15, { role: "plate" }), 0, 1.16, -0.115, 0, { d: 0.008 }); for (i = 0; i < 4; i++) { X.box(0.5, 0.04, 0.16, X.mat(X.trim), 0, 0.28 + i * 0.26, -0.06); for (j = 0; j < 2; j++) X.panel(0.22, 0.3, X.art(0.73, { role: j ? "plate" : "hero", rough: 0.7 }), -0.12 + j * 0.24, 0.32 + i * 0.26, -0.02, 0.0, { d: 0.003 }).rotation.x = -0.15; } }
+    else { for (i = 0; i < 3; i++) { var bx = -0.3 + i * 0.3; X.box(0.16, 0.012, 0.1, X.mat(X.trim), bx, 0.02, 0); for (j = 0; j < 3; j++) { X.panel(0.14, 0.2, X.art(0.7, { role: j % 2 ? "plate" : "hero", rough: 0.7 }), bx, 0.03, -0.02 + j * 0.012, 0, { d: 0.002 }).rotation.x = -0.25; } } }
+  } };
+ZT3_B.truck = { name: "Roadshow truck / van", kind: "3D", variants: ["Branded box truck", "Branded van"], cam: { az: 0.75, el: 0.14, fit: 0.95 },
+  build: function (X, v, o) {
+    var T = X.T, L = v === 0 ? 5.6 : 3.6, H = v === 0 ? 2.5 : 1.9, W = 2.3, cab = X.mat("#f4f5f7", { roughness: 0.25 }), dk = X.mat("#1a1c22", { roughness: 0.5 }), i; zt3Plat(X, 9, 4.4, 0.02, "dark", 0);
+    if (v === 0) { X.box(L, H, W, cab, -0.8, 0.55, 0); X.box(1.7, 1.6, W - 0.1, X.mat(X.trim, { roughness: 0.3 }), L / 2 + 0.05, 0.55, 0); X.box(0.05, 0.6, W - 0.5, X.mat("#223044", { roughness: 0.1 }), L / 2 + 0.92, 1.2, 0).rotation.y = 0; X.panel(L - 0.4, H - 0.4, X.art((L - 0.4) / (H - 0.4), { role: "hero" }), -0.8, 0.65, W / 2 + 0.01, 0, { d: 0.01 }); X.panel(L - 0.4, H - 0.4, X.art((L - 0.4) / (H - 0.4), { role: "hero" }), -0.8, 0.65, -W / 2 - 0.01, Math.PI, { d: 0.01 }); }
+    else { X.box(L, H, W, cab, 0, 0.35, 0); X.box(1.1, 0.9, W - 0.1, X.mat(X.trim, { roughness: 0.3 }), L / 2 + 0.2, 0.35, 0); X.panel(L - 0.9, H - 0.55, X.art((L - 0.9) / (H - 0.55), { role: "hero" }), -0.3, 0.55, W / 2 + 0.01, 0, { d: 0.01 }); X.panel(L - 0.9, H - 0.55, X.art((L - 0.9) / (H - 0.55), { role: "hero" }), -0.3, 0.55, -W / 2 - 0.01, Math.PI, { d: 0.01 }); }
+    [[-L / 2 + 0.7, 1], [-L / 2 + 0.7, -1], [L / 2 - 0.2, 1], [L / 2 - 0.2, -1]].forEach(function (w) { var wh = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.32, 28), dk); wh.rotation.x = Math.PI / 2; X.add(wh, w[0] - 0.8 * (v === 0 ? 0 : 0.0), 0.42, w[1] * (W / 2 - 0.05)); X.cyl(0.2, 0.2, 0.01, X.metal(), 0, 0, 0, 20).visible = false; });
+  } };
+ZT3_B.photo360 = { name: "Photo / 360 corner", kind: "3D", variants: ["360 video platform", "Photo corner with backdrop"], cam: { az: 0.55, el: 0.2 },
+  build: function (X, v, o) {
+    var T = X.T, i; zt3Plat(X, 3.4, 3.0, 0.03, "dark", 0);
+    var cv = new T.Mesh(new T.CylinderGeometry(1.8, 1.8, 2.5, 64, 1, true, Math.PI - 1.1, 2.2), X.art(1.2, { flipX: true })); cv.material.side = T.DoubleSide; X.add(cv, 0, 1.28, -0.2);
+    if (v === 0) { X.cyl(0.8, 0.8, 0.14, X.gloss("#f4f5f7"), 0, 0.03, 0.3, 60); var rg = new T.Mesh(new T.TorusGeometry(0.8, 0.012, 8, 60), X.glow(X.ac)); rg.rotation.x = Math.PI / 2; X.add(rg, 0, 0.18, 0.3); X.box(0.05, 0.9, 0.05, X.metal("#2b2f38"), 1.05, 0.03, 0.3); X.box(0.8, 0.04, 0.04, X.metal("#2b2f38"), 0.65, 0.93, 0.3); X.rbox(0.09, 0.17, 0.02, 0.012, X.mat("#14161c"), 0.25, 0.8, 0.3, 0); }
+    else { X.cyl(0.35, 0.35, 0.02, X.mat(X.trim), 0, 0.03, 0.4, 40); var ring = new T.Mesh(new T.TorusGeometry(0.32, 0.02, 12, 40), X.glow("#ffffff")); X.add(ring, 0, 1.65, 1.2); X.cyl(0.014, 0.014, 1.65, X.metal("#2b2f38"), 0, 0.03, 1.2, 10); X.rbox(0.07, 0.14, 0.02, 0.012, X.mat("#14161c"), 0, 1.58, 1.2, 0); }
+  } };
+ZT3_B.wheel = { name: "Game wheel & prizes", kind: "3D", variants: ["Prize wheel", "Trophy & prizes"], cam: { az: 0.4, el: 0.12 },
+  build: function (X, v, o) {
+    var T = X.T, i; zt3Plat(X, 2.2, 1.6, 0.03, "white", 0);
+    if (v === 0) { var draw = function (cvf) { var c = document.createElement("canvas"); c.width = c.height = 1024; var g = c.getContext("2d"), n = 8, lb = ["WIN", "GIFT", "10%", "TRY", "BONUS", "GIFT", "WIN", "TRY"], cols = [X.ac, "#f4f5f7", X.ac2, X.dk];
+        for (i = 0; i < n; i++) { g.beginPath(); g.moveTo(512, 512); g.arc(512, 512, 500, i * 2 * Math.PI / n, (i + 1) * 2 * Math.PI / n); g.closePath(); g.fillStyle = cols[i % 4]; g.fill(); g.save(); g.translate(512, 512); g.rotate((i + 0.5) * 2 * Math.PI / n); g.fillStyle = zsReadable(cols[i % 4]); g.font = "800 70px Segoe UI,Arial"; g.textAlign = "right"; g.fillText(lb[i], 440, 24); g.restore(); }
+        g.beginPath(); g.arc(512, 512, 90, 0, 7); g.fillStyle = "#14161c"; g.fill(); g.lineWidth = 16; g.strokeStyle = "#f4f5f7"; g.beginPath(); g.arc(512, 512, 506, 0, 7); g.stroke(); return Promise.resolve(c); };
+      X.cyl(0.04, 0.04, 1.6, X.metal("#2b2f38"), 0, 0.03, -0.1, 16); X.box(1.0, 0.05, 0.9, X.mat("#2b2f38"), 0, 0.03, -0.1); var wh = new T.Mesh(new T.CylinderGeometry(0.85, 0.85, 0.1, 64), [X.mat("#14161c"), X.art(1, { draw: draw }), X.mat("#14161c")]); wh.rotation.x = Math.PI / 2; X.add(wh, 0, 1.55, 0.0); var pt = X.box(0.06, 0.2, 0.04, X.mat(X.trim), 0, 2.35, 0.1); X.panel(1.3, 0.34, X.art(3.8, { role: "plate" }), 0, 0.5, -0.5, 0, { d: 0.02 }).visible = false; }
+    else { var gold = X.mat("#d9b24a", { roughness: 0.22, metalness: 0.95, envMapIntensity: 1.4 }), pts = [[0, 0], [0.09, 0], [0.09, 0.03], [0.04, 0.05], [0.03, 0.18], [0.06, 0.22], [0.12, 0.3], [0.14, 0.42], [0.0, 0.42]].map(function (p) { return new T.Vector2(p[0], p[1]); }); var lt = new T.Mesh(new T.LatheGeometry(pts, 36), gold); X.add(lt, 0, 0.12, 0); X.box(0.22, 0.12, 0.22, X.mat(X.main === X.white ? "#14161c" : X.main, { roughness: 0.3 }), 0, 0.0, 0); X.panel(0.16, 0.07, X.art(2.3, { role: "plate" }), 0, 0.025, 0.112, 0, { d: 0.004 });
+      for (i = -1; i <= 1; i += 2) { var hd = new T.Mesh(new T.TorusGeometry(0.06, 0.008, 8, 20, Math.PI), gold); hd.rotation.z = i > 0 ? -Math.PI / 2 : Math.PI / 2; X.add(hd, i * 0.13, 0.42, 0); } X.box(0.5, 0.012, 0.35, X.mat(X.trim), 0.4, 0.0, 0.1); X.box(0.3, 0.1, 0.22, X.mat(X.ac2), 0.45, 0.012, 0.0); }
+  } };
+ZT3_B.truss = { name: "Hanging sign & truss", kind: "3D", variants: ["Hanging box sign", "Truss header"], cam: { az: 0.5, el: 0.05, fit: 0.95 },
+  build: function (X, v, o) {
+    var T = X.T, i; zt3Plat(X, 3.4, 2.4, 0.03, "white", 0);
+    if (v === 0) { for (i = -1; i <= 1; i += 2) X.cyl(0.006, 0.006, 1.2, X.metal("#9aa0aa"), i * 0.9, 2.3, 0, 8); var sd = X.mat("#14161c"); var bx = new T.Mesh(new T.BoxGeometry(2.4, 1.1, 0.35), [sd, sd, sd, sd, X.art(2.18, { role: "plate" }), X.art(2.18, { role: "plate" })]); X.add(bx, 0, 1.45 + 0.55, 0); X.box(2.46, 0.04, 0.4, X.glow(X.ac), 0, 1.43, 0); }
+    else { var tm = X.metal("#b9bec8"); [[-1.5], [1.5]].forEach(function (c) { X.box(0.3, 2.8, 0.3, tm, c[0], 0.03, 0); }); X.box(3.3, 0.3, 0.3, tm, 0, 2.6, 0); for (i = 0; i < 10; i++) { var d = X.box(0.01, 0.35, 0.01, tm, -1.4 + i * 0.31, 2.6, 0.16); d.rotation.z = 0.6; } X.panel(3.0, 0.7, X.art(4.3, { role: "plate" }), 0, 2.25, 0.18, 0, { d: 0.02 }); for (i = -1; i <= 1; i++) zt3Spot(X, i * 0.9, 2.5, 0.4, 0.5); }
+  } };
+ZT3_B.podcast = { name: "Podcast set", kind: "3D", variants: ["Podcast desk"], cam: { az: 0.5, el: 0.22, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T; zt3Plat(X, 2.6, 1.8, 0.03, "dark", 0); X.box(1.8, 0.05, 0.8, X.mat("#e9e1d3", { roughness: 0.4 }), 0, 0.72, 0); [-0.85, 0.85].forEach(function (x) { X.box(0.06, 0.72, 0.7, X.mat("#2b2f38"), x, 0.03, 0); });
+    for (var i = -1; i <= 1; i += 2) { X.cyl(0.012, 0.012, 0.5, X.metal("#2b2f38"), i * 0.5, 0.77, -0.1, 10); var arm = X.box(0.01, 0.01, 0.4, X.metal("#2b2f38"), i * 0.5, 1.27, 0.05); X.add(new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 0.14, 20), X.mat("#14161c", { roughness: 0.3 })), i * 0.5, 1.22, 0.28).rotation.x = 1.2; }
+    X.box(1.6, 1.8, 0.1, X.mat(X.main), 0, 0.03, -0.8); X.panel(0.9, 0.9, X.art(1, { glow: true }), -0.35, 0.75, -0.74, 0, { d: 0.02 }); X.box(0.5, 0.12, 0.02, X.glow(X.ac), 0.5, 1.3, -0.73);
+  } };
+ZT3_B.signwall = { name: "Logo & wall sign", kind: "3D", variants: ["Lit wall sign", "Reception sign wall"], cam: { az: 0.35, el: 0.1, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T; zt3Plat(X, 3.6, 2.0, 0.03, "white", 0.3); X.box(3.6, 2.6, 0.1, X.mat(X.main === X.white ? "#e4e1da" : X.main, { roughness: 0.7 }), 0, 0.03, -0.6);
+    if (v === 0) { X.box(2.0, 0.8, 0.1, X.mat("#14161c"), 0, 1.2, -0.5); X.panel(1.92, 0.72, X.art(2.67, { glow: true, role: "plate" }), 0, 1.24, -0.446, 0, { d: 0.01 }); X.box(2.08, 0.84, 0.01, X.glow(X.ac), 0, 1.18, -0.56); }
+    else { X.panel(2.4, 1.2, X.art(2, { role: "plate" }), 0, 1.0, -0.52, 0, { d: 0.05 }); X.box(2.5, 0.02, 0.07, X.glow(X.ac), 0, 0.97, -0.5); zt3DeskBody(X, 1.8, 0.95, 0.5, 0, 0.03, 0.3, 0); }
+  } };
+
+/* ---------------- 2D / flat artwork presented realistically ---------------- */
+function zt3PhoneDraw(X, kind, slide) {
+  return function (cvf) {
+    return cvf(kind === "story" ? 9 / 16 : 1, "hero").then(function (art) {
+      var W = 540, H = 1170, c = document.createElement("canvas"); c.width = W; c.height = H; var g = c.getContext("2d"), sp = X.spec, nm = String(sp.headline || "Brand").slice(0, 22);
+      g.fillStyle = kind === "story" ? "#000" : "#ffffff"; g.fillRect(0, 0, W, H);
+      if (kind === "story") { g.drawImage(art, 0, 0, W, W * 16 / 9 > H ? H : W * 16 / 9, 0, 0, 0, 0); var ah = Math.min(H, W * art.height / art.width); g.drawImage(art, 0, (H - ah) / 2, W, ah);
+        g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(24, 52, W - 48, 5); g.fillStyle = "#fff"; g.fillRect(24, 52, (W - 48) * (slide ? 0.7 : 0.35), 5); g.beginPath(); g.arc(52, 100, 24, 0, 7); g.fillStyle = X.ac; g.fill(); g.fillStyle = "#fff"; g.font = "700 24px Segoe UI,Arial"; g.fillText(nm, 90, 108);
+        g.strokeStyle = "rgba(255,255,255,.85)"; g.lineWidth = 2.5; g.beginPath(); g.roundRect ? g.roundRect(24, H - 100, W - 130, 56, 28) : g.rect(24, H - 100, W - 130, 56); g.stroke(); g.font = "400 22px Segoe UI,Arial"; g.fillStyle = "rgba(255,255,255,.9)"; g.fillText("Send message", 46, H - 64); }
+      else { g.fillStyle = "#f2f3f5"; g.fillRect(0, 0, W, 90); g.fillStyle = "#14161c"; g.font = "800 30px Segoe UI,Arial"; g.fillText("Feed", 24, 58); g.beginPath(); g.arc(46, 150, 26, 0, 7); g.fillStyle = X.ac; g.fill(); g.fillStyle = "#14161c"; g.font = "700 23px Segoe UI,Arial"; g.fillText(nm, 88, 148); g.fillStyle = "#6b7280"; g.font = "400 18px Segoe UI,Arial"; g.fillText("Sponsored", 88, 174);
+        g.drawImage(art, 0, 200, W, W); var y = 200 + W + 34; g.fillStyle = "#14161c"; for (var i = 0; i < 3; i++) { g.beginPath(); g.arc(40 + i * 56, y, 15, 0, 7); g.lineWidth = 3; g.strokeStyle = "#14161c"; g.stroke(); } g.font = "700 22px Segoe UI,Arial"; g.fillText("2,481 likes", 24, y + 60); g.font = "400 21px Segoe UI,Arial"; g.fillText(nm + " " + String(sp.sub || "Be part of it").slice(0, 28), 24, y + 94); g.fillStyle = "#9aa0aa"; g.fillRect(24, y + 120, 380, 12); g.fillRect(24, y + 146, 270, 12); }
+      return c; });
+  };
+}
+ZT3_B.phone = { name: "Social post on phone", kind: "2D", variants: ["Feed post", "Story / reel", "Carousel (3 phones)", "Post + story pair"], cam: { az: 0.2, el: 0.08, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, mk = function (x, ry, kind, slide, sc) { var G = new T.Group(); G.position.set(x, 0, 0); G.rotation.y = ry; G.scale.setScalar(sc || 1); X.g.add(G);
+      var body = X.rbox(0.078, 0.164, 0.009, 0.013, X.mat("#0d0e12", { roughness: 0.25, metalness: 0.6 }), 0, 0.0, 0, 0, G); body.position.y = 0.085 + 0.025;
+      var scr = new T.Mesh(new T.PlaneGeometry(0.07, 0.152), X.art(0.46, { glow: true, draw: zt3PhoneDraw(X, kind, slide) })); scr.position.set(0, 0.11, 0.0049); G.add(scr);
+      X.cyl(0.003, 0.003, 0.012, X.mat("#000"), 0, 0.0, 0, 6, G).visible = false; var st = X.box(0.1, 0.02, 0.07, X.mat("#2b2f38", { roughness: 0.4 }), 0, 0.0, 0.0, 0, G); G.rotation.x = 0; return G; };
+    if (v === 0) mk(0, 0, "feed", 0, 3.2); else if (v === 1) mk(0, 0, "story", 0, 3.2); else if (v === 2) { mk(-0.3, 0.3, "feed", 0, 2.4); mk(0, 0, "feed", 1, 2.4); mk(0.3, -0.3, "story", 1, 2.4); } else { mk(-0.2, 0.2, "feed", 0, 2.8); mk(0.2, -0.2, "story", 0, 2.8); }
+  } };
+ZT3_B.monitor = { name: "Video on screen", kind: "2D", variants: ["Desktop monitor", "TV on stand", "Laptop"], cam: { az: 0.35, el: 0.12, fit: 0.9 },
+  build: function (X, v, o) {
+    var T = X.T, play = function (cvf) { return cvf(16 / 9, "hero").then(function (art) { var c = document.createElement("canvas"); c.width = art.width; c.height = art.height; var g = c.getContext("2d"); g.drawImage(art, 0, 0); var s = c.height * 0.12, cx = c.width / 2, cy = c.height / 2; g.fillStyle = "rgba(0,0,0,.55)"; g.beginPath(); g.arc(cx, cy, s * 1.1, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(cx - s * 0.4, cy - s * 0.6); g.lineTo(cx + s * 0.7, cy); g.lineTo(cx - s * 0.4, cy + s * 0.6); g.closePath(); g.fill(); g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(24, c.height - 36, c.width - 48, 6); g.fillStyle = X.ac; g.fillRect(24, c.height - 36, (c.width - 48) * 0.38, 6); return c; }); };
+    zt3Plat(X, 2.8, 1.6, 0.03, "dark", 0); X.box(2.2, 0.04, 0.9, X.mat("#e9e1d3", { roughness: 0.4 }), 0, 0.72, 0);
+    if (v === 0) { X.box(0.3, 0.02, 0.2, X.metal("#2b2f38"), 0, 0.76, 0.05); X.box(0.05, 0.28, 0.04, X.metal("#2b2f38"), 0, 0.77, -0.05); X.box(1.1, 0.65, 0.03, X.mat("#0a0b0e"), 0, 1.03, -0.05); X.panel(1.06, 0.6, X.art(16 / 9, { glow: true, draw: play }), 0, 1.055, -0.032, 0, { d: 0.004 }); }
+    else if (v === 1) { zt3Plat(X, 2.8, 1.6, 0.0, "dark", 0); X.box(0.9, 0.04, 0.5, X.metal("#2b2f38"), 0, 0.04, 0); X.box(0.07, 0.85, 0.05, X.metal("#2b2f38"), 0, 0.08, -0.05); X.box(1.6, 0.92, 0.05, X.mat("#0a0b0e"), 0, 0.9, -0.03); X.panel(1.55, 0.87, X.art(16 / 9, { glow: true, draw: play }), 0, 0.925, 0.0, 0, { d: 0.004 }); }
+    else { X.rbox(0.62, 0.012, 0.42, 0.012, X.metal("#b8bdc7"), 0, 0.76, 0.1, 0); X.box(0.6, 0.38, 0.012, X.mat("#14161c"), 0, 0.77, -0.12); var sc = X.panel(0.56, 0.345, X.art(16 / 9, { glow: true, draw: play }), 0, 0.79, -0.113, 0, { d: 0.003 }); }
+  } };
+ZT3_B.poster = { name: "Poster & campaign visual", kind: "2D", variants: ["Framed poster on wall", "Poster trio", "Outdoor billboard", "Poster + phone"], cam: { az: 0.3, el: 0.1, fit: 0.95 },
+  build: function (X, v, o) {
+    var T = X.T, wall = X.mat(X.main === X.white ? "#dcdce0" : zsMix(X.main, "#ffffff", 0.35), { roughness: 0.9 }); zt3Plat(X, 4.4, 2.6, 0.02, "white", 0.3);
+    var frame = function (w, h, x, y, role) { X.box(w + 0.1, h + 0.1, 0.045, X.mat("#14161c", { roughness: 0.4 }), x, y - 0.05, -0.55); X.box(w + 0.02, h + 0.02, 0.01, X.mat("#ffffff"), x, y - 0.01, -0.525); X.panel(w - 0.06, h - 0.06, X.art((w - 0.06) / (h - 0.06), { role: role || "hero", rough: 0.35 }), x, y + 0.02, -0.52, 0, { d: 0.008 }); };
+    if (v === 2) { X.box(0.2, 3.4, 0.2, X.mat("#2b2f38"), -2.2, 0, -0.5); X.box(0.2, 3.4, 0.2, X.mat("#2b2f38"), 2.2, 0, -0.5); X.box(6.0, 2.2, 0.15, X.mat("#14161c"), 0, 1.6, -0.5); X.panel(5.8, 2.0, X.art(2.9), 0, 1.7, -0.41, 0, { d: 0.01 }); X.box(6.0, 0.06, 0.4, X.glow("#fff4d6"), 0, 3.82, -0.3); }
+    else { X.box(4.4, 2.8, 0.12, wall, 0, 0.02, -0.6); for (var i = -1; i <= 1; i += 2) X.box(0.5, 0.03, 0.1, X.glow("#fff4d6"), i * 1.2, 2.55, -0.45); }
+    if (v === 0) frame(1.1, 1.55, 0, 0.7); else if (v === 1) { frame(0.95, 1.35, -1.1, 0.75); frame(1.15, 1.6, 0.05, 0.7, "plate"); frame(0.95, 1.35, 1.2, 0.75); }
+    else if (v === 3) { frame(1.1, 1.55, -0.6, 0.7); var G = new T.Group(); G.position.set(0.95, 0, 0.1); X.g.add(G); X.rbox(0.078 * 7, 0.164 * 7, 0.06, 0.09, X.mat("#0d0e12", { roughness: 0.25, metalness: 0.5 }), 0, 0.0, 0, 0, G).position.y = 0.72; var scp = new T.Mesh(new T.PlaneGeometry(0.07 * 7, 0.152 * 7), X.art(0.46, { glow: true, draw: zt3PhoneDraw(X, "feed", 0) })); scp.position.set(0, 0.76, 0.032); G.add(scp); G.rotation.y = -0.25; }
+  } };
+/* ---------- MINZy 3D mockups: coverage plan, gallery, interactive viewer ---------- */
+/* glyph -> [builder, variant, optional second model [builder, variant]]; "none" items are plan documents with nothing physical to show */
+var ZT3_PLAN = {
+  booth: [["booth", 0], ["booth", 1]], mockup: [["booth", 2], ["booth", 3]], carpet: [["booth", 1]], light: [["booth", 4]], counter: [["desk", 0], ["desk", 1]], registration: [["desk", 2], ["desk", 3]], sampling: [["desk", 1], ["desk", 0]],
+  stage: [["stage", 0], ["stage", 1]], podium: [["podium", 0], ["podium", 1]], screen: [["screen", 0], ["screen", 1]], ledtower: [["ledtower", 0], ["ledtower", 1]], gate: [["gate", 0], ["gate", 1]], tunnel: [["tunnel", 0], ["tunnel", 1]],
+  backdrop: [["backdrop", 0], ["backdrop", 1]], signage: [["signage", 0], ["signage", 1]], rollup: [["rollup", 0], ["rollup", 1]], qr: [["rollup", 3], ["kiosk", 0]], touch: [["kiosk", 0], ["kiosk", 1]],
+  vipchair: [["vipchair", 0], ["vipchair", 2]], chairribbon: [["vipchair", 1]], centerpiece: [["table", 0]], tablemat: [["table", 1]], coaster: [["table", 2]], cup: [["cup", 0], ["cup", 1]], giveaway: [["giftbox", 0], ["giftbox", 1]], package: [["giftbox", 0], ["giftbox", 2]],
+  notebook: [["notebook", 0], ["notebook", 1]], bag: [["tote", 0], ["tote", 1]], tshirt: [["shirt", 0], ["shirt", 2]], hostess: [["shirt", 1], ["shirt", 0]], usb: [["usb", 0], ["usb", 1]], badge: [["badge", 0], ["badge", 1]], shelf: [["shelf", 0], ["shelf", 1]],
+  truss: [["truss", 0], ["truss", 1]], photo360: [["photo360", 0], ["photo360", 1]], game: [["wheel", 0]], trophy: [["wheel", 1]], truck: [["truck", 0], ["truck", 1]], podcast: [["podcast", 0], ["monitor", 0]],
+  brochure: [["litstand", 0], ["flat", 1]], leaflet: [["flat", 2], ["flat", 1]], stationery: [["flat", 0]], sticker: [["flat", 3]],
+  social: [["phone", 0], ["phone", 3]], hashtag: [["phone", 0]], carousel: [["phone", 2]], reels: [["phone", 1]], story: [["phone", 1]], video: [["monitor", 0], ["monitor", 1]], animation: [["monitor", 2], ["monitor", 0]],
+  frame: [["poster", 0], ["poster", 1]], quote: [["poster", 0]], medical: [["poster", 3], ["poster", 0]], logo: [["signwall", 0], ["signwall", 1]], guidelines: [["flat", 0]],
+  idea: [["poster", 0]], globe: [["poster", 1]], spark: [["poster", 2], ["booth", 3]], theme: [["stage", 2], ["poster", 0]], themes: [["poster", 1]], target: [["poster", 2], ["phone", 0]], colors: [["poster", 1]], megaphone: [["phone", 3]], pill: [["poster", 3]],
+  flashmob: [["stage", 1]], camera: [["monitor", 1]], interview: [["monitor", 0]], mic: [["podcast", 0]], handshake: [["desk", 1]]
+};
+var ZT3_NONE = { timeline: 1, runofshow: 1, calendar: 1, chart: 1, sound: 1, storyboard: 1 };
+function zt3Plan(it) {
+  var g = it.glyph || "spark", nm = String(it.name || "");
+  if (/install|dismantl/i.test(nm) || ZT3_NONE[g]) return { kind: "none", picks: [] };
+  var pk = ZT3_PLAN[g] || [["poster", 0]], list = pk.filter(function (x) { return ZT3_B[x[0]]; });
+  if (!list.length) list = [["poster", 0]];
+  var kd = ZT3_B[list[0][0]].kind === "2D" ? "2d" : "3d";
+  return { kind: kd, picks: list.map(function (x) { return { b: x[0], v: x[1] }; }) };
+}
+var ZT3_IMG = {}, ZT3_IMGN = [], ZT3_LG = {};
+function zt3Logo(path) {
+  if (!path) return Promise.resolve("");
+  if (!ZT3_LG[path]) ZT3_LG[path] = zsSign(path).then(zsDataUrl).catch(function () { delete ZT3_LG[path]; return ""; });
+  return ZT3_LG[path];
+}
+function zt3GlyphOf(sel, k) { var s = sel.filter(function (x) { return x.k === k; })[0]; return ZS_GLYPH[s ? s.glyph : "spark"] || ""; }
+function zt3KeyOf(r, lp) { return JSON.stringify([r.b, r.v, r.cw, r.o, r.spec, lp]); }
+function zt3Rid() { return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+async function zt3Export(rec, logoPath, glyph, mode, name) {
+  var logo = await zt3Logo(logoPath), base = "MINDz-3D-" + name.replace(/[^\w]+/g, "-");
+  if (mode === "sheet") {
+    var views = [["hero", "Hero"], ["front", "Front"], ["right", "Side"], ["top", "Top"]], W = 1200, H = 900, cv = document.createElement("canvas"); cv.width = W * 2; cv.height = H * 2 + 150; var g = cv.getContext("2d");
+    g.fillStyle = "#0b1220"; g.fillRect(0, 0, cv.width, cv.height);
+    for (var i = 0; i < views.length; i++) {
+      var u = await zt3Snap(rec, logo, glyph, W, H, views[i][0]), im = await new Promise(function (res, rej) { var x = new Image(); x.onload = function () { res(x); }; x.onerror = rej; x.src = u; });
+      g.drawImage(im, (i % 2) * W, 150 + ((i / 2) | 0) * H, W, H); g.fillStyle = "rgba(11,18,32,.7)"; g.fillRect((i % 2) * W + 24, 150 + ((i / 2) | 0) * H + 24, 190, 48); g.fillStyle = "#fff"; g.font = "600 26px Segoe UI,Arial"; g.fillText(views[i][1], (i % 2) * W + 44, 150 + ((i / 2) | 0) * H + 58);
+    }
+    g.fillStyle = "#fff"; g.font = "800 58px Segoe UI,Arial"; g.fillText(name, 56, 92); g.fillStyle = "#9fb0cc"; g.font = "500 28px Segoe UI,Arial"; g.fillText("3D mockup presentation sheet · MINDz", 58, 130);
+    var bl = await new Promise(function (res) { cv.toBlob(res, "image/png"); }); if (!bl) throw new Error("Could not make the sheet"); zsDownload(base + "-sheet.png", bl); return;
+  }
+  var view = mode === "hero" ? "hero" : mode, bl2 = await zt3Snap(rec, logo, glyph, 2000, 1400, view, true); if (!bl2) throw new Error("Could not make the PNG"); zsDownload(base + ".png", bl2);
+}
+
+/* ---------- gallery card ---------- */
+function Zt3Card(p) {
+  var r = p.rec, key = zt3KeyOf(r, p.logoPath), s1 = la.useState(ZT3_IMG[key] || ""), img = s1[0], setImg = s1[1], s2 = la.useState(""), err = s2[0], setErr = s2[1], ref = la.useRef(null), s3 = la.useState(0), tryN = s3[0], setTry = s3[1];
+  la.useEffect(function () {
+    var live = true, io = null; setErr("");
+    if (ZT3_IMG[key]) { setImg(ZT3_IMG[key]); return function () { }; }
+    setImg("");
+    function go() {
+      zt3Queue(async function () {
+        if (!live) return;
+        var logo = await zt3Logo(p.logoPath), u = await zt3Snap(r, logo, p.glyph, 640, 480, "hero");
+        ZT3_IMG[key] = u; ZT3_IMGN.push(key); while (ZT3_IMGN.length > 90) delete ZT3_IMG[ZT3_IMGN.shift()];
+        if (live) setImg(u);
+      }).catch(function (e) { if (live) setErr(zsErr(e)); });
+    }
+    if (window.IntersectionObserver && ref.current) { io = new IntersectionObserver(function (en) { if (en[0] && en[0].isIntersecting) { io.disconnect(); io = null; go(); } }, { rootMargin: "200px" }); io.observe(ref.current); } else go();
+    return function () { live = false; if (io) io.disconnect(); };
+  }, [key, tryN]);
+  var B = ZT3_B[r.b] || {}, vname = (B.variants || [])[r.v] || "";
+  return zsH("div", { className: "zs-dcard zt3-card" + (r.fav ? " fav" : ""), "data-testid": "zt3-card" },
+    zsH("div", { className: "zt3-thumb", ref: ref, onClick: function () { p.onOpen(r); }, role: "button", tabIndex: 0, "aria-label": "Open the 3D view of " + (B.name || "mockup"), onKeyDown: function (e) { if (e.key === "Enter") p.onOpen(r); } },
+      img ? zsH("img", { src: img, alt: (B.name || "Mockup") + " " + vname }) : err ? zsH("div", { className: "zt3-err" }, zsH("span", null, err), zsH("button", { type: "button", className: "btn btn-sm", onClick: function (e) { e.stopPropagation(); setTry(tryN + 1); } }, "Retry")) : zsH("div", { className: "zt3-load" }, zsH("i"), zsH("span", null, "Building the model…")),
+      zsH("span", { className: "zt3-badge" }, B.kind === "2D" ? "2D" : "3D")),
+    zsH("div", { className: "zs-dmeta" }, zsH("b", null, (B.name || "Mockup") + (vname ? " · " + vname : "")), zsH("span", null, p.itemName + " · " + r.name)),
+    zsH("div", { className: "zs-dact" },
+      zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { p.onOpen(r); }, "data-testid": "zt3-open" }, B.kind === "2D" ? "Open" : "Open 3D"),
+      zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { p.onPng(r); }, disabled: p.busy === r.id, "data-testid": "zt3-png" }, p.busy === r.id ? "…" : "PNG"),
+      zsH("button", { type: "button", className: "btn btn-sm" + (r.fav ? " btn-primary" : ""), onClick: function () { p.onFav(r); } }, r.fav ? "★ Chosen" : "☆ Choose"),
+      zsH("button", { type: "button", className: "btn btn-sm", title: "Another look: next variant and colourway", onClick: function () { p.onMore(r); }, "data-testid": "zt3-more" }, "More"),
+      zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete", onClick: function () { p.onDel(r); } }, "×")));
+}
+
+/* ---------- interactive viewer ---------- */
+function Zt3Viewer(p) {
+  var s1 = la.useState(p.rec), d = s1[0], setD = s1[1], s2 = la.useState(""), err = s2[0], setErr = s2[1], s3 = la.useState(true), auto = s3[0], setAuto = s3[1], s4 = la.useState(true), busy = s4[0], setBusy = s4[1], s5 = la.useState(""), dl = s5[0], setDl = s5[1];
+  var cvRef = la.useRef(null), wrapRef = la.useRef(null), st = la.useRef(null);
+  if (!st.current) { st.current = { S: null, r: null, az: 0, el: 0.2, zoom: 1, dirty: true, auto: true, T: null, gen: 0, ptr: {}, pinch: 0, size: [640, 480] }; st.current.ready = new Promise(function (res) { st.current.res = res; }); }
+  var logoA = p.logoA, glyph = p.glyph, sp = d.spec, B = ZT3_B[d.b] || ZT3_B.booth;
+  st.current.auto = auto;
+  function mark() { st.current.dirty = true; }
+  /* renderer + loop */
+  la.useEffect(function () {
+    var live = true, raf = 0, ro = null, K = st.current;
+    zt3Lib().then(function (T) {
+      if (!live) return; K.T = T;
+      var r = new T.WebGLRenderer({ canvas: cvRef.current, antialias: true, alpha: false }); zt3Setup(T, r); K.r = r;
+      function size() { var w = wrapRef.current ? wrapRef.current.clientWidth : 640, h = Math.round(w * 0.72); K.size = [w, h]; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); cvRef.current.style.height = h + "px"; K.dirty = true; }
+      size(); K.res(); if (window.ResizeObserver) { ro = new ResizeObserver(size); ro.observe(wrapRef.current); }
+      var last = performance.now();
+      (function loop(t) {
+        if (!live) return; raf = requestAnimationFrame(loop);
+        var dt = Math.min(0.05, (t - last) / 1000); last = t;
+        if (K.auto && K.S) { K.az += dt * 0.35; K.dirty = true; }
+        if (K.dirty && K.S) { K.dirty = false; var S = K.S, P = zt3Pose(S, { az: K.az, el: K.el, zoom: K.zoom }, K.size[0] / K.size[1]); S.scene.environment = zt3Env(T, r); zt3Place(S, P, K.size[0] / K.size[1]); r.render(S.scene, S.cam); }
+      })(performance.now());
+    }).catch(function (e) { if (live) { setErr(zsErr(e)); setBusy(false); } });
+    return function () { live = false; cancelAnimationFrame(raf); if (ro) ro.disconnect(); if (K.S) { zt3Free(K.S); K.S = null; } if (K.r) { try { K.r.dispose(); K.r.forceContextLoss(); } catch (_) { } K.r = null; } };
+  }, []);
+  /* (re)build the model when the record changes */
+  la.useEffect(function () {
+    var K = st.current, gen = ++K.gen, tm = setTimeout(async function () {
+      try {
+        setBusy(true); await K.ready; var T = await zt3Lib(), logo = await zt3Logo(logoA && sp.logo ? logoA.path : ""), S = await zt3Make(d, logo, glyph);
+        if (gen !== K.gen || !K.r) { zt3Free(S); return; }
+        var first = !K.S, old = K.S; K.S = S;
+        if (first) { var P0 = zt3Pose(S, "hero", K.size[0] / K.size[1]); K.az = P0.az; K.el = P0.el; K.zoom = 1; }
+        if (old) zt3Free(old); K.dirty = true; setErr(""); setBusy(false);
+      } catch (e) { if (gen === K.gen) { setErr(zsErr(e)); setBusy(false); } }
+    }, st.current.S ? 260 : 0);
+    return function () { clearTimeout(tm); };
+  }, [d]);
+  /* pointer + wheel controls */
+  la.useEffect(function () {
+    var el = cvRef.current, K = st.current; if (!el) return;
+    function dist() { var a = Object.keys(K.ptr).map(function (k) { return K.ptr[k]; }); return a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; }
+    function down(e) { el.setPointerCapture && el.setPointerCapture(e.pointerId); K.ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; K.pinch = dist(); setAuto(false); K.auto = false; }
+    function move(e) {
+      var o = K.ptr[e.pointerId]; if (!o) return; var n = Object.keys(K.ptr).length;
+      if (n === 1) { K.az -= (e.clientX - o.x) * 0.008; K.el = Math.max(0.03, Math.min(1.45, K.el + (e.clientY - o.y) * 0.006)); }
+      K.ptr[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (n === 2) { var dd = dist(); if (K.pinch && dd) K.zoom = Math.max(0.3, Math.min(2.4, K.zoom * (K.pinch / dd))); K.pinch = dd; }
+      K.dirty = true;
+    }
+    function up(e) { delete K.ptr[e.pointerId]; K.pinch = dist(); }
+    function wheel(e) { e.preventDefault(); K.zoom = Math.max(0.3, Math.min(2.4, K.zoom * (1 + Math.sign(e.deltaY) * 0.08))); setAuto(false); K.auto = false; K.dirty = true; }
+    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("wheel", wheel, { passive: false });
+    return function () { el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("wheel", wheel); };
+  }, []);
+  function setSp(k, v) { setD(function (c) { var s = Object.assign({}, c.spec); s[k] = v; return Object.assign({}, c, { spec: s }); }); }
+  function setPal(i, v) { var pl = sp.palette.slice(); pl[i] = v; setSp("palette", pl); }
+  function preset(n) { var K = st.current, S = K.S; if (!S) return; var P = zt3Pose(S, n, K.size[0] / K.size[1]); K.az = P.az; K.el = P.el; K.zoom = 1; setAuto(false); K.auto = false; K.dirty = true; }
+  function nudge(f) { var K = st.current; K.zoom = Math.max(0.3, Math.min(2.4, K.zoom * f)); K.dirty = true; }
+  async function exp(mode) {
+    setDl(mode);
+    try {
+      var K = st.current, view = mode === "view" ? { az: K.az, el: K.el, zoom: K.zoom } : mode === "sheet" ? "sheet" : "hero";
+      await zt3Export(d, logoA && sp.logo ? logoA.path : "", glyph, mode === "sheet" ? "sheet" : view, p.name + "-" + (B.name || "mockup"));
+    } catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); }
+    setDl("");
+  }
+  var pals = ["Background", "Text", "Accent", "Accent 2"], builders = Object.keys(ZT3_B);
+  return zsH(Ln, { title: (B.kind === "2D" ? "Mockup: " : "3D mockup: ") + (B.name || ""), onClose: p.onClose, wide: true },
+    zsH("div", { className: "zs-ded zt3-ded", "data-testid": "zt3-viewer" },
+      zsH("div", { className: "zt3-stagecol" },
+        zsH("div", { className: "zt3-stage", ref: wrapRef }, zsH("canvas", { ref: cvRef, className: "zt3-cv", "data-testid": "zt3-canvas", "aria-label": "Interactive 3D view. Drag to rotate, scroll or pinch to zoom." }),
+          busy && !err ? zsH("div", { className: "zt3-busy" }, zsH("i"), "Building…") : null,
+          err ? zsH("div", { className: "zt3-errbox" }, zsH("p", null, err), zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { setErr(""); setD(Object.assign({}, d)); } }, "Retry")) : null),
+        zsH("div", { className: "zt3-ctl" },
+          ["hero", "front", "left", "right", "top"].map(function (n) { return zsH("button", { key: n, type: "button", className: "btn btn-sm", onClick: function () { preset(n); } }, n === "hero" ? "Best angle" : n[0].toUpperCase() + n.slice(1)); }),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { nudge(0.85); } }, "Zoom +"), zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { nudge(1.18); } }, "Zoom −"),
+          zsH("button", { type: "button", className: "btn btn-sm" + (auto ? " btn-primary" : ""), "aria-pressed": auto, onClick: function () { setAuto(!auto); }, "data-testid": "zt3-auto" }, auto ? "Turntable on" : "Turntable off")),
+        zsH("p", { className: "hint" }, "Drag to rotate · scroll or pinch to zoom."),
+        zsH("div", { className: "zt3-exp" },
+          zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { exp("view"); }, disabled: !!dl || !!err, "data-testid": "zt3-exp-view" }, dl === "view" ? "Making PNG…" : "PNG of this view"),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { exp("hero"); }, disabled: !!dl || !!err }, dl === "hero" ? "Making PNG…" : "PNG best angle"),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { exp("sheet"); }, disabled: !!dl || !!err, "data-testid": "zt3-exp-sheet" }, dl === "sheet" ? "Making sheet…" : "4-view sheet"))),
+      zsH("div", { className: "zs-form" },
+        zsFld("Model", zsH("select", { value: d.b, onChange: function (e) { var nb = e.target.value; setD(Object.assign({}, d, { b: nb, v: 0 })); }, "data-testid": "zt3-model" }, builders.map(function (k) { return zsH("option", { key: k, value: k }, (ZT3_B[k].kind === "2D" ? "2D · " : "3D · ") + ZT3_B[k].name); }))),
+        zsFld("Version", zsH("select", { value: d.v, onChange: function (e) { setD(Object.assign({}, d, { v: +e.target.value })); }, "data-testid": "zt3-variant" }, B.variants.map(function (n, i) { return zsH("option", { key: i, value: i }, n); }))),
+        zsH("div", { className: "zt3-cw", role: "group", "aria-label": "Colourway" }, ["Light", "Dark", "Brand colour"].map(function (n, i) { return zsH("button", { key: n, type: "button", className: "btn btn-sm" + ((d.cw || 0) === i ? " btn-primary" : ""), onClick: function () { setD(Object.assign({}, d, { cw: i })); } }, n); })),
+        d.b === "booth" ? zsFld("Booth size", zsH("select", { value: (d.o && d.o.size) || "3x3", onChange: function (e) { setD(Object.assign({}, d, { o: Object.assign({}, d.o || {}, { size: e.target.value }) })); } }, [["3x3", "3 × 3 m"], ["6x3", "6 × 3 m"]].map(function (o) { return zsH("option", { key: o[0], value: o[0] }, o[1]); }))) : null,
+        zsFld("Headline", zsH("textarea", { rows: 2, dir: "auto", value: sp.headline, onChange: function (e) { setSp("headline", e.target.value); }, "data-testid": "zt3-headline" })),
+        zsFld("Supporting line", zsH("textarea", { rows: 2, dir: "auto", value: sp.sub, onChange: function (e) { setSp("sub", e.target.value); } })),
+        zsFld("Button / call to action", zsH("input", { dir: "auto", value: sp.cta, onChange: function (e) { setSp("cta", e.target.value); } })),
+        zsH("div", { className: "zs-pal" }, pals.map(function (n, i) { return zsH("label", { key: n }, n, zsH("input", { type: "color", value: sp.palette[i], onChange: function (e) { setPal(i, e.target.value); } })); })),
+        logoA ? zsH("label", { className: "zs-check" }, zsH("input", { type: "checkbox", checked: !!sp.logo, onChange: function (e) { setSp("logo", e.target.checked ? { id: logoA.id, at: "tl", size: 20, plate: false } : null); } }), "Show the client logo") : zsH("p", { className: "hint" }, "Attach the client logo to the brief to put it on the model."),
+        zsH("div", { className: "zs-dact zt3-save" },
+          zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { p.onSave(d); }, "data-testid": "zt3-save" }, "Save changes"),
+          zsH("button", { type: "button", className: "btn", onClick: p.onClose }, "Close")))));
+}
+
+/* ---------- the Mockups tab ---------- */
+function Zt3Tab(p) {
+  var sel = p.sel, assets = p.assets || [], all = p.mockups || [], my = all.filter(function (m) { return m.kind === "3d"; }), legacy = all.filter(function (m) { return m.kind !== "3d"; });
+  var s1 = la.useState(zt3HasGL), gl = s1[0]; var s2 = la.useState(""), busy = s2[0], setBusy = s2[1], s3 = la.useState(null), view = s3[0], setView = s3[1], s4 = la.useState(""), png = s4[0], setPng = s4[1];
+  var auto = la.useRef(false), scope = p.scope || "all", setScope = p.setScope;
+  var plans = {}; sel.forEach(function (s) { plans[s.k] = zt3Plan(s); });
+  var logoFor = function (k) { return assets.filter(function (a) { return a.kind === "logo" && (a.item === k || a.item === "all"); })[0] || assets.filter(function (a) { return a.kind === "logo"; })[0] || null; };
+  var nameOf = function (k) { if (k === "all") return "Whole brief"; var s = sel.filter(function (x) { return x.k === k; })[0]; return s ? s.name : "Item"; };
+  var shown = my.filter(function (m) { return scope === "all" || m.k === scope; });
+  function commit(next3d, nextLegacy) {
+    var lst = next3d.slice(); while (lst.length > 80) { var di = -1; for (var q = lst.length - 1; q >= 0; q--) if (!lst[q].fav) { di = q; break; } if (di < 0) break; lst.splice(di, 1); }
+    p.onChange(lst.concat(nextLegacy || legacy));
+  }
+  function specsFor(k, n) {
+    var pool = (p.designs || []).filter(function (d) { return d.k === k || d.k === "all"; }); pool.sort(function (a, b) { return (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || (a.k === k ? 0 : 1) - (b.k === k ? 0 : 1); });
+    var out = pool.slice(0, n).map(function (d) { return { name: d.name, spec: d.spec }; });
+    if (out.length < n) {
+      var cols = []; assets.forEach(function (a) { (a.colors || []).forEach(function (c) { if (cols.indexOf(c) < 0) cols.push(c); }); });
+      var item = sel.filter(function (x) { return x.k === k; })[0] || null;
+      zsLocalDesigns({ count: n - out.length, base: p.type.color, colors: cols, brief: p.brief, item: item, typeName: p.type.name }).forEach(function (o, i) { out.push({ name: o.name, spec: zsNormSpec(o, p.type.color, i + out.length) }); });
+    }
+    return out;
+  }
+  function recsFor(s, haveCount) {
+    var plan = plans[s.k]; if (!plan || plan.kind === "none") return []; var logoA = logoFor(s.k), sps = specsFor(s.k, plan.picks.length), stamp = Date.now();
+    return plan.picks.slice(haveCount || 0).map(function (pk, i) {
+      var j = i + (haveCount || 0), sp = JSON.parse(JSON.stringify(sps[j % sps.length].spec)); if (logoA && !sp.logo) sp.logo = { id: logoA.id, at: "tl", size: 20, plate: false };
+      return { id: zt3Rid(), kind: "3d", b: pk.b, v: pk.v, cw: j % 3, o: {}, k: s.k, name: sps[j % sps.length].name, spec: sp, fav: false, ts: stamp + j };
+    });
+  }
+  function generate(only) {
+    var made = [], items = only ? sel.filter(function (s) { return s.k === only; }) : sel;
+    items.forEach(function (s) { var have = my.filter(function (m) { return m.k === s.k; }).length; if (!only && have) return; made = made.concat(recsFor(s, only ? have : 0)); });
+    if (!made.length) { p.toast.push("info", only ? "Everything for this item is already here. Use “More” on a card for another look." : "Every item already has its mockups."); return; }
+    commit(made.concat(my)); p.toast.push("success", made.length + " mockup" + (made.length === 1 ? "" : "s") + " added");
+  }
+  la.useEffect(function () { if (gl && !auto.current && !my.length && sel.length) { auto.current = true; generate(); } }, [gl]);
+  function more(r) {
+    var B = ZT3_B[r.b], plan = plans[r.k], nxt;
+    var alts = plan && plan.picks.length ? plan.picks : [{ b: r.b, v: r.v }]; var used = my.filter(function (m) { return m.k === r.k; }).map(function (m) { return m.b + ":" + m.v + ":" + m.cw; });
+    var cand = []; B.variants.forEach(function (_, v) { [0, 1, 2].forEach(function (cw) { cand.push({ b: r.b, v: v, cw: cw }); }); }); alts.forEach(function (a) { [0, 1, 2].forEach(function (cw) { cand.push({ b: a.b, v: a.v, cw: cw }); }); });
+    nxt = cand.filter(function (c) { return used.indexOf(c.b + ":" + c.v + ":" + c.cw) < 0; })[0] || { b: r.b, v: (r.v + 1) % B.variants.length, cw: ((r.cw || 0) + 1) % 3 };
+    var sps = specsFor(r.k, 3), sp = JSON.parse(JSON.stringify(Math.random() < 0.5 ? r.spec : sps[Math.floor(Math.random() * sps.length)].spec)); if (r.spec.logo) sp.logo = r.spec.logo;
+    var rec = Object.assign({}, r, { id: zt3Rid(), b: nxt.b, v: nxt.v, cw: nxt.cw, o: {}, spec: sp, fav: false, ts: Date.now() });
+    commit([rec].concat(my)); p.toast.push("success", "Another look added");
+  }
+  async function dlCard(r) {
+    var la2 = logoFor(r.k); setPng(r.id);
+    try { await zt3Export(r, la2 && r.spec.logo ? la2.path : "", zt3GlyphOf(sel, r.k), "hero", nameOf(r.k) + "-" + (ZT3_B[r.b] || {}).name); } catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); }
+    setPng("");
+  }
+  function saveRec(rec) { commit(my.map(function (x) { return x.id === rec.id ? Object.assign({}, rec, { ts: Date.now() }) : x; })); setView(null); p.toast.push("success", "Saved"); }
+  var cover = sel.map(function (s) { var pl = plans[s.k], n = my.filter(function (m) { return m.k === s.k; }).length; return { s: s, pl: pl, n: n }; });
+  var missing = cover.filter(function (c) { return c.pl.kind !== "none" && !c.n; }).length;
+  return zsH("div", { className: "zs-mk zt3", "data-testid": "zs-mk" },
+    zsH("div", { className: "zt3-top" },
+      zsH("div", null, zsH("h3", { className: "zs-mkh" }, "3D & 2D mockups of every item"), zsH("p", { className: "hint" }, "Each requested item is built as a real 3D model (booths, stages, gates, giveaways, uniforms…) or a realistic 2D mockup (social posts, print, posters), dressed with the client's logo, colours and your designs. Open any card to turn it around and zoom.")),
+      zsH("div", { className: "zt3-topbtn" },
+        zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { generate(); }, disabled: !gl || !sel.length || !missing, "data-testid": "zt3-gen-all" }, missing ? "Generate for " + missing + " item" + (missing === 1 ? "" : "s") + " missing" : "Whole brief covered"),
+        zsH("label", { className: "zs-mkbar-l" }, "Show ", zsH("select", { value: scope, onChange: function (e) { setScope(e.target.value); }, "data-testid": "zt3-scope" }, [zsH("option", { key: "all", value: "all" }, "Whole brief")].concat(sel.map(function (s) { return zsH("option", { key: s.k, value: s.k }, s.name); })))))),
+    zsH("div", { className: "zt3-cover", "data-testid": "zt3-cover", role: "list" }, cover.map(function (c) {
+      var k = c.pl.kind === "none" ? "doc" : c.pl.kind;
+      return zsH("button", { key: c.s.k, type: "button", role: "listitem", className: "zt3-chip " + k + (scope === c.s.k ? " on" : ""), onClick: function () { setScope(scope === c.s.k ? "all" : c.s.k); }, title: c.pl.kind === "none" ? "A plan document. There is nothing physical to model for this one." : (c.pl.kind === "3d" ? "3D model" : "2D mockup") },
+        zsH("b", null, c.pl.kind === "none" ? "DOC" : c.pl.kind === "3d" ? "3D" : "2D"), zsH("span", null, c.s.name), c.pl.kind !== "none" ? zsH("em", null, c.n ? "✓ " + c.n : "—") : null);
+    })),
+    !gl ? zsH("div", { className: "zt3-nogl", role: "alert" }, zsH("b", null, "3D is not available in this browser."), zsH("p", null, "Turn on hardware acceleration (or try Chrome / Safari / Edge) to see the 3D models. The classic photo templates below still work.")) : null,
+    gl && !shown.length ? zsH("div", { className: "zt3-empty" }, sel.length ? zsH("p", { className: "hint" }, scope === "all" ? "No mockups yet." : plans[scope] && plans[scope].kind === "none" ? "This item is a plan document, so it has no mockup. Its content lives in the Chat tab." : "No mockups for this item yet.") : null, scope !== "all" && plans[scope] && plans[scope].kind !== "none" ? zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { generate(scope); } }, "Make a mockup of " + nameOf(scope)) : null) : null,
+    gl && shown.length ? zsH("div", { className: "zs-dgrid zt3-grid", "data-testid": "zs-mk-grid" }, shown.map(function (m) {
+      var lg = logoFor(m.k);
+      return zsH(Zt3Card, { key: m.id, rec: m, logoPath: lg && m.spec.logo ? lg.path : "", glyph: zt3GlyphOf(sel, m.k), itemName: nameOf(m.k), busy: png, onOpen: setView, onPng: dlCard, onMore: more,
+        onFav: function (r) { commit(my.map(function (x) { return x.id === r.id ? Object.assign({}, x, { fav: !x.fav }) : x; })); }, onDel: function (r) { commit(my.filter(function (x) { return x.id !== r.id; })); } });
+    })) : null,
+    gl && scope !== "all" && shown.length && plans[scope] && plans[scope].kind !== "none" ? zsH("div", { className: "zt3-addrow" }, zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { var r0 = shown[0]; more(r0); } }, "+ Another look for " + nameOf(scope))) : null,
+    zsH("details", { className: "zt3-classic", open: !gl },
+      zsH("summary", null, "Classic photo templates (real stands photographed in white)"),
+      zsH(ZsMkTab, { mockups: legacy, sel: p.sel, assets: p.assets, designs: p.designs, type: p.type, brief: p.brief, scope: p.scope, setScope: p.setScope, toast: p.toast, onChange: function (nl) { commit(my, nl); } })),
+    view ? zsH(Zt3Viewer, { rec: view, logoA: logoFor(view.k), glyph: zt3GlyphOf(sel, view.k), name: nameOf(view.k), toast: p.toast, onClose: function () { setView(null); }, onSave: saveRec }) : null);
+}
 
 /*OPSN_START*/
 /* Transactions -> optional notification to the Operations Manager (module ops_notify). Uses RPC notify_ops_payment, which builds the text from the figures and posts a bell + push notification. */
