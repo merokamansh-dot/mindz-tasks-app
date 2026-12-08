@@ -4151,11 +4151,13 @@ function ZsRef(p) {
 function zsAnglesList(a) { return String(a || "").split(";").map(function (x) { return x.trim(); }).filter(Boolean); }
 function zsBriefText(b) {
   var f = [["Client", b.client], ["Project", b.project], ["Audience", b.audience], ["Venue / city", b.venue], ["Date", b.date], ["Budget level", b.budget], ["Notes", b.notes]];
-  return f.filter(function (x) { return String(x[1] || "").trim(); }).map(function (x) { return x[0] + ": " + String(x[1]).trim(); }).join("\n");
+  var t = f.filter(function (x) { return String(x[1] || "").trim(); }).map(function (x) { return x[0] + ": " + String(x[1]).trim(); }).join("\n"), vt = zsvBriefText(b);
+  return vt ? (t ? t + "\n\n" : "") + vt : t;
 }
 function zsDesignSummary(d) { var sp = d.spec, cn = d.concept; return d.name + ': "' + sp.headline + '", colours ' + sp.palette.join(" ") + ", layout " + sp.layout + (sp.scene ? ", hero " + sp.scene.hero + ", sky " + sp.scene.sky : ", pattern " + sp.motif) + (cn && cn.tagline ? ", tagline: " + cn.tagline : "") + (cn && cn.story ? ", story: " + cn.story.slice(0, 160) : ""); }
 function zsSendBrief(b, sel) {
-  var o = Object.assign({}, b); delete o.assets; delete o.designs;
+  var o = Object.assign({}, b); delete o.assets; delete o.designs; delete o.voice;
+  var vs = zsvSendVoice(b); if (vs) o.voice = vs;
   var n = zsAssetNote(b.assets, sel);
   var favs = (b.designs || []).filter(function (d) { return d.fav; }).slice(0, 6).map(zsDesignSummary);
   if (favs.length) n = (n ? n + "\n\n" : "") + "DESIGNS THE TEAM HAS CHOSEN (keep everything consistent with them):\n- " + favs.join("\n- ");
@@ -4177,7 +4179,7 @@ function zsFld(label, node, hint) { return zsH("label", null, label, node, hint 
 
 /* ---------- routing ---------- */
 function zsHash() {
-  var m = /^#\/studio(?:\/(new|s|manage))?(?:\/([\w-]+))?/.exec(window.location.hash || "");
+  var m = /^#\/studio(?:\/(new|s|manage|insp))?(?:\/([\w-]+))?/.exec(window.location.hash || "");
   return m ? { view: m[1] || "home", id: m[2] || "" } : { view: "home", id: "" };
 }
 function zsGo(view, id) { window.location.hash = "#/studio" + (view && view !== "home" ? "/" + view + (id ? "/" + id : "") : ""); }
@@ -4197,6 +4199,7 @@ function ZsTab() {
   if (!cat.loaded) main = zsH("p", { className: "hint" }, "Loading MINZy Studio…");
   else if (route.view === "new") main = zsH(ZsPick, { key: route.id, typeKey: route.id, cat: cat, ws: ws, canEdit: canEdit, toast: toast });
   else if (route.view === "s") main = zsH(ZsRoom, { key: route.id, id: route.id, cat: cat, ws: ws, canEdit: canEdit, toast: toast });
+  else if (route.view === "insp") main = zsH(ZsInsp, { ws: ws, canEdit: canEdit, toast: toast });
   else if (route.view === "manage") main = canEdit ? zsH(ZsManage, { cat: cat, ws: ws, toast: toast, sub: route.id }) : zsH("p", { className: "hint" }, "Only the Director and people with MINZy Studio access can manage this. ", zsH("a", { href: "#/studio" }, "Back to MINZy Studio"));
   else main = zsH(ZsHome, { cat: cat, ws: ws, canEdit: canEdit });
   return zsH("main", { className: "content zs-app", "data-testid": "zstudio" }, main);
@@ -4217,7 +4220,7 @@ function ZsHome(p) {
   var when = function (iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + zmP2(d.getHours()) + ":" + zmP2(d.getMinutes()); };
   return zsH("div", { className: "zs-home" },
     zsH("div", { className: "page-head" }, zsH(Zu, { title: "MINZy Studio", pose: "wave" }),
-      p.canEdit ? zsH("div", { className: "sop-headbtn" }, zsH("a", { className: "btn btn-sm", href: "#/studio/manage", "data-testid": "zs-manage" }, "Manage MINZy Studio")) : null),
+      zsH("div", { className: "sop-headbtn" }, zsH("a", { className: "btn btn-sm", href: "#/studio/insp", "data-testid": "zs-insp-link" }, "Inspiration"), p.canEdit ? zsH("a", { className: "btn btn-sm", href: "#/studio/manage", "data-testid": "zs-manage" }, "Manage MINZy Studio") : null)),
     zsH("section", { className: "zs-hero" },
       zsH("div", null, zsH("h2", null, "Brainstorm any brief with MINZy, the MINDz bot that knows our work"),
         zsH("p", null, "Pick what you are working on, choose the services and collaterals you need, see a reference for each, then think it through with MINZy. It knows our scope of work, production types and clients.")),
@@ -4460,7 +4463,7 @@ function ZsRoomBody(p) {
       var r = await ve.functions.invoke("zstudio-chat", { body: body });
       if (r.error) throw new Error("offline");
       var opts = r.data && r.data.options; if (!Array.isArray(opts) || !opts.length) throw new Error("empty");
-      specs = opts.slice(0, 6).map(function (o, i) { return { name: String(o.name || "Option " + (i + 1)).slice(0, 40), idea: String(o.idea || "").slice(0, 280), spec: zsNormSpec(o, type.color, i), concept: zscNormConcept(o.concept) }; });
+      specs = opts.slice(0, 6).map(function (o, i) { return { name: String(o.name || "Option " + (i + 1)).slice(0, 40), idea: String(o.idea || "").slice(0, 280), spec: zsNormSpec(o, type.color, i), concept: zscDirs(zscNormConcept(o.concept), brief) }; });
     } catch (e) {
       local = true;
       specs = zsLocalDesigns({ count: 6, base: extra.base ? extra.base.spec.palette[2] : type.color, colors: cols, brief: brief, item: item, typeName: type.name }).map(function (o, i) { return { name: o.name, idea: o.idea, spec: zsNormSpec(o, type.color, i), concept: zscNormConcept(o.concept) }; });
@@ -4474,8 +4477,19 @@ function ZsRoomBody(p) {
     while (all.length > 48) { var di = -1; for (var q = all.length - 1; q >= 0; q--) if (!all[q].fav) { di = q; break; } if (di < 0) break; all.splice(di, 1); }
     setDesigns(all); setGenBusy(false);
   }
+  function addVoice(rec, fill) {
+    var nb = Object.assign({}, brief, { voice: (brief.voice || []).concat([rec]) });
+    ["client", "project", "audience", "venue", "date", "budget"].forEach(function (k) { if (fill && fill[k] && !String(nb[k] || "").trim()) nb[k] = fill[k]; });
+    setBrief(nb); var t = mkTitle(nb, msgs); titleRef.current = t; save({ brief: nb, title: t });
+  }
+  function setVoice(list) { var nb = Object.assign({}, brief, { voice: list }); setBrief(nb); save({ brief: nb }); }
+  function addItemsByKey(keys) {
+    var have = {}; sel.forEach(function (s) { have[s.k] = 1; });
+    var add = []; keys.forEach(function (k) { var x = p.cat.services.filter(function (y) { return y.key === k; })[0]; if (x && !have[k]) { have[k] = 1; add.push({ k: x.key, name: x.name, group: x.group, glyph: x.glyph, desc: x.desc, angles: x.angles, type: x.type, ref_path: x.ref_path || null }); } });
+    if (add.length) { setSelection(sel.concat(add)); p.toast.push("success", add.length === 1 ? add[0].name + " added." : add.length + " items added."); }
+  }
   function saveDesign(d) { setDesigns(designs.map(function (x) { return x.id === d.id ? d : x; })); setEditD(null); }
-  function favDesign(d) { setDesigns(designs.map(function (x) { return x.id === d.id ? Object.assign({}, x, { fav: !x.fav }) : x; })); }
+  function favDesign(d) { setDesigns(designs.map(function (x) { return x.id === d.id ? Object.assign({}, x, { fav: !x.fav }) : x; })); if (!d.fav) zsvLearn(p.ws, d, brief, type); }
   function delDesign(d) { setDesigns(designs.filter(function (x) { return x.id !== d.id; })); }
   function assetsOf(k) { return assets.filter(function (a) { return a.item === k; }); }
   async function send(text) {
@@ -4547,6 +4561,7 @@ function ZsRoomBody(p) {
         zsH("button", { type: "button", className: "btn btn-sm", onClick: removeSession }, "Delete"))),
     zsH("div", { className: "zs-roomgrid" },
       zsH("aside", { className: "zs-side" + (side ? " open" : "") },
+        zsH(ZsvVoice, { ws: p.ws, brief: brief, sel: sel, cat: p.cat, toast: p.toast, genBusy: genBusy, onAdd: addVoice, onEdit: setVoice, onAddItems: addItemsByKey, onGenerate: function () { genDesigns("all", {}); } }),
         zsH("section", { className: "zs-panel" }, zsH("h3", null, "Brief"),
           zsFld("Client", zsH("input", { value: brief.client || "", list: "zs-cl", placeholder: "Client name", onChange: function (e) { setBriefField("client", e.target.value); }, "data-testid": "zs-b-client" })),
           zsH("datalist", { id: "zs-cl" }, (p.cat.clients || []).map(function (c) { return zsH("option", { key: c.key, value: c.name }); })),
@@ -4930,12 +4945,14 @@ var ZSC_PRESETS = [
 function zscNormConcept(c) {
   if (!c || typeof c !== "object") return null;
   var t = (Array.isArray(c.touch) ? c.touch : []).map(function (x) { return x && typeof x === "object" ? { item: String(x.item || "").slice(0, 60), how: String(x.how || "").slice(0, 260) } : null; }).filter(function (x) { return x && x.how; }).slice(0, 8);
-  var o = { tagline: String(c.tagline || "").slice(0, 120), story: String(c.story || "").slice(0, 520), look: String(c.look || "").slice(0, 220), wow: String(c.wow || "").slice(0, 220), touch: t };
+  var fw = []; (Array.isArray(c.follows) ? c.follows : []).forEach(function (n) { n = parseInt(n, 10); if (n >= 1 && n <= 60 && fw.indexOf(n) < 0) fw.push(n); }); fw.sort(function (a, b) { return a - b; });
+  var o = { tagline: String(c.tagline || "").slice(0, 120), story: String(c.story || "").slice(0, 520), look: String(c.look || "").slice(0, 220), wow: String(c.wow || "").slice(0, 220), touch: t, follows: fw };
   return o.tagline || o.story || o.look || o.wow || t.length ? o : null;
 }
+function zscDirs(c, brief) { if (!c) return c; var n = zsvAllDirs(brief).length; if (n) c.dirN = n; else { delete c.follows; } return c; }
 function zsLocalDesigns(o) {
   var base = o.base || "#0d5fb3", cols = o.colors || [], b = o.brief || {}, proj = String(b.project || b.client || "").trim(), nm = o.item ? o.item.name : o.typeName;
-  var txt = [b.client, b.project, b.audience, b.notes, nm].join(" "), heroes = [], i, c;
+  var txt = [b.client, b.project, b.audience, b.notes, nm, (b.voice || []).map(function (r) { return r.transcript || ""; }).join(" ")].join(" "), heroes = [], i, c;
   ZSC_KEYS.forEach(function (k) { if (k[0].test(txt)) k[1].forEach(function (h) { if (heroes.indexOf(h) < 0) heroes.push(h); }); });
   ["bulbs", "portal", "compass", "steps", "bridge", "sailboat", "puzzle", "globe"].forEach(function (h) { if (heroes.indexOf(h) < 0) heroes.push(h); });
   var num = (txt.match(/\b(\d{2,3})\b/) || [])[1] || "", out = [];
@@ -4986,7 +5003,10 @@ function ZsDesignSvg(p) {
 function ZsConcept(p) {
   var c = p.c; if (!c || !(c.tagline || c.story || c.look || c.wow || (c.touch && c.touch.length))) return null;
   var row = function (l, v) { return v ? zsH("p", { className: "zsc-row", dir: "auto" }, zsH("b", null, l), v) : null; };
+  var dn = c.dirN || 0, fw = (c.follows || []).filter(function (n) { return n <= dn; }), gap = [];
+  for (var gi = 1; gi <= dn; gi++) if (fw.indexOf(gi) < 0) gap.push(gi);
   return zsH("details", { className: "zsc-det", open: !!p.open, "data-testid": "zsc-concept" }, zsH("summary", null, "The concept"),
+    dn ? zsH("p", { className: "zsc-follow", "data-testid": "zsc-follow" }, zsH("b", null, "Your brief  "), fw.length + " of " + dn + " directions covered", gap.length ? zsH("span", { className: "zsc-gap" }, "  Not covered: " + gap.map(function (n) { return "#" + n; }).join(" ")) : null) : null,
     c.tagline ? zsH("p", { className: "zsc-tag", dir: "auto" }, c.tagline) : null, row("Story  ", c.story), row("Look  ", c.look), row("Wow moment  ", c.wow),
     c.touch && c.touch.length ? zsH("div", { className: "zsc-touch" }, zsH("b", null, "How it lives in each item"), zsH("ul", null, c.touch.map(function (t, i) { return zsH("li", { key: i, dir: "auto" }, t.item ? zsH("strong", null, t.item + ": ") : null, t.how); }))) : null);
 }
@@ -6668,6 +6688,283 @@ function ZsSceneControls(p) {
     zsH("div", { className: "zs-two" }, zsFld("Number (for the giant number object)", zsH("input", { value: sc.num || "", maxLength: 4, inputMode: "numeric", onChange: function (e) { set("num", e.target.value); } })),
       zsH("label", { className: "zs-check" }, zsH("input", { type: "checkbox", checked: !!sc.flip, onChange: function (e) { set("flip", e.target.checked); } }), "Mirror the composition")),
     zsH("div", { className: "zsc-props", role: "group", "aria-label": "Floating details" }, ZSC_PROPS.map(function (x) { var on = sc.props.indexOf(x) >= 0; return zsH("button", { key: x, type: "button", className: "zs-chip" + (on ? " on" : ""), onClick: function () { var n = on ? sc.props.filter(function (y) { return y !== x; }) : sc.props.concat([x]).slice(-3); set("props", n); } }, x); })));
+}
+/* ---------- voice brief + inspiration (zsv) ---------- */
+var ZSV_MAX = 480;
+var ZSV_CT = { webm: "audio/webm", ogg: "audio/ogg", opus: "audio/ogg", m4a: "audio/mp4", mp4: "audio/mp4", mp3: "audio/mpeg", wav: "audio/wav", flac: "audio/flac" };
+var ZSV_KIND = { must: "Must", avoid: "Avoid", style: "Style", copy: "Copy", format: "Format", timing: "Timing", budget: "Budget", audience: "Audience", reference: "Reference", other: "Note" };
+var ZSV_ERR = {
+  no_speech: "I could not hear any speech in that recording. Try again, a bit closer to the microphone.",
+  too_long: "That recording is too long. Keep it under 8 minutes, or split it in two.",
+  transcribe_failed: "The speech engine is busy right now. Your recording is saved, press Retry in a minute.",
+  brain_offline: "The AI is busy right now. Your recording is saved, press Retry in a minute.",
+  audio_not_found: "The recording could not be found. Please record it again.",
+  audio_unreachable: "The recording could not be read. Press Retry."
+};
+function zsvMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  var c = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+  for (var i = 0; i < c.length; i++) { try { if (MediaRecorder.isTypeSupported(c[i])) return c[i]; } catch (_) { /* next */ } }
+  return "";
+}
+function zsvExt(type, name) {
+  var t = String(type || "").toLowerCase(), m = /\.(webm|ogg|oga|opus|m4a|mp4|mp3|wav|flac|aac)$/.exec(String(name || "").toLowerCase());
+  if (m) return m[1] === "oga" ? "ogg" : m[1] === "aac" ? "m4a" : m[1];
+  if (t.indexOf("webm") >= 0) return "webm";
+  if (t.indexOf("ogg") >= 0 || t.indexOf("opus") >= 0) return "ogg";
+  if (t.indexOf("mp4") >= 0 || t.indexOf("m4a") >= 0 || t.indexOf("aac") >= 0) return "m4a";
+  if (t.indexOf("mpeg") >= 0 || t.indexOf("mp3") >= 0) return "mp3";
+  if (t.indexOf("wav") >= 0) return "wav";
+  return "webm";
+}
+function zsvClock(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
+function zsvDirText(d) { return String(d && d.text != null ? d.text : d || "").trim(); }
+function zsvAllDirs(b) {
+  var out = []; ((b && b.voice) || []).forEach(function (r) { (r.directions || []).forEach(function (d) { var t = zsvDirText(d); if (t) out.push(t); }); });
+  return out;
+}
+function zsvSendVoice(b) {
+  var v = (b && b.voice) || []; if (!v.length) return null;
+  var by = []; v.forEach(function (r) { if (r.by && by.indexOf(r.by) < 0) by.push(r.by); });
+  return { by: by.join(", "), transcript: v.map(function (r) { return (v.length > 1 && r.by ? "[" + r.by + "] " : "") + (r.transcript || ""); }).join("\n\n").slice(0, 6500), directions: zsvAllDirs(b).slice(0, 60) };
+}
+function zsvBriefText(b) {
+  var v = (b && b.voice) || []; if (!v.length) return "";
+  var L = ["VOICE BRIEF"]; v.forEach(function (r) { L.push((r.by || "Team") + (r.dur ? " (" + zsvClock(r.dur) + ")" : "") + ":", r.transcript || ""); });
+  var d = zsvAllDirs(b); if (d.length) { L.push("", "DIRECTIONS"); d.forEach(function (x, i) { L.push((i + 1) + ". " + x); }); }
+  return L.join("\n");
+}
+async function zsvWho() {
+  try { var r = await ve.auth.getUser(), u = r && r.data && r.data.user; if (!u) return { id: "", name: "" }; var m = u.user_metadata || {}; return { id: u.id, name: String(m.full_name || m.name || (u.email || "").split("@")[0] || "Team").slice(0, 40) }; }
+  catch (_) { return { id: "", name: "" }; }
+}
+async function zsvUpload(ws, uid, blob, ext) {
+  var path = ws + "/u/" + uid + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + "." + ext;
+  var r = await ve.storage.from("zs-voice").upload(path, blob, { contentType: ZSV_CT[ext] || "audio/webm", upsert: false });
+  if (r.error) throw r.error;
+  return path;
+}
+function zsvDrop(path) { if (path) { try { ve.storage.from("zs-voice").remove([path]); } catch (_) { /* best effort */ } } }
+var zsvUrls = {};
+async function zsvSign(path) {
+  var c = zsvUrls[path]; if (c && c.t > Date.now() - 45 * 60000) return c.u;
+  var r = await ve.storage.from("zs-voice").createSignedUrl(path, 3600), u = (r && r.data && r.data.signedUrl) || "";
+  zsvUrls[path] = { u: u, t: Date.now() }; return u;
+}
+async function zsvAnalyse(ws, payload) {
+  var r = await ve.functions.invoke("zstudio-chat", { body: Object.assign({ workspace_id: ws, mode: "voice" }, payload) });
+  if (r.error) { var j = null; try { j = await r.error.context.json(); } catch (_) { /* ignore */ } var code = (j && j.error) || "brain_offline"; throw Object.assign(new Error(ZSV_ERR[code] || "Something went wrong while reading the recording."), { code: code }); }
+  if (!r.data || !r.data.transcript) throw Object.assign(new Error(ZSV_ERR.no_speech), { code: "no_speech" });
+  return r.data;
+}
+var zsvLearned = {};
+async function zsvLearn(ws, d, brief, type) {
+  try {
+    var sp = d.spec || {}, sc = sp.scene || {}, cn = d.concept || {};
+    var fact = ("Chosen for " + (String(brief.client || "").trim() || (type && type.name) || "a brief") + ": \"" + d.name + "\" - " + (d.idea || cn.tagline || sp.headline || "") + (sc.hero ? ". Hero " + sc.hero + " on " + (sc.sky || "") : "") + (sp.headline ? "; headline \"" + sp.headline + "\"" : "")).slice(0, 300);
+    if (zsvLearned[fact]) return; zsvLearned[fact] = 1;
+    await ve.from("zs_memory").insert({ workspace_id: ws, scope: "company", fact: fact, source: "taste" });
+  } catch (_) { /* learning is best effort */ }
+}
+
+/* ---------- the voice panel ---------- */
+function ZsvVoice(p) {
+  var s1 = la.useState("idle"), phase = s1[0], setPhase = s1[1];
+  var s2 = la.useState(0), secs = s2[0], setSecs = s2[1];
+  var s3 = la.useState("auto"), lang = s3[0], setLang = s3[1];
+  var s4 = la.useState(null), pend = s4[0], setPend = s4[1];
+  var s5 = la.useState(""), err = s5[0], setErr = s5[1];
+  var s6 = la.useState(""), step = s6[0], setStep = s6[1];
+  var R = la.useRef({ mr: null, chunks: [], stream: null, timer: null, t0: 0, cancel: false });
+  var voice = p.brief.voice || [];
+  la.useEffect(function () { return function () { var r = R.current; r.cancel = true; if (r.timer) clearInterval(r.timer); try { if (r.mr && r.mr.state !== "inactive") r.mr.stop(); } catch (_) { /* ignore */ } if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); }; }, []);
+  function catalog() { return p.cat.services.filter(function (x) { return !x.hidden; }).slice(0, 260).map(function (x) { return { k: x.key, n: x.name, g: x.group || "" }; }); }
+  async function run(path, dur, who) {
+    setPhase("busy"); setErr(""); setStep("Listening to the recording…");
+    try {
+      var d = await zsvAnalyse(p.ws, { path: path, lang: lang === "auto" ? "" : lang, catalog: catalog() });
+      var names = {}; p.cat.services.forEach(function (x) { names[x.key] = x.name; });
+      var rec = { id: "v" + Date.now().toString(36), by: who.name || "Team", t: Date.now(), dur: Math.round(d.duration || dur || 0), lang: d.language || "", path: path, transcript: d.transcript, summary: d.summary || "", directions: (d.directions || []).map(function (x) { return { t: x.t || "other", text: x.text }; }), unclear: d.unclear || [], items: (d.items || []).map(function (k) { return { k: k, name: names[k] || k }; }), structured: d.structured !== false };
+      p.onAdd(rec, { client: d.client, project: d.project, audience: d.audience, venue: d.venue, date: d.date, budget: d.budget });
+      setPend(null); setPhase("idle");
+      p.toast.push("success", rec.directions.length ? "Brief understood: " + rec.directions.length + " directions captured." : "Recording transcribed. Add the directions below.");
+    } catch (e) {
+      if (e.code === "no_speech") { zsvDrop(path); setPend(null); } else setPend({ path: path, dur: dur, who: who });
+      setErr(e.message || "Something went wrong."); setPhase("idle");
+    }
+  }
+  async function handle(blob, ext, dur) {
+    setPhase("busy"); setErr(""); setStep("Saving the recording…");
+    var who = await zsvWho();
+    if (!who.id) { setErr("Please sign in again to record."); setPhase("idle"); return; }
+    var path;
+    try { path = await zsvUpload(p.ws, who.id, blob, ext); } catch (e) { setErr("Could not save the recording: " + zsErr(e)); setPhase("idle"); return; }
+    await run(path, dur, who);
+  }
+  async function start() {
+    if (phase !== "idle") return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") { setErr("This browser cannot record. Use Upload voice note instead."); return; }
+    setErr("");
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      var mime = zsvMime(), mr = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream), r = R.current;
+      r.chunks = []; r.cancel = false; r.stream = stream; r.mr = mr; r.t0 = Date.now();
+      mr.ondataavailable = function (e) { if (e.data && e.data.size) r.chunks.push(e.data); };
+      mr.onstop = function () {
+        if (r.timer) { clearInterval(r.timer); r.timer = null; }
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        var dur = (Date.now() - r.t0) / 1000;
+        if (r.cancel) { setPhase("idle"); setSecs(0); return; }
+        var type = mr.mimeType || mime || "audio/webm", blob = new Blob(r.chunks, { type: type });
+        setSecs(0);
+        if (blob.size < 1500 || dur < 1.5) { setErr("Nothing was recorded. Press the microphone and speak, then press Stop."); setPhase("idle"); return; }
+        handle(blob, zsvExt(type, ""), dur);
+      };
+      mr.start(1000); setSecs(0); setPhase("rec");
+      r.timer = setInterval(function () { var s = (Date.now() - r.t0) / 1000; setSecs(s); if (s >= ZSV_MAX) stop(); }, 250);
+    } catch (e) { setErr(e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? "The microphone is blocked. Allow it for this site in your browser settings, or use Upload voice note." : "Could not start the microphone. Use Upload voice note instead."); }
+  }
+  function stop() { var r = R.current; try { if (r.mr && r.mr.state !== "inactive") r.mr.stop(); } catch (_) { /* ignore */ } }
+  function cancel() { var r = R.current; r.cancel = true; stop(); }
+  async function pick(e) {
+    var f = e.target.files && e.target.files[0]; e.target.value = ""; if (!f) return;
+    if (f.size > 20 * 1048576) { setErr("That file is bigger than 20 MB."); return; }
+    await handle(f, zsvExt(f.type, f.name), 0);
+  }
+  var busy = phase === "busy", rec = phase === "rec", offs = 0;
+  return zsH("section", { className: "zs-panel zsv-panel", "data-testid": "zsv-panel" },
+    zsH("h3", null, "Voice brief"),
+    zsH("p", { className: "hint zsv-lead" }, "Speak the brief in Arabic or English, or upload a voice note. MINZy writes down every word and turns it into numbered directions that the designs must follow."),
+    rec ? zsH("div", { className: "zsv-rec", "data-testid": "zsv-recording" },
+      zsH("span", { className: "zsv-bars", "aria-hidden": "true" }, zsH("i"), zsH("i"), zsH("i"), zsH("i"), zsH("i")),
+      zsH("b", { className: "zsv-clock" }, zsvClock(secs)), zsH("small", null, "Recording… speak naturally"),
+      zsH("div", { className: "zsv-recbtn" }, zsH("button", { type: "button", className: "btn btn-primary", onClick: stop, "data-testid": "zsv-stop" }, "Stop and send"), zsH("button", { type: "button", className: "btn", onClick: cancel }, "Cancel")))
+    : busy ? zsH("div", { className: "zsv-busy", "data-testid": "zsv-busy", role: "status" }, zsH("span", { className: "zsv-spin" }), zsH("span", null, step + " This can take up to a minute for a long brief."))
+    : zsH("div", { className: "zsv-ctl" },
+      zsH("button", { type: "button", className: "btn btn-primary zsv-mic", onClick: start, "data-testid": "zsv-rec" }, zsH("svg", { width: 16, height: 16, viewBox: "0 0 24 24", "aria-hidden": "true", fill: "currentColor" }, zsH("path", { d: "M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z" })), "Record the brief"),
+      zsH("label", { className: "btn zs-file" }, "Upload voice note", zsH("input", { type: "file", accept: "audio/*,.opus,.m4a,.ogg,.mp3,.wav,.webm", onChange: pick, "data-testid": "zsv-file" })),
+      zsH("select", { value: lang, onChange: function (e) { setLang(e.target.value); }, "aria-label": "Language of the recording", className: "zsv-lang" }, [["auto", "Arabic + English (auto)"], ["ar", "Arabic"], ["en", "English"]].map(function (o) { return zsH("option", { key: o[0], value: o[0] }, o[1]); }))),
+    err ? zsH("div", { className: "zsv-err", role: "alert", "data-testid": "zsv-err" }, zsH("span", null, err),
+      pend ? zsH("span", { className: "zsv-errbtn" }, zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { run(pend.path, pend.dur, pend.who); }, "data-testid": "zsv-retry" }, "Retry"), zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { zsvDrop(pend.path); setPend(null); setErr(""); } }, "Discard")) : null) : null,
+    voice.map(function (r, i) {
+      var offset = 0; for (var q = 0; q < i; q++) offset += (voice[q].directions || []).length;
+      return zsH(ZsvCard, { key: r.id, r: r, offset: offset, sel: p.sel, ws: p.ws, cat: p.cat, toast: p.toast, onChange: function (nr) { p.onEdit(voice.map(function (x) { return x.id === r.id ? nr : x; })); }, onDelete: function () { if (!window.confirm("Delete this recording and its directions?")) return; zsvDrop(r.path); p.onEdit(voice.filter(function (x) { return x.id !== r.id; })); }, onAddItems: p.onAddItems });
+    }),
+    voice.length ? zsH("button", { type: "button", className: "btn btn-primary zsv-gen", onClick: p.onGenerate, disabled: p.genBusy || !p.sel.length, "data-testid": "zsv-generate" }, p.genBusy ? "Creating options…" : "Create design options from this brief") : null);
+}
+function ZsvCard(p) {
+  var r = p.r;
+  var s1 = la.useState(""), url = s1[0], setUrl = s1[1];
+  var s2 = la.useState(""), nd = s2[0], setNd = s2[1];
+  var s3 = la.useState(false), again = s3[0], setAgain = s3[1];
+  var dirs = r.directions || [];
+  function setDirs(list) { p.onChange(Object.assign({}, r, { directions: list })); }
+  function play() { zsvSign(r.path).then(function (u) { if (u) setUrl(u); else p.toast.push("error", "Could not open the recording."); }, function () { p.toast.push("error", "Could not open the recording."); }); }
+  async function reanalyse() {
+    setAgain(true);
+    try {
+      var d = await zsvAnalyse(p.ws, { transcript: r.transcript, catalog: p.cat.services.filter(function (x) { return !x.hidden; }).slice(0, 260).map(function (x) { return { k: x.key, n: x.name, g: x.group || "" }; }) });
+      var names = {}; p.cat.services.forEach(function (x) { names[x.key] = x.name; });
+      p.onChange(Object.assign({}, r, { summary: d.summary || r.summary, directions: (d.directions || []).map(function (x) { return { t: x.t || "other", text: x.text }; }), unclear: d.unclear || [], items: (d.items || []).map(function (k) { return { k: k, name: names[k] || k }; }), structured: d.structured !== false }));
+    } catch (e) { p.toast.push("error", e.message || "Could not analyse it."); }
+    setAgain(false);
+  }
+  var have = {}; p.sel.forEach(function (s) { have[s.k] = 1; });
+  var miss = (r.items || []).filter(function (x) { return !have[x.k]; });
+  var when = new Date(r.t), stamp = isNaN(when) ? "" : when.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + zmP2(when.getHours()) + ":" + zmP2(when.getMinutes());
+  return zsH("div", { className: "zsv-card", "data-testid": "zsv-card" },
+    zsH("div", { className: "zsv-head" }, zsH("b", null, r.by || "Team"), zsH("small", null, [stamp, r.dur ? zsvClock(r.dur) : "", r.lang === "ar" ? "Arabic" : r.lang === "en" ? "English" : r.lang === "mixed" ? "Arabic + English" : ""].filter(Boolean).join(" · ")),
+      zsH("button", { type: "button", className: "zs-ibtn", onClick: p.onDelete, "aria-label": "Delete recording" }, "×")),
+    r.path ? (url ? zsH("audio", { src: url, controls: true, autoPlay: true, className: "zsv-audio" }) : zsH("button", { type: "button", className: "btn btn-sm", onClick: play }, "Play the recording")) : null,
+    r.summary ? zsH("p", { className: "zsv-sum", dir: "auto" }, r.summary) : null,
+    zsH("b", { className: "zsv-sec" }, dirs.length ? "Directions (" + dirs.length + ")" : "Directions"),
+    !r.structured && !dirs.length ? zsH("p", { className: "hint" }, "I wrote the recording down but could not break it into directions. ", zsH("button", { type: "button", className: "btn btn-sm", onClick: reanalyse, disabled: again }, again ? "Reading…" : "Analyse again")) : null,
+    zsH("ul", { className: "zsv-dirs" }, dirs.map(function (d, i) {
+      return zsH("li", { key: i }, zsH("span", { className: "zsv-nk" }, zsH("b", { className: "zsv-n" }, p.offset + i + 1), zsH("span", { className: "zsv-k zsv-k-" + (d.t || "other") }, ZSV_KIND[d.t] || "Note")),
+        zsH("textarea", { value: zsvDirText(d), dir: "auto", rows: Math.min(5, Math.max(1, Math.ceil(zsvDirText(d).length / 26))), "aria-label": "Direction " + (p.offset + i + 1), onChange: function (e) { var l = dirs.slice(); l[i] = Object.assign({}, d, { text: e.target.value }); setDirs(l); }, onBlur: function (e) { if (!e.target.value.trim()) setDirs(dirs.filter(function (_, j) { return j !== i; })); } }),
+        zsH("button", { type: "button", className: "zs-ibtn", "aria-label": "Remove direction", onClick: function () { setDirs(dirs.filter(function (_, j) { return j !== i; })); } }, "×"));
+    })),
+    zsH("form", { className: "zsv-add", onSubmit: function (e) { e.preventDefault(); var t = nd.trim(); if (!t) return; setDirs(dirs.concat([{ t: "other", text: t }])); setNd(""); } },
+      zsH("input", { value: nd, dir: "auto", placeholder: "Add a direction the recording missed", onChange: function (e) { setNd(e.target.value); }, "aria-label": "Add a direction" }), zsH("button", { type: "submit", className: "btn btn-sm", disabled: !nd.trim() }, "Add")),
+    (r.unclear || []).length ? zsH("div", { className: "zsv-unclear" }, zsH("b", null, "Please check"), zsH("ul", null, r.unclear.map(function (u, i) { return zsH("li", { key: i, dir: "auto" }, u); }))) : null,
+    miss.length ? zsH("div", { className: "zsv-items" }, zsH("b", null, "Items mentioned"), zsH("div", { className: "zsv-chips" }, miss.map(function (x) { return zsH("button", { key: x.k, type: "button", className: "zs-chip", onClick: function () { p.onAddItems([x.k]); }, "data-testid": "zsv-additem" }, "+ " + x.name); }), miss.length > 1 ? zsH("button", { type: "button", className: "zs-chip on", onClick: function () { p.onAddItems(miss.map(function (x) { return x.k; })); } }, "Add all") : null)) : null,
+    zsH("details", { className: "zsv-tr" }, zsH("summary", null, "Full transcript (word for word)"),
+      zsH("textarea", { rows: 7, dir: "auto", value: r.transcript || "", onChange: function (e) { p.onChange(Object.assign({}, r, { transcript: e.target.value })); }, "aria-label": "Transcript" })));
+}
+
+/* ---------- inspiration page ---------- */
+function ZsInsp(p) {
+  var s1 = la.useState(null), rows = s1[0], setRows = s1[1];
+  var s2 = la.useState(null), srcs = s2[0], setSrcs = s2[1];
+  var s3 = la.useState(false), busy = s3[0], setBusy = s3[1];
+  var s4 = la.useState(null), rep = s4[0], setRep = s4[1];
+  var s5 = la.useState({ title: "", url: "", note: "" }), f = s5[0], setF = s5[1];
+  var s6 = la.useState(null), file = s6[0], setFile = s6[1];
+  var s7 = la.useState({ name: "", url: "" }), sf = s7[0], setSf = s7[1];
+  var s8 = la.useState(0), tick = s8[0], setTick = s8[1];
+  la.useEffect(function () {
+    var live = true;
+    ve.from("zs_inspiration").select("id,source,title,url,image,pattern,tags,kind,created_at").eq("workspace_id", p.ws).order("created_at", { ascending: false }).limit(90).then(function (r) { if (live) setRows(r.error ? [] : (r.data || [])); }, function () { if (live) setRows([]); });
+    ve.from("zs_items").select("id,key,data").eq("workspace_id", p.ws).eq("kind", "insp_source").then(function (r) { if (live) setSrcs(r.error ? [] : (r.data || [])); }, function () { if (live) setSrcs([]); });
+    return function () { live = false; };
+  }, [p.ws, tick]);
+  async function refresh() {
+    setBusy(true); setRep(null);
+    try {
+      var r = await ve.functions.invoke("zstudio-chat", { body: { workspace_id: p.ws, mode: "inspire" } });
+      if (r.error) throw new Error("The AI is busy. Try again in a minute.");
+      setRep(r.data || {}); setTick(tick + 1);
+      p.toast.push("success", r.data && r.data.added ? r.data.added + " new ideas added." : "Nothing new right now.");
+    } catch (e) { p.toast.push("error", zsErr(e)); }
+    setBusy(false);
+  }
+  async function addRef(e) {
+    e.preventDefault(); if (!f.title.trim() && !f.note.trim() && !file) { p.toast.push("error", "Add a title, a note or a picture."); return; }
+    if (f.url.trim() && !/^https?:\/\//i.test(f.url.trim())) { p.toast.push("error", "The link must start with http:// or https://"); return; }
+    setBusy(true);
+    try {
+      var who = await zsvWho(), image = "";
+      if (file) image = "path:" + (await zsUpload(p.ws, "u/" + who.id + "/insp", file));
+      var r = await ve.from("zs_inspiration").insert({ workspace_id: p.ws, source: who.name || "Team", title: f.title.trim().slice(0, 160) || "Team reference", url: f.url.trim().slice(0, 500), image: image, pattern: f.note.trim().slice(0, 400), kind: "team" });
+      if (r.error) throw r.error;
+      setF({ title: "", url: "", note: "" }); setFile(null); setTick(tick + 1); p.toast.push("success", "Saved. MINZy will use it as a reference.");
+    } catch (err) { p.toast.push("error", zsErr(err)); }
+    setBusy(false);
+  }
+  async function delRow(x) { if (!window.confirm("Remove this reference?")) return; var r = await ve.from("zs_inspiration").delete().eq("id", x.id); if (r.error) p.toast.push("error", zsErr(r.error)); else { if (String(x.image).indexOf("path:") === 0) zsDropFile(String(x.image).slice(5)); setTick(tick + 1); } }
+  async function addSrc(e) {
+    e.preventDefault(); var u = sf.url.trim();
+    if (!/^https:\/\//i.test(u)) { p.toast.push("error", "The link must start with https://"); return; }
+    try { await zsSetItem(p.ws, "insp_source", "s_" + Date.now().toString(36), { data: { name: sf.name.trim().slice(0, 60) || "Team source", url: u.slice(0, 400) } }); setSf({ name: "", url: "" }); setTick(tick + 1); p.toast.push("success", "Source added. Press Refresh to read it."); }
+    catch (err) { p.toast.push("error", zsErr(err)); }
+  }
+  async function delSrc(x) { var r = await ve.from("zs_items").delete().eq("id", x.id); if (r.error) p.toast.push("error", zsErr(r.error)); else setTick(tick + 1); }
+  var feed = rows || [];
+  return zsH("div", { className: "zsv-insp", "data-testid": "zsv-insp" },
+    zsH("a", { className: "sop-back", href: "#/studio" }, "← MINZy Studio"),
+    zsH("div", { className: "page-head" }, zsH("h1", null, "Inspiration"), zsH("div", { className: "sop-headbtn" }, zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: refresh, disabled: busy, "data-testid": "zsv-refresh" }, busy ? "Reading…" : "Refresh now"))),
+    zsH("p", { className: "hint" }, "MINZy reads recent work from design, advertising and event sources, keeps the transferable idea behind each piece (never the work itself), and uses it together with your own references every time it creates concepts. It refreshes by itself about once a day."),
+    rep ? zsH("p", { className: "hint", "data-testid": "zsv-report" }, (rep.added || 0) + " new. Sources read: " + (rep.sources || []).filter(function (s) { return s.ok; }).map(function (s) { return s.n + " (" + s.n_items + ")"; }).join(", ") + ((rep.sources || []).some(function (s) { return !s.ok; }) ? ". Not reachable: " + (rep.sources || []).filter(function (s) { return !s.ok; }).map(function (s) { return s.n; }).join(", ") : "") + ".") : null,
+    zsH("section", { className: "zs-panel" }, zsH("h3", null, "Add something you love"),
+      zsH("form", { className: "zs-form", onSubmit: addRef },
+        zsH("div", { className: "zs-two" }, zsFld("Title", zsH("input", { value: f.title, onChange: function (e) { setF(Object.assign({}, f, { title: e.target.value })); }, "data-testid": "zsv-r-title" })), zsFld("Link (optional)", zsH("input", { value: f.url, placeholder: "https://", onChange: function (e) { setF(Object.assign({}, f, { url: e.target.value })); } }))),
+        zsFld("What do you love about it?", zsH("textarea", { rows: 3, dir: "auto", value: f.note, onChange: function (e) { setF(Object.assign({}, f, { note: e.target.value })); }, "data-testid": "zsv-r-note" }), "The more specific, the more MINZy learns: the idea, the material, the light, the way it is told."),
+        zsH("div", { className: "zsv-formrow" }, zsH("label", { className: "btn btn-sm zs-file" }, file ? "Picture: " + file.name.slice(0, 24) : "Add a picture", zsH("input", { type: "file", accept: "image/png,image/jpeg,image/webp", onChange: function (e) { setFile(e.target.files && e.target.files[0] || null); } })), zsH("button", { type: "submit", className: "btn btn-primary", disabled: busy, "data-testid": "zsv-r-save" }, "Save reference")))),
+    p.canEdit ? zsH("section", { className: "zs-panel" }, zsH("h3", null, "Sources MINZy reads"),
+      zsH("p", { className: "hint" }, "Built in: Campaign Brief, Muse by Clio, Event Marketer, Exhibition World, Colossal, Designboom, Dezeen, Yanko Design, Design Milk, Booooooom, Creative Boom, Awwwards, It's Nice That, Fast Company Design, Adweek. Add your own RSS link or a public Pinterest board link (pinterest.com/name/board)."),
+      (srcs || []).map(function (x) { return zsH("div", { key: x.id, className: "zs-mrow" }, zsH("span", { className: "zs-ameta" }, zsH("b", null, x.data && x.data.name), zsH("small", null, x.data && x.data.url)), zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { delSrc(x); } }, "Remove")); }),
+      zsH("form", { className: "zs-addrow", onSubmit: addSrc }, zsH("input", { value: sf.name, placeholder: "Name", onChange: function (e) { setSf(Object.assign({}, sf, { name: e.target.value })); }, "aria-label": "Source name" }), zsH("input", { value: sf.url, placeholder: "https://… feed or Pinterest board", onChange: function (e) { setSf(Object.assign({}, sf, { url: e.target.value })); }, "aria-label": "Source link", "data-testid": "zsv-s-url" }), zsH("button", { type: "submit", className: "btn btn-primary" }, "Add source"))) : null,
+    rows === null ? zsH("p", { className: "hint" }, "Loading…") : !feed.length ? zsH("p", { className: "hint" }, "Nothing here yet. Press Refresh now, or add a reference you love.")
+      : zsH("div", { className: "zsv-grid" }, feed.map(function (x) {
+        var img = String(x.image || "");
+        return zsH("article", { key: x.id, className: "zsv-ref" + (x.kind === "team" ? " team" : ""), "data-testid": "zsv-ref" },
+          img ? (img.indexOf("path:") === 0 ? zsH(ZsImg, { path: img.slice(5), alt: x.title, className: "zsv-img" }) : zsH("img", { src: img, alt: "", className: "zsv-img", loading: "lazy", referrerPolicy: "no-referrer", onError: function (e) { e.target.style.display = "none"; } })) : null,
+          zsH("div", { className: "zsv-rb" }, zsH("small", null, (x.kind === "team" ? "Team · " : "") + x.source),
+            x.url ? zsH("a", { href: x.url, target: "_blank", rel: "noopener noreferrer", dir: "auto" }, x.title) : zsH("b", { dir: "auto" }, x.title),
+            x.pattern ? zsH("p", { dir: "auto" }, x.pattern) : null,
+            (x.tags || []).length ? zsH("div", { className: "zsv-tags" }, x.tags.map(function (t) { return zsH("span", { key: t }, t); })) : null,
+            x.kind === "team" ? zsH("button", { type: "button", className: "zs-ibtn", onClick: function () { delRow(x); }, "aria-label": "Remove reference" }, "Remove") : null));
+      })));
 }
 
 /*OPSN_START*/
