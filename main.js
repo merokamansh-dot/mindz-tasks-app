@@ -4153,9 +4153,12 @@ function zsBriefText(b) {
   var f = [["Client", b.client], ["Project", b.project], ["Audience", b.audience], ["Venue / city", b.venue], ["Date", b.date], ["Budget level", b.budget], ["Notes", b.notes]];
   return f.filter(function (x) { return String(x[1] || "").trim(); }).map(function (x) { return x[0] + ": " + String(x[1]).trim(); }).join("\n");
 }
+function zsDesignSummary(d) { var sp = d.spec; return d.name + ': "' + sp.headline + '", colours ' + sp.palette.join(" ") + ", layout " + sp.layout + ", pattern " + sp.motif; }
 function zsSendBrief(b, sel) {
-  var o = Object.assign({}, b); delete o.assets;
+  var o = Object.assign({}, b); delete o.assets; delete o.designs;
   var n = zsAssetNote(b.assets, sel);
+  var favs = (b.designs || []).filter(function (d) { return d.fav; }).slice(0, 6).map(zsDesignSummary);
+  if (favs.length) n = (n ? n + "\n\n" : "") + "DESIGNS THE TEAM HAS CHOSEN (keep everything consistent with them):\n- " + favs.join("\n- ");
   if (n) o.notes = [b.notes, n].filter(Boolean).join("\n\n");
   return o;
 }
@@ -4409,6 +4412,11 @@ function ZsRoomBody(p) {
   var s9 = la.useState(null), attach = s9[0], setAttach = s9[1];
   var s10 = la.useState(null), mock = s10[0], setMock = s10[1];
   var assets = brief.assets || [];
+  var designs = brief.designs || [];
+  var sv = la.useState((ses.messages || []).length && !(ses.brief && (ses.brief.designs || []).length) ? "chat" : "designs"), view = sv[0], setView = sv[1];
+  var gb = la.useState(false), genBusy = gb[0], setGenBusy = gb[1];
+  var ed = la.useState(null), editD = ed[0], setEditD = ed[1];
+  var scs = la.useState("all"), dScope = scs[0], setDScope = scs[1];
   var endRef = la.useRef(null), timer = la.useRef(null), titleRef = la.useRef(ses.title);
   la.useEffect(function () { if (endRef.current && endRef.current.scrollIntoView) endRef.current.scrollIntoView({ block: "end" }); }, [msgs.length, busy]);
   function save(patch) {
@@ -4430,8 +4438,43 @@ function ZsRoomBody(p) {
     var gone = assets.filter(function (a) { return a.item !== "all" && !keep[a.item]; });
     if (gone.length) { gone.forEach(function (a) { zsDropFile(a.path); }); var nb = Object.assign({}, brief, { assets: assets.filter(function (a) { return a.item === "all" || keep[a.item]; }) }); setBrief(nb); save({ selection: n, brief: nb }); }
     else save({ selection: n });
+    var dk = designs.filter(function (d) { return d.k === "all" || keep[d.k]; });
+    if (dk.length !== designs.length) { var nb2 = Object.assign({}, brief, { designs: dk }); if (!gone.length) { setBrief(nb2); save({ brief: nb2 }); } else { nb2.assets = (brief.assets || []).filter(function (a) { return a.item === "all" || keep[a.item]; }); setBrief(nb2); save({ selection: n, brief: nb2 }); } }
   }
   function setAssets(list) { var nb = Object.assign({}, brief, { assets: list }); setBrief(nb); save({ brief: nb }); }
+  function setDesigns(list) { var nb = Object.assign({}, brief, { designs: list }); setBrief(nb); save({ brief: nb }); return nb; }
+  async function signLogo(d) { var c = zsDesignCtx(d, assets, sel); return c.logoPath ? await zsSign(c.logoPath) : ""; }
+  async function genDesigns(k, extra) {
+    extra = extra || {}; if (genBusy) return;
+    var item = k === "all" ? null : sel.filter(function (x) { return x.k === k; })[0] || null;
+    var fmtKey = extra.base ? extra.base.fmt : zsFmtOf(item, type.key), F = ZS_FMT[fmtKey];
+    setView("designs"); setDScope(k); setGenBusy(true);
+    var favs = designs.filter(function (d) { return d.fav; }).slice(0, 5).map(zsDesignSummary);
+    var logoA = assets.filter(function (a) { return a.kind === "logo" && (a.item === k || a.item === "all"); })[0]; if (!logoA) logoA = assets.filter(function (a) { return a.kind === "logo"; })[0];
+    var cols = []; assets.forEach(function (a) { (a.colors || []).forEach(function (c) { if (cols.indexOf(c) < 0) cols.push(c); }); });
+    var specs, local = false, via = "";
+    try {
+      var body = { workspace_id: p.ws, mode: "designs", count: 6, messages: [{ role: "user", content: "Create design options." }], context: { type: type.name, brief: zsSendBrief(brief, sel), services: (item ? [item] : sel.slice(0, 12)).map(function (s) { return { name: s.name, group: s.group, desc: s.desc, angles: s.angles }; }), format: { label: F.l, w: F.w, h: F.h }, direction: extra.direction || "", ideas: extra.ideas || "", base: extra.base ? zsDesignSummary(extra.base) : "", approved: favs } };
+      var r = await ve.functions.invoke("zstudio-chat", { body: body });
+      if (r.error) throw new Error("offline");
+      var opts = r.data && r.data.options; if (!Array.isArray(opts) || !opts.length) throw new Error("empty");
+      specs = opts.slice(0, 6).map(function (o, i) { return { name: String(o.name || "Option " + (i + 1)).slice(0, 40), idea: String(o.idea || "").slice(0, 220), spec: zsNormSpec(o, type.color, i) }; });
+    } catch (e) {
+      local = true;
+      specs = zsLocalDesigns({ count: 6, base: extra.base ? extra.base.spec.palette[2] : type.color, colors: cols, brief: brief, item: item, typeName: type.name }).map(function (o, i) { return { name: o.name, idea: o.idea, spec: zsNormSpec(o, type.color, i) }; });
+      p.toast.push("info", "The AI is busy, so these are starter designs. Edit them, or press Generate again in a minute.");
+    }
+    var stamp = Date.now(), made = specs.map(function (o, i) {
+      if (logoA && !o.spec.logo) o.spec.logo = { id: logoA.id, at: "tl", size: 20, plate: false };
+      return { id: "d" + stamp.toString(36) + i, k: k, fmt: fmtKey, name: o.name, idea: o.idea, spec: o.spec, fav: false, local: local };
+    });
+    var all = made.concat(designs);
+    while (all.length > 48) { var di = -1; for (var q = all.length - 1; q >= 0; q--) if (!all[q].fav) { di = q; break; } if (di < 0) break; all.splice(di, 1); }
+    setDesigns(all); setGenBusy(false);
+  }
+  function saveDesign(d) { setDesigns(designs.map(function (x) { return x.id === d.id ? d : x; })); setEditD(null); }
+  function favDesign(d) { setDesigns(designs.map(function (x) { return x.id === d.id ? Object.assign({}, x, { fav: !x.fav }) : x; })); }
+  function delDesign(d) { setDesigns(designs.filter(function (x) { return x.id !== d.id; })); }
   function assetsOf(k) { return assets.filter(function (a) { return a.item === k; }); }
   async function send(text) {
     text = String(text != null ? text : input).trim();
@@ -4472,6 +4515,7 @@ function ZsRoomBody(p) {
     var L = ["Z Studio brainstorm: " + titleRef.current, "Brief type: " + type.name, ""];
     var bt = zsBriefText(brief); if (bt) L.push("BRIEF", bt, "");
     L.push("ITEMS", sel.map(function (s) { return "- " + s.name + (s.group ? " (" + s.group + ")" : ""); }).join("\n"), "");
+    if (designs.length) L.push("DESIGNS", designs.map(function (d) { return "- " + (d.fav ? "[chosen] " : "") + zsDesignSummary(d); }).join("\n"), "");
     if (assets.length) L.push("ATTACHMENTS", assets.map(function (a) { return "- " + (a.kind === "logo" ? "Logo" : "Reference") + ": " + a.label + " (" + (ZS_USE[a.use] || "Both") + ")" + (a.colors && a.colors.length ? " " + a.colors.join(" ") : ""); }).join("\n"), "");
     msgs.forEach(function (m) { L.push((m.role === "user" ? "YOU" : "Z STUDIO") + ":", m.content, ""); });
     return L.join("\n");
@@ -4518,11 +4562,17 @@ function ZsRoomBody(p) {
             var n = assetsOf(s.k).length;
             return zsH("li", { key: s.k }, zsH("span", { className: "zs-mini" }, zsH(ZsRef, { svc: s, color: type.color, cls: "zs-minia" })), zsH("span", { className: "zs-iname" }, s.name),
               zsH("button", { type: "button", className: "zs-ibtn" + (n ? " has" : ""), title: "Attach a logo or reference to this item", onClick: function () { setAttach({ k: s.k, name: s.name }); }, "data-testid": "zs-attach-item" }, n ? "Files " + n : "Attach"),
-              zsH("button", { type: "button", className: "zs-ibtn", title: "Ask for ideas on this item", onClick: function () { send("Give me ideas for " + s.name + ", consistent with the rest of the package."); }, disabled: busy }, "Ideas"),
+              zsH("button", { type: "button", className: "zs-ibtn zs-ibtn-d", title: "Generate design options for this item", onClick: function () { genDesigns(s.k, {}); }, disabled: genBusy, "data-testid": "zs-item-design" }, "Design"),
+              zsH("button", { type: "button", className: "zs-ibtn", title: "Ask for written ideas on this item", onClick: function () { setView("chat"); send("Give me ideas for " + s.name + ", consistent with the rest of the package."); }, disabled: busy }, "Ideas"),
               zsH("button", { type: "button", className: "zs-ibtn", "aria-label": "Remove " + s.name, onClick: function () { setSelection(sel.filter(function (x) { return x.k !== s.k; })); } }, "×"));
           })),
           zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { setAdding(true); } }, "+ Add item"))),
-      zsH("section", { className: "zs-chat" },
+      zsH("section", { className: "zs-main" },
+        zsH("div", { className: "zs-vtabs", role: "tablist" },
+          zsH("button", { type: "button", role: "tab", "aria-selected": view === "designs", className: view === "designs" ? "on" : "", onClick: function () { setView("designs"); }, "data-testid": "zs-tab-designs" }, "Designs" + (designs.length ? " (" + designs.length + ")" : "")),
+          zsH("button", { type: "button", role: "tab", "aria-selected": view === "chat", className: view === "chat" ? "on" : "", onClick: function () { setView("chat"); }, "data-testid": "zs-tab-chat" }, "Chat & ideas")),
+        view === "designs" ? zsH(ZsDesigns, { designs: designs, sel: sel, assets: assets, scope: dScope, busy: genBusy, toast: p.toast, signLogo: signLogo, onGenerate: genDesigns, onEdit: setEditD, onFav: favDesign, onDelete: delDesign })
+        : zsH("div", { className: "zs-chat" },
         zsH("div", { className: "zs-log", "data-testid": "zs-log", "aria-live": "polite" },
           !msgs.length ? zsH("div", { className: "zs-welcome" }, zsH("h2", null, "Ready when you are"),
             zsH("p", null, "Fill in what you know in the brief on the side, then pick a starter below or just write what you need. You can write in Arabic or English."))
@@ -4530,14 +4580,16 @@ function ZsRoomBody(p) {
               return m.role === "user"
                 ? zsH("div", { key: i, className: "zs-msg me" }, zsH("div", { className: "zs-bub", dir: "auto" }, m.content))
                 : zsH("div", { key: i, className: "zs-msg bot" }, zsH("div", { className: "zs-bub" + (m.local ? " local" : ""), dangerouslySetInnerHTML: { __html: zsMd(m.content) } }),
-                  zsH("button", { type: "button", className: "zs-copy", onClick: function () { copyMsg(i, m.content); } }, copied === i ? "Copied" : "Copy"));
+                  zsH("div", { className: "zs-mact" }, zsH("button", { type: "button", className: "zs-copy", onClick: function () { copyMsg(i, m.content); } }, copied === i ? "Copied" : "Copy"),
+                    m.local ? null : zsH("button", { type: "button", className: "zs-copy zs-todesign", disabled: genBusy, onClick: function () { genDesigns("all", { ideas: m.content.slice(0, 1800) }); }, "data-testid": "zs-todesign" }, "Turn these ideas into designs")));
             }),
           busy ? zsH("div", { className: "zs-msg bot" }, zsH("div", { className: "zs-bub zs-typing", "data-testid": "zs-typing" }, zsH("i"), zsH("i"), zsH("i"))) : null,
           zsH("div", { ref: endRef })),
         zsH("div", { className: "zs-chiprow" }, chips().map(function (c) { return zsH("button", { key: c[0], type: "button", className: "zs-chip", disabled: busy, onClick: function () { send(c[1]); } }, c[0]); })),
         zsH("form", { className: "zs-compose", onSubmit: function (e) { e.preventDefault(); send(); } },
           zsH("textarea", { rows: 2, value: input, dir: "auto", placeholder: "Ask for ideas, specs, names, a pitch…  (Enter to send, Shift+Enter for a new line)", onChange: function (e) { setInput(e.target.value); }, onKeyDown: function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }, "data-testid": "zs-input" }),
-          zsH("button", { type: "submit", className: "btn btn-primary", disabled: busy || !input.trim(), "data-testid": "zs-send" }, "Send")))),
+          zsH("button", { type: "submit", className: "btn btn-primary", disabled: busy || !input.trim(), "data-testid": "zs-send" }, "Send"))))),
+    editD ? zsH(ZsDesignEditor, { d: editD, sel: sel, assets: assets, toast: p.toast, signLogo: signLogo, onClose: function () { setEditD(null); }, onSave: saveDesign, onVariations: function (d) { genDesigns(d.k, { base: d }); } }) : null,
     attach ? zsH(ZsAttach, { target: attach, assets: assets, ws: p.ws, toast: p.toast, onChange: setAssets, onClose: function () { setAttach(null); },
       onMock: function (a) { var s = sel.filter(function (x) { return x.k === attach.k; })[0]; if (s) { setAttach(null); setMock({ svc: s, asset: a }); } } }) : null,
     mock ? zsH(ZsMockup, { svc: mock.svc, asset: assets.filter(function (a) { return a.id === mock.asset.id; })[0] || mock.asset, color: type.color, toast: p.toast, onClose: function () { setMock(null); },
@@ -4701,6 +4753,273 @@ function ZsClientEditor(p) {
       zsFld("What should the bot know about them?", zsH("textarea", { rows: 4, value: d.notes, placeholder: "Tone, what they like, what they avoid, past work", onChange: function (e) { set("notes", e.target.value); } })),
       zsH("label", { className: "btn zs-file" }, file ? "Logo chosen: " + file.name : (b.logo_path ? "Replace logo" : "Upload logo"), zsH("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/svg+xml", onChange: function (e) { setFile((e.target.files && e.target.files[0]) || null); }, "data-testid": "zs-cl-logo" }))),
     zsH("div", { className: "actions" }, zsH("button", { type: "button", className: "btn", onClick: p.onClose }, "Cancel"), zsH("button", { type: "button", className: "btn btn-primary", onClick: save, disabled: busy, "data-testid": "zs-cl-save" }, busy ? "Saving…" : "Save")));
+}
+
+/* ---------- visual design options (every idea comes out as a design the team can see and edit) ---------- */
+var ZS_FMT = {
+  square: { l: "Square post 1:1", w: 1000, h: 1000 }, story: { l: "Story / Reel 9:16", w: 1000, h: 1778 }, land: { l: "Landscape 16:9", w: 1600, h: 900 },
+  port: { l: "Portrait (poster / flyer)", w: 1000, h: 1414 }, tall: { l: "Tall tower 1:3", w: 600, h: 1800 }, roll: { l: "Roll-up 85x200", w: 640, h: 1500 },
+  banner: { l: "Wide banner 3:1", w: 1800, h: 600 }, strip: { l: "Ribbon strip 8:1", w: 2400, h: 300 }, badge: { l: "Badge 3:4", w: 750, h: 1000 },
+  mat: { l: "Table mat 4:3", w: 1200, h: 900 }, circle: { l: "Round (coaster)", w: 1000, h: 1000, circle: true }
+};
+var ZS_GFMT = { social: "square", carousel: "square", hashtag: "square", reels: "story", story: "story", ledtower: "tall", rollup: "roll", tunnel: "banner", gate: "banner", cup: "banner", signage: "port",
+  podium: "port", leaflet: "port", brochure: "port", quote: "port", frame: "port", badge: "badge", chairribbon: "strip", tablemat: "mat", coaster: "circle", giveaway: "square", bag: "square",
+  tshirt: "square", sticker: "square", usb: "square", package: "square", stationery: "port", backdrop: "land", stage: "land", screen: "land", video: "land", animation: "land", storyboard: "land" };
+var ZS_LAYOUTS = ["bold", "split", "center", "frame", "diagonal", "glow", "minimal", "board"];
+var ZS_MOTIFS = ["circles", "dots", "waves", "lines", "rays", "rings", "blocks", "glyph", "none"];
+var ZS_FONTS = { bold: "'Segoe UI','Noto Sans Arabic',Tahoma,Arial,sans-serif|800", serif: "Georgia,'Noto Naskh Arabic','Times New Roman',serif|700", clean: "'Segoe UI','Noto Sans Arabic',Tahoma,Arial,sans-serif|400" };
+function zsFmtOf(item, typeKey) {
+  var k = item && ZS_GFMT[item.glyph]; if (k) return k;
+  if (!item) return typeKey === "social" ? "square" : "land";
+  return typeKey === "social" ? "square" : "land";
+}
+function zsHexOk(h) { return /^#[0-9a-f]{6}$/i.test(String(h || "")); }
+function zsRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function zsHex(r, g, b) { return "#" + [r, g, b].map(function (v) { return ("0" + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(""); }
+function zsMix(a, b, t) { var x = zsRgb(a), y = zsRgb(b); return zsHex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t); }
+function zsLum(h) { var c = zsRgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function zsContrast(a, b) { var x = zsLum(a), y = zsLum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function zsReadable(bg) { return zsContrast(bg, "#ffffff") >= zsContrast(bg, "#0b1220") ? "#ffffff" : "#0b1220"; }
+function zsRot(h, deg) {
+  var c = zsRgb(h), r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, s = 0, hh = 0, d = mx - mn;
+  if (d) { s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; }
+  hh = (hh + deg + 360) % 360;
+  var f = function (n) { var k = (n + hh / 30) % 12, a = s * Math.min(l, 1 - l); return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return zsHex(f(0) * 255, f(8) * 255, f(4) * 255);
+}
+function zsNormSpec(o, base, i) {
+  o = o || {}; base = base || "#0d5fb3";
+  var pal = Array.isArray(o.palette) ? o.palette.map(function (x) { return String(x || "").trim(); }) : [];
+  var dark = zsMix(base, "#0b1220", 0.78), p = [zsHexOk(pal[0]) ? pal[0] : dark, zsHexOk(pal[1]) ? pal[1] : "#ffffff", zsHexOk(pal[2]) ? pal[2] : base, zsHexOk(pal[3]) ? pal[3] : zsRot(base, 40)];
+  if (zsContrast(p[0], p[1]) < 4) p[1] = zsReadable(p[0]);
+  var lay = ZS_LAYOUTS.indexOf(o.layout) >= 0 ? o.layout : ZS_LAYOUTS[(i || 0) % ZS_LAYOUTS.length];
+  var mot = ZS_MOTIFS.indexOf(o.motif) >= 0 ? o.motif : ZS_MOTIFS[((i || 0) * 3 + 1) % ZS_MOTIFS.length];
+  var logo = o.logo && o.logo.id ? { id: String(o.logo.id), at: o.logo.at || "tl", size: Math.max(8, Math.min(60, +o.logo.size || 22)), plate: !!o.logo.plate } : null;
+  return { headline: String(o.headline || "Your headline").slice(0, 80), sub: String(o.sub || "").slice(0, 160), cta: String(o.cta || "").slice(0, 32), palette: p, layout: lay, motif: mot,
+    font: ZS_FONTS[o.font] ? o.font : "bold", icon: o.icon !== false && o.icon !== "false", logo: logo };
+}
+/* text measuring and wrapping (estimated: designs are SVG, so text is wrapped by hand) */
+function zsTw(s, fs) { var w = 0; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); w += c === 32 ? 0.3 : (c >= 0x600 && c <= 0x6ff) ? 0.5 : (c >= 65 && c <= 90) ? 0.66 : 0.56; } return w * fs; }
+function zsWrap(text, maxW, fs) {
+  var words = String(text || "").split(/\s+/).filter(Boolean), lines = [], cur = "";
+  words.forEach(function (w) { var t = cur ? cur + " " + w : w; if (zsTw(t, fs) <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; } });
+  if (cur) lines.push(cur); return lines;
+}
+function zsFit(text, maxW, maxH, fs0, fsMin, lh, maxLines) {
+  var fs = fs0, lines;
+  for (; fs >= fsMin; fs *= 0.94) { lines = zsWrap(text, maxW, fs); var wide = lines.some(function (l) { return zsTw(l, fs) > maxW * 1.01; }); if (!wide && lines.length <= maxLines && lines.length * fs * lh <= maxH) return { lines: lines, fs: fs }; }
+  fs = fsMin; lines = zsWrap(text, maxW, fs).slice(0, maxLines); return { lines: lines, fs: fs };
+}
+function zsMotif(kind, id, x, y, w, h, c1, c2, op, glyph) {
+  var m = Math.min(w, h), s = "", cx = x + w / 2, cy = y + h / 2, i;
+  if (kind === "circles") s = '<circle cx="' + (x + w * 0.66) + '" cy="' + (y + h * 0.36) + '" r="' + m * 0.34 + '" fill="' + c1 + '" opacity="' + op + '"/><circle cx="' + (x + w * 0.3) + '" cy="' + (y + h * 0.72) + '" r="' + m * 0.2 + '" fill="' + c2 + '" opacity="' + op + '"/><circle cx="' + (x + w * 0.84) + '" cy="' + (y + h * 0.82) + '" r="' + m * 0.1 + '" fill="' + c1 + '" opacity="' + op + '"/>';
+  else if (kind === "dots") { var n = 7, g = m / n; for (i = 0; i < n * n; i++) s += '<circle cx="' + (x + (i % n + 0.5) * (w / n)) + '" cy="' + (y + (Math.floor(i / n) + 0.5) * (h / n)) + '" r="' + g * 0.16 + '" fill="' + c1 + '" opacity="' + op + '"/>'; }
+  else if (kind === "waves") for (i = 0; i < 5; i++) { var yy = y + h * (0.15 + i * 0.18); s += '<path d="M' + x + ' ' + yy + ' C' + (x + w * 0.25) + ' ' + (yy - h * 0.1) + ' ' + (x + w * 0.5) + ' ' + (yy + h * 0.1) + ' ' + (x + w * 0.75) + ' ' + yy + ' S' + (x + w * 1.1) + ' ' + (yy - h * 0.06) + ' ' + (x + w * 1.2) + ' ' + yy + '" fill="none" stroke="' + (i % 2 ? c2 : c1) + '" stroke-width="' + m * 0.025 + '" opacity="' + op + '"/>'; }
+  else if (kind === "lines") for (i = -8; i < 16; i++) s += '<line x1="' + (x + i * m * 0.11) + '" y1="' + (y + h) + '" x2="' + (x + i * m * 0.11 + h) + '" y2="' + y + '" stroke="' + c1 + '" stroke-width="' + m * 0.018 + '" opacity="' + op + '"/>';
+  else if (kind === "rays") for (i = 0; i < 16; i++) { var a = i * Math.PI / 8; s += '<line x1="' + cx + '" y1="' + cy + '" x2="' + (cx + Math.cos(a) * (w + h)) + '" y2="' + (cy + Math.sin(a) * (w + h)) + '" stroke="' + (i % 2 ? c2 : c1) + '" stroke-width="' + m * 0.03 + '" opacity="' + op + '"/>'; }
+  else if (kind === "rings") for (i = 1; i <= 5; i++) s += '<circle cx="' + (x + w * 0.62) + '" cy="' + (y + h * 0.4) + '" r="' + m * 0.12 * i + '" fill="none" stroke="' + (i % 2 ? c1 : c2) + '" stroke-width="' + m * 0.014 + '" opacity="' + op + '"/>';
+  else if (kind === "blocks") { var bw = w / 5; for (i = 0; i < 5; i++) s += '<rect x="' + (x + i * bw + bw * 0.1) + '" y="' + (y + h * (0.15 + (i % 3) * 0.12)) + '" width="' + bw * 0.8 + '" height="' + h * (0.35 + ((i * 2) % 3) * 0.12) + '" rx="' + bw * 0.12 + '" fill="' + (i % 2 ? c2 : c1) + '" opacity="' + op + '"/>'; }
+  else if (kind === "glyph" && glyph) { var gw = Math.min(w, h * 1.5) * 0.7, sc = gw / 120; s = '<g transform="translate(' + (cx - gw / 2) + ' ' + (cy - 40 * sc) + ') scale(' + sc + ')" opacity="' + Math.min(1, op * 3) + '">' + glyph + '</g>'; }
+  return '<g clip-path="url(#' + id + ')"><clipPath id="' + id + '"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '"/></clipPath>' + s + '</g>';
+}
+var ZS_ATP = { tl: [0, 0], tc: [0.5, 0], tr: [1, 0], ml: [0, 0.5], mc: [0.5, 0.5], mr: [1, 0.5], bl: [0, 1], bc: [0.5, 1], br: [1, 1] };
+function zsRender(spec, fmtKey, ctx) {
+  ctx = ctx || {};
+  var F = ZS_FMT[fmtKey] || ZS_FMT.land, W = F.w, H = F.h, p = spec.palette, m = Math.min(W, H) * 0.07, ar = W / H;
+  var mode = ar >= 1.25 ? "land" : (1 / ar) >= 1.25 ? "tall" : "sq", strip = ar >= 4, lay = strip ? "strip" : spec.layout;
+  var fp = (ZS_FONTS[spec.font] || ZS_FONTS.bold).split("|"), rtl = /[؀-ۿ]/.test(spec.headline + spec.sub);
+  var bg = "", art = "", R, av = "mid", al = "start", gl = ctx.glyph || "", uid = "z" + Math.abs((spec.headline + spec.layout).split("").reduce(function (a, c) { return (a * 31 + c.charCodeAt(0)) | 0; }, 7)).toString(36);
+  var mo = function (id, x, y, w, h, c1, c2, op) { return zsMotif(spec.motif, uid + id, x, y, w, h, c1, c2, op, gl); };
+  var defs = "", textFill = p[1], iconBox = null;
+  if (lay === "strip") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>';
+    art = '<rect x="0" y="0" width="' + H * 1.2 + '" height="' + H + '" fill="' + p[2] + '"/><rect x="' + (W - H * 1.2) + '" y="0" width="' + H * 1.2 + '" height="' + H + '" fill="' + p[2] + '"/>' + mo("a", H * 1.2, 0, W - H * 2.4, H, p[2], p[3], 0.18);
+    R = { x: H * 1.6, y: H * 0.1, w: W - H * 3.2, h: H * 0.8 }; al = "middle";
+  } else if (lay === "bold") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/><rect x="' + m + '" y="' + m + '" width="' + m * 2.6 + '" height="' + m * 0.3 + '" fill="' + p[2] + '"/>';
+    if (mode === "land") { art = mo("a", W * 0.56, 0, W * 0.44, H, p[2], p[3], 0.5); iconBox = [W * 0.56, 0, W * 0.44, H]; R = { x: m, y: m * 1.9, w: W * 0.5, h: H - m * 2.9 }; av = "mid"; }
+    else if (mode === "tall") { art = mo("a", 0, H * 0.58, W, H * 0.42, p[2], p[3], 0.5); iconBox = [0, H * 0.58, W, H * 0.42]; R = { x: m, y: m * 1.9, w: W - 2 * m, h: H * 0.5 }; av = "top"; }
+    else { art = mo("a", W * 0.45, 0, W * 0.55, H * 0.45, p[2], p[3], 0.5); iconBox = [W * 0.45, 0, W * 0.55, H * 0.45]; R = { x: m, y: H * 0.42, w: W - 2 * m, h: H * 0.58 - m }; av = "bot"; }
+  } else if (lay === "split") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>';
+    if (mode === "land") { art = '<rect x="' + W * 0.56 + '" y="0" width="' + W * 0.44 + '" height="' + H + '" fill="' + p[2] + '"/>' + mo("a", W * 0.56, 0, W * 0.44, H, "#ffffff", p[3], 0.28); iconBox = [W * 0.56, 0, W * 0.44, H]; R = { x: m, y: m, w: W * 0.56 - 2 * m, h: H - 2 * m }; }
+    else { art = '<rect x="0" y="' + H * 0.58 + '" width="' + W + '" height="' + H * 0.42 + '" fill="' + p[2] + '"/>' + mo("a", 0, H * 0.58, W, H * 0.42, "#ffffff", p[3], 0.28); iconBox = [0, H * 0.58, W, H * 0.42]; R = { x: m, y: m, w: W - 2 * m, h: H * 0.58 - 2 * m }; }
+  } else if (lay === "center") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>'; art = mo("a", 0, 0, W, H, p[2], p[3], 0.22);
+    R = { x: W * 0.12, y: H * 0.18, w: W * 0.76, h: H * 0.64 }; al = "middle";
+  } else if (lay === "frame") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>'; art = mo("a", 0, 0, W, H, p[2], p[3], 0.12) + '<rect x="' + m * 0.8 + '" y="' + m * 0.8 + '" width="' + (W - m * 1.6) + '" height="' + (H - m * 1.6) + '" fill="none" stroke="' + p[2] + '" stroke-width="' + m * 0.14 + '"/><rect x="' + m * 1.25 + '" y="' + m * 1.25 + '" width="' + (W - m * 2.5) + '" height="' + (H - m * 2.5) + '" fill="none" stroke="' + p[3] + '" stroke-width="' + m * 0.05 + '"/>';
+    R = { x: W * 0.14, y: H * 0.2, w: W * 0.72, h: H * 0.6 }; al = "middle";
+  } else if (lay === "diagonal") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>';
+    if (mode === "land") { art = '<polygon points="' + W * 0.52 + ',0 ' + W + ',0 ' + W + ',' + H + ' ' + W * 0.34 + ',' + H + '" fill="' + p[2] + '"/><polygon points="' + W * 0.47 + ',0 ' + W * 0.5 + ',0 ' + W * 0.32 + ',' + H + ' ' + W * 0.29 + ',' + H + '" fill="' + p[3] + '"/>' + mo("a", W * 0.6, 0, W * 0.4, H, "#ffffff", p[3], 0.25); iconBox = [W * 0.6, 0, W * 0.4, H]; R = { x: m, y: m, w: W * 0.44, h: H - 2 * m }; }
+    else { art = '<polygon points="0,' + H * 0.74 + ' ' + W + ',' + H * 0.56 + ' ' + W + ',' + H + ' 0,' + H + '" fill="' + p[2] + '"/><polygon points="0,' + H * 0.71 + ' ' + W + ',' + H * 0.53 + ' ' + W + ',' + H * 0.555 + ' 0,' + H * 0.735 + '" fill="' + p[3] + '"/>' + mo("a", 0, H * 0.6, W, H * 0.4, "#ffffff", p[3], 0.25); iconBox = [0, H * 0.6, W, H * 0.4]; R = { x: m, y: m * 1.5, w: W - 2 * m, h: H * 0.5 }; }
+  } else if (lay === "glow") {
+    defs = '<radialGradient id="' + uid + 'g" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="' + zsMix(p[2], p[0], 0.5) + '"/><stop offset="1" stop-color="' + p[0] + '"/></radialGradient>';
+    bg = '<rect width="' + W + '" height="' + H + '" fill="url(#' + uid + 'g)"/>'; art = mo("a", 0, 0, W, H, p[3], p[2], 0.16);
+    R = { x: W * 0.12, y: H * 0.2, w: W * 0.76, h: H * 0.6 }; al = "middle";
+  } else if (lay === "minimal") {
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/><rect x="' + m * 1.2 + '" y="' + H * 0.22 + '" width="' + W * 0.12 + '" height="' + m * 0.14 + '" fill="' + p[2] + '"/>';
+    art = mo("a", W * 0.6, H * 0.5, W * 0.4, H * 0.5, p[2], p[3], 0.3); R = { x: m * 1.2, y: H * 0.26, w: mode === "land" ? W * 0.5 : W - m * 2.4, h: H * 0.48 };
+  } else {
+    var sw = Math.min(W, H) * 0.09, sy = H - m - sw;
+    bg = '<rect width="' + W + '" height="' + H + '" fill="' + p[0] + '"/>';
+    art = p.map(function (c, i) { return '<rect x="' + (m + i * (sw * 1.25)) + '" y="' + sy + '" width="' + sw + '" height="' + sw + '" rx="' + sw * 0.2 + '" fill="' + c + '" stroke="' + p[1] + '" stroke-opacity=".35" stroke-width="' + sw * 0.03 + '"/><text x="' + (m + i * (sw * 1.25) + sw / 2) + '" y="' + (sy + sw + sw * 0.28) + '" font-size="' + sw * 0.2 + '" text-anchor="middle" fill="' + p[1] + '" font-family="monospace" opacity=".7">' + c.toUpperCase() + '</text>'; }).join("");
+    if (mode === "land") { art += '<rect x="' + W * 0.62 + '" y="0" width="' + W * 0.38 + '" height="' + H + '" fill="' + p[2] + '"/>' + mo("a", W * 0.62, 0, W * 0.38, H, "#ffffff", p[3], 0.28); iconBox = [W * 0.62, 0, W * 0.38, H]; R = { x: m, y: m, w: W * 0.58 - m, h: sy - 2 * m }; }
+    else { R = { x: m, y: m, w: W - 2 * m, h: sy - 2 * m }; }
+  }
+  var out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" font-family="' + fp[0].replace(/"/g, "&quot;") + '"' + (F.circle ? '' : '') + '>' + (defs ? '<defs>' + defs + '</defs>' : '');
+  if (F.circle) out += '<clipPath id="' + uid + 'c"><circle cx="' + W / 2 + '" cy="' + H / 2 + '" r="' + W / 2 + '"/></clipPath><g clip-path="url(#' + uid + 'c)">';
+  out += bg + art;
+  if (spec.icon && gl && iconBox && spec.motif !== "glyph") { var iw = Math.min(iconBox[2], iconBox[3] * 1.5) * 0.5, isc = iw / 120; out += '<g transform="translate(' + (iconBox[0] + iconBox[2] / 2 - iw / 2) + ' ' + (iconBox[1] + iconBox[3] / 2 - 40 * isc) + ') scale(' + isc + ')" opacity=".92">' + gl + '</g>'; }
+  /* text */
+  var onAccent = false, tf = textFill, fs0 = Math.min(W, H) * (strip ? 0.46 : 0.13), lh = 1.12;
+  var hf = zsFit(spec.headline, R.w, R.h * (spec.sub ? 0.66 : 0.9), fs0, Math.max(10, Math.min(W, H) * 0.035), lh, strip ? 1 : 4);
+  var sub = !strip && spec.sub ? zsFit(spec.sub, R.w, Math.max(0, R.h - hf.lines.length * hf.fs * lh - hf.fs * 0.5), hf.fs * 0.4, Math.max(9, Math.min(W, H) * 0.024), 1.35, 4) : { lines: [], fs: 0 };
+  var ctaH = !strip && spec.cta ? Math.max(hf.fs * 0.36, 16) * 2.1 : 0;
+  var total = hf.lines.length * hf.fs * lh + (sub.lines.length ? hf.fs * 0.28 + sub.lines.length * sub.fs * 1.35 : 0) + (ctaH ? hf.fs * 0.35 + ctaH : 0);
+  var y0 = av === "top" ? R.y : av === "bot" ? R.y + R.h - total : R.y + (R.h - total) / 2; if (y0 < R.y) y0 = R.y;
+  var ax = al === "middle" ? R.x + R.w / 2 : (rtl ? R.x + R.w : R.x), anchor = al === "middle" ? "middle" : "start", dirA = rtl ? ' direction="rtl"' : "";
+  var y = y0;
+  hf.lines.forEach(function (ln) { y += hf.fs * lh; out += '<text x="' + ax + '" y="' + (y - hf.fs * 0.22) + '" font-size="' + hf.fs + '" font-weight="' + fp[1] + '" fill="' + tf + '" text-anchor="' + anchor + '"' + dirA + '>' + zmEsc(ln) + '</text>'; });
+  if (sub.lines.length) { y += hf.fs * 0.28; sub.lines.forEach(function (ln) { y += sub.fs * 1.35; out += '<text x="' + ax + '" y="' + (y - sub.fs * 0.3) + '" font-size="' + sub.fs + '" fill="' + tf + '" opacity=".82" text-anchor="' + anchor + '"' + dirA + '>' + zmEsc(ln) + '</text>'; }); }
+  if (ctaH) {
+    var cf = ctaH / 2.1, cw = zsTw(spec.cta, cf) + cf * 1.8, cy = y + hf.fs * 0.35, cx = al === "middle" ? ax - cw / 2 : (rtl ? ax - cw : ax);
+    out += '<rect x="' + cx + '" y="' + cy + '" width="' + cw + '" height="' + ctaH + '" rx="' + ctaH / 2 + '" fill="' + p[2] + '"/><text x="' + (cx + cw / 2) + '" y="' + (cy + ctaH / 2 + cf * 0.34) + '" font-size="' + cf + '" font-weight="700" fill="' + zsReadable(p[2]) + '" text-anchor="middle"' + dirA + '>' + zmEsc(spec.cta) + '</text>';
+  }
+  /* logo */
+  if (spec.logo && ctx.logoUrl) {
+    var lw = W * spec.logo.size / 100, lhh = lw * 0.55, q = ZS_ATP[spec.logo.at] || ZS_ATP.tl, lx = m + (W - 2 * m - lw) * q[0], ly = m + (H - 2 * m - lhh) * q[1];
+    if (spec.logo.plate) out += '<rect x="' + (lx - lw * 0.06) + '" y="' + (ly - lhh * 0.1) + '" width="' + lw * 1.12 + '" height="' + lhh * 1.2 + '" rx="' + lw * 0.05 + '" fill="#ffffff"/>';
+    out += '<image href="' + ctx.logoUrl + '" x="' + lx + '" y="' + ly + '" width="' + lw + '" height="' + lhh + '" preserveAspectRatio="xMidYMid meet"/>';
+  }
+  if (F.circle) out += '</g>';
+  return out + '</svg>';
+}
+/* local starter designs (used when the AI is offline, and as the base for variations) */
+function zsLocalDesigns(o) {
+  var base = o.base || "#0d5fb3", cols = o.colors || [], proj = String(o.brief.project || o.brief.client || "").trim(), nm = o.item ? o.item.name : o.typeName;
+  var hl = [proj || nm, "Be part of it", proj ? "Made for " + (o.brief.client || "you") : "Made to be seen", (proj || nm) + " 2027", "Together we move", "Think different"];
+  var subs = [o.item ? o.item.name : "", o.brief.audience || "", o.brief.venue || "", o.brief.date || "", "", ""];
+  var out = [], i, c;
+  for (i = 0; i < o.count; i++) {
+    c = cols.length ? cols[i % cols.length] : zsRot(base, (i * 47) % 360);
+    var dark = zsMix(c, "#0b1220", 0.78), light = zsMix(c, "#ffffff", 0.92), flip = i % 3 === 1, pal = flip ? [light, zsMix(c, "#0b1220", 0.8), c, zsRot(c, 35)] : [dark, "#ffffff", c, zsRot(c, 40 + i * 10)];
+    out.push({ name: "Starter " + (i + 1), idea: "Starter design built from " + (cols.length ? "the logo colours" : "the brief colours") + ". Edit it or ask the AI for real options.", headline: hl[i % hl.length], sub: subs[i % subs.length], cta: i % 2 ? "" : "Learn more", palette: pal, layout: ZS_LAYOUTS[(i * 3) % ZS_LAYOUTS.length], motif: ZS_MOTIFS[(i * 2 + 1) % 8], font: i % 3 === 2 ? "serif" : "bold", icon: true });
+  }
+  return out;
+}
+function zsDownload(name, blob) { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800); }
+async function zsDataUrl(url) {
+  if (!url || /^data:/.test(url)) return url || "";
+  var r = await fetch(url), b = await r.blob();
+  return await new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b); });
+}
+async function zsExport(spec, fmtKey, ctx, kind, name) {
+  var F = ZS_FMT[fmtKey] || ZS_FMT.land, c2 = Object.assign({}, ctx);
+  if (c2.logoUrl) { try { c2.logoUrl = await zsDataUrl(c2.logoUrl); } catch (_) { c2.logoUrl = ""; } }
+  var svg = zsRender(spec, fmtKey, c2).replace("<svg ", '<svg width="' + F.w + '" height="' + F.h + '" ');
+  if (kind === "svg") { zsDownload(name + ".svg", new Blob([svg], { type: "image/svg+xml" })); return; }
+  var img = new Image(); await new Promise(function (res, rej) { img.onload = res; img.onerror = rej; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+  var sc = Math.min(2, 2400 / Math.max(F.w, F.h)), cv = document.createElement("canvas"); cv.width = Math.round(F.w * sc); cv.height = Math.round(F.h * sc);
+  var g = cv.getContext("2d"); g.drawImage(img, 0, 0, cv.width, cv.height);
+  var blob = await new Promise(function (res) { cv.toBlob(res, "image/png"); }); if (!blob) throw new Error("Could not make the PNG");
+  zsDownload(name + ".png", blob);
+}
+function zsDesignCtx(d, assets, sel) {
+  var lg = d.spec.logo ? assets.filter(function (a) { return a.id === d.spec.logo.id; })[0] : null;
+  var it = d.k && d.k !== "all" ? sel.filter(function (s) { return s.k === d.k; })[0] : null;
+  return { logoPath: lg ? lg.path : "", glyph: ZS_GLYPH[it ? it.glyph : "spark"] || "" };
+}
+function ZsLogoUrl(p) { /* resolves a signed url for the logo, then renders the children function */
+  var s = la.useState(zsUrlCache[p.path] && zsUrlCache[p.path].u || ""), u = s[0], setU = s[1];
+  la.useEffect(function () { var live = true; if (p.path) zsSign(p.path).then(function (x) { if (live) setU(x); }, function () { }); else setU(""); return function () { live = false; }; }, [p.path]);
+  return p.children(u);
+}
+function ZsDesignSvg(p) {
+  return zsH(ZsLogoUrl, { path: p.ctx.logoPath }, function (u) {
+    return zsH("div", { className: "zs-dsvg", dangerouslySetInnerHTML: { __html: zsRender(p.spec, p.fmt, { logoUrl: u, glyph: p.ctx.glyph }) } });
+  });
+}
+function ZsDesigns(p) {
+  var designs = p.designs, sel = p.sel;
+  var s1 = la.useState("all"), filt = s1[0], setFilt = s1[1];
+  var s2 = la.useState(p.scope || "all"), scope = s2[0], setScope = s2[1];
+  var s3 = la.useState(""), dir = s3[0], setDir = s3[1];
+  var s4 = la.useState(""), busyDl = s4[0], setBusyDl = s4[1];
+  var shown = designs.filter(function (d) { return filt === "all" || d.k === filt; });
+  var nameOf = function (k) { if (k === "all") return "Key visual"; var s = sel.filter(function (x) { return x.k === k; })[0]; return s ? s.name : "Item"; };
+  var cnt = function (k) { return designs.filter(function (d) { return d.k === k; }).length; };
+  async function dl(d, kind) {
+    setBusyDl(d.id + kind);
+    try { await zsExport(d.spec, d.fmt, { logoUrl: await (p.signLogo(d)), glyph: zsDesignCtx(d, p.assets, sel).glyph }, kind, "MINDz-" + nameOf(d.k).replace(/[^\w]+/g, "-") + "-" + d.name.replace(/[^\w]+/g, "-")); }
+    catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); }
+    setBusyDl("");
+  }
+  var scopes = [["all", "Key visual (whole package)"]].concat(sel.map(function (s) { return [s.k, s.name]; }));
+  return zsH("div", { className: "zs-designs", "data-testid": "zs-designs" },
+    zsH("div", { className: "zs-dgen" },
+      zsH("div", { className: "zs-dgen-row" },
+        zsH("label", null, "Design for", zsH("select", { value: scope, onChange: function (e) { setScope(e.target.value); }, "data-testid": "zs-d-scope" }, scopes.map(function (o) { return zsH("option", { key: o[0], value: o[0] }, o[1] + (cnt(o[0]) ? " (" + cnt(o[0]) + ")" : "")); }))),
+        zsH("label", { className: "zs-dgrow" }, "Direction (optional)", zsH("input", { value: dir, placeholder: "e.g. modern, navy and gold, Ramadan feel, bolder type", onChange: function (e) { setDir(e.target.value); }, "data-testid": "zs-d-dir" })),
+        zsH("button", { type: "button", className: "btn btn-primary", disabled: p.busy, onClick: function () { p.onGenerate(scope, { direction: dir }); }, "data-testid": "zs-d-gen" }, p.busy ? "Designing…" : "Generate 6 design options")),
+      zsH("small", { className: "hint" }, "Each option is a real design you can open, edit, download, and star. Starred designs set the direction for the rest of the package.")),
+    p.busy ? zsH("div", { className: "zs-dwait", "data-testid": "zs-d-wait" }, zsH("div", { className: "zs-typing" }, zsH("i"), zsH("i"), zsH("i")), "The art director is working on it…") : null,
+    designs.length ? zsH("div", { className: "zs-chips" }, [["all", "All (" + designs.length + ")"]].concat(scopes.filter(function (o) { return cnt(o[0]); }).map(function (o) { return [o[0], o[1] + " (" + cnt(o[0]) + ")"]; })).map(function (o) { return zsH("button", { key: o[0], type: "button", className: "zs-chip" + (filt === o[0] ? " on" : ""), onClick: function () { setFilt(o[0]); } }, o[1]); })) : null,
+    !designs.length && !p.busy ? zsH("div", { className: "zs-welcome" }, zsH("h2", null, "No designs yet"), zsH("p", null, "Pick what to design and press Generate. You will get 6 different visual options, ready to edit.")) : null,
+    zsH("div", { className: "zs-dgrid" }, shown.map(function (d) {
+      return zsH("div", { key: d.id, className: "zs-dcard" + (d.fav ? " fav" : ""), "data-testid": "zs-dcard" },
+        zsH("button", { type: "button", className: "zs-dthumb", onClick: function () { p.onEdit(d); }, "aria-label": "Open " + d.name }, zsH(ZsDesignSvg, { spec: d.spec, fmt: d.fmt, ctx: zsDesignCtx(d, p.assets, sel) })),
+        zsH("div", { className: "zs-dmeta" }, zsH("b", null, d.name), zsH("small", null, nameOf(d.k) + " · " + (ZS_FMT[d.fmt] || ZS_FMT.land).l + (d.local ? " · starter" : "")), d.idea ? zsH("p", { dir: "auto" }, d.idea) : null),
+        zsH("div", { className: "zs-dact" },
+          zsH("button", { type: "button", className: "btn btn-sm" + (d.fav ? " btn-primary" : ""), onClick: function () { p.onFav(d); }, "aria-pressed": !!d.fav, "data-testid": "zs-d-fav" }, d.fav ? "Chosen" : "Choose"),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { p.onEdit(d); }, "data-testid": "zs-d-edit" }, "Edit"),
+          zsH("button", { type: "button", className: "btn btn-sm", disabled: !!busyDl, onClick: function () { dl(d, "png"); } }, busyDl === d.id + "png" ? "…" : "PNG"),
+          zsH("button", { type: "button", className: "btn btn-sm", disabled: p.busy, onClick: function () { p.onGenerate(d.k, { base: d }); }, title: "Six variations of this design" }, "More like this"),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { p.onDelete(d); }, "aria-label": "Delete design" }, "Delete")));
+    })));
+}
+function ZsDesignEditor(p) {
+  var s1 = la.useState(p.d), d = s1[0], setD = s1[1];
+  var s2 = la.useState(""), busy = s2[0], setBusy = s2[1];
+  var sp = d.spec;
+  var setSp = function (k, v) { setD(function (c) { var n = Object.assign({}, c), s = Object.assign({}, c.spec); s[k] = v; n.spec = s; return n; }); };
+  var setPal = function (i, v) { var pl = sp.palette.slice(); pl[i] = v; setSp("palette", pl); };
+  var logos = p.assets.filter(function (a) { return a.kind === "logo" && (a.item === d.k || a.item === "all"); });
+  var lg = sp.logo || null;
+  var setLogo = function (patch) { setSp("logo", lg ? Object.assign({}, lg, patch) : Object.assign({ id: "", at: "tl", size: 22, plate: false }, patch)); };
+  var ctx = zsDesignCtx(d, p.assets, p.sel);
+  async function dl(kind) {
+    setBusy(kind);
+    try { await zsExport(sp, d.fmt, { logoUrl: await p.signLogo(d), glyph: ctx.glyph }, kind, "MINDz-" + d.name.replace(/[^\w]+/g, "-")); } catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); }
+    setBusy("");
+  }
+  var pals = ["Background", "Text", "Accent", "Accent 2"];
+  return zsH(Ln, { title: "Edit design: " + d.name, onClose: p.onClose, wide: true },
+    zsH("div", { className: "zs-ded", "data-testid": "zs-editor" },
+      zsH("div", { className: "zs-dprev" }, zsH(ZsDesignSvg, { spec: sp, fmt: d.fmt, ctx: ctx }), d.idea ? zsH("p", { className: "hint", dir: "auto" }, d.idea) : null),
+      zsH("div", { className: "zs-form" },
+        zsFld("Headline", zsH("textarea", { rows: 2, dir: "auto", value: sp.headline, onChange: function (e) { setSp("headline", e.target.value); }, "data-testid": "zs-e-headline" })),
+        zsFld("Supporting line", zsH("textarea", { rows: 2, dir: "auto", value: sp.sub, onChange: function (e) { setSp("sub", e.target.value); } })),
+        zsFld("Button / call to action", zsH("input", { dir: "auto", value: sp.cta, onChange: function (e) { setSp("cta", e.target.value); } })),
+        zsH("div", { className: "zs-pal" }, pals.map(function (n, i) { return zsH("label", { key: n }, n, zsH("input", { type: "color", value: sp.palette[i], onChange: function (e) { setPal(i, e.target.value); } })); })),
+        zsH("div", { className: "zs-two" },
+          zsFld("Layout", zsH("select", { value: sp.layout, onChange: function (e) { setSp("layout", e.target.value); }, "data-testid": "zs-e-layout" }, ZS_LAYOUTS.map(function (x) { return zsH("option", { key: x, value: x }, x); }))),
+          zsFld("Pattern", zsH("select", { value: sp.motif, onChange: function (e) { setSp("motif", e.target.value); } }, ZS_MOTIFS.map(function (x) { return zsH("option", { key: x, value: x }, x); })))),
+        zsH("div", { className: "zs-two" },
+          zsFld("Type style", zsH("select", { value: sp.font, onChange: function (e) { setSp("font", e.target.value); } }, [["bold", "Bold sans"], ["serif", "Elegant serif"], ["clean", "Light and clean"]].map(function (x) { return zsH("option", { key: x[0], value: x[0] }, x[1]); }))),
+          zsFld("Format", zsH("select", { value: d.fmt, onChange: function (e) { setD(Object.assign({}, d, { fmt: e.target.value })); } }, Object.keys(ZS_FMT).map(function (x) { return zsH("option", { key: x, value: x }, ZS_FMT[x].l); })))),
+        zsH("label", { className: "zs-check" }, zsH("input", { type: "checkbox", checked: sp.icon, onChange: function (e) { setSp("icon", e.target.checked); } }), "Use the item icon in the pattern"),
+        logos.length ? zsH("div", { className: "zs-form" },
+          zsFld("Logo", zsH("select", { value: lg ? lg.id : "", onChange: function (e) { if (!e.target.value) setSp("logo", null); else setLogo({ id: e.target.value }); }, "data-testid": "zs-e-logo" }, [zsH("option", { key: "n", value: "" }, "No logo")].concat(logos.map(function (a) { return zsH("option", { key: a.id, value: a.id }, a.label); })))),
+          lg && lg.id ? zsH("div", null, zsH("div", { className: "zs-atgrid", role: "group", "aria-label": "Logo position" }, ZS_AT.map(function (o) { return zsH("button", { key: o[0], type: "button", className: lg.at === o[0] ? "on" : "", title: o[1], "aria-label": o[1], onClick: function () { setLogo({ at: o[0] }); } }); })),
+            zsFld("Logo size: " + lg.size + "%", zsH("input", { type: "range", min: 8, max: 60, value: lg.size, onChange: function (e) { setLogo({ size: +e.target.value }); } })),
+            zsH("label", { className: "zs-check" }, zsH("input", { type: "checkbox", checked: lg.plate, onChange: function (e) { setLogo({ plate: e.target.checked }); } }), "White plate behind the logo")) : null)
+          : zsH("p", { className: "hint" }, "Attach a client logo to the brief (or this item) to place it on the design."))),
+    zsH("div", { className: "actions" },
+      zsH("button", { type: "button", className: "btn", onClick: function () { dl("svg"); }, disabled: !!busy }, "SVG"), zsH("button", { type: "button", className: "btn", onClick: function () { dl("png"); }, disabled: !!busy, "data-testid": "zs-e-png" }, busy === "png" ? "Making PNG…" : "Download PNG"),
+      zsH("button", { type: "button", className: "btn", onClick: function () { p.onSave(d); p.onVariations(d); } }, "More like this"),
+      zsH("button", { type: "button", className: "btn", onClick: p.onClose }, "Cancel"), zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { p.onSave(d); }, "data-testid": "zs-e-save" }, "Save")));
 }
 /*ZSTUDIO_END*/
 
