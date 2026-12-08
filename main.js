@@ -4417,6 +4417,7 @@ function ZsRoomBody(p) {
   var gb = la.useState(false), genBusy = gb[0], setGenBusy = gb[1];
   var ed = la.useState(null), editD = ed[0], setEditD = ed[1];
   var scs = la.useState("all"), dScope = scs[0], setDScope = scs[1];
+  var mks = la.useState("all"), mkScope = mks[0], setMkScope = mks[1];
   var endRef = la.useRef(null), timer = la.useRef(null), titleRef = la.useRef(ses.title);
   la.useEffect(function () { if (endRef.current && endRef.current.scrollIntoView) endRef.current.scrollIntoView({ block: "end" }); }, [msgs.length, busy]);
   function save(patch) {
@@ -4442,6 +4443,7 @@ function ZsRoomBody(p) {
     if (dk.length !== designs.length) { var nb2 = Object.assign({}, brief, { designs: dk }); if (!gone.length) { setBrief(nb2); save({ brief: nb2 }); } else { nb2.assets = (brief.assets || []).filter(function (a) { return a.item === "all" || keep[a.item]; }); setBrief(nb2); save({ selection: n, brief: nb2 }); } }
   }
   function setAssets(list) { var nb = Object.assign({}, brief, { assets: list }); setBrief(nb); save({ brief: nb }); }
+  function setMockups(list) { var nb = Object.assign({}, brief, { mockups: list }); setBrief(nb); save({ brief: nb }); }
   function setDesigns(list) { var nb = Object.assign({}, brief, { designs: list }); setBrief(nb); save({ brief: nb }); return nb; }
   async function signLogo(d) { var c = zsDesignCtx(d, assets, sel); return c.logoPath ? await zsSign(c.logoPath) : ""; }
   async function genDesigns(k, extra) {
@@ -4563,6 +4565,7 @@ function ZsRoomBody(p) {
             return zsH("li", { key: s.k }, zsH("span", { className: "zs-mini" }, zsH(ZsRef, { svc: s, color: type.color, cls: "zs-minia" })), zsH("span", { className: "zs-iname" }, s.name),
               zsH("button", { type: "button", className: "zs-ibtn" + (n ? " has" : ""), title: "Attach a logo or reference to this item", onClick: function () { setAttach({ k: s.k, name: s.name }); }, "data-testid": "zs-attach-item" }, n ? "Files " + n : "Attach"),
               zsH("button", { type: "button", className: "zs-ibtn zs-ibtn-d", title: "Generate design options for this item", onClick: function () { genDesigns(s.k, {}); }, disabled: genBusy, "data-testid": "zs-item-design" }, "Design"),
+              zsH("button", { type: "button", className: "zs-ibtn", title: "Put this item on a white 3D mockup", onClick: function () { setMkScope(s.k); setView("mockups"); }, "data-testid": "zs-item-mock" }, "Mockup"),
               zsH("button", { type: "button", className: "zs-ibtn", title: "Ask for written ideas on this item", onClick: function () { setView("chat"); send("Give me ideas for " + s.name + ", consistent with the rest of the package."); }, disabled: busy }, "Ideas"),
               zsH("button", { type: "button", className: "zs-ibtn", "aria-label": "Remove " + s.name, onClick: function () { setSelection(sel.filter(function (x) { return x.k !== s.k; })); } }, "×"));
           })),
@@ -4570,8 +4573,10 @@ function ZsRoomBody(p) {
       zsH("section", { className: "zs-main" },
         zsH("div", { className: "zs-vtabs", role: "tablist" },
           zsH("button", { type: "button", role: "tab", "aria-selected": view === "designs", className: view === "designs" ? "on" : "", onClick: function () { setView("designs"); }, "data-testid": "zs-tab-designs" }, "Designs" + (designs.length ? " (" + designs.length + ")" : "")),
+          zsH("button", { type: "button", role: "tab", "aria-selected": view === "mockups", className: view === "mockups" ? "on" : "", onClick: function () { setView("mockups"); }, "data-testid": "zs-tab-mockups" }, "Mockups" + ((brief.mockups || []).length ? " (" + brief.mockups.length + ")" : "")),
           zsH("button", { type: "button", role: "tab", "aria-selected": view === "chat", className: view === "chat" ? "on" : "", onClick: function () { setView("chat"); }, "data-testid": "zs-tab-chat" }, "Chat & ideas")),
-        view === "designs" ? zsH(ZsDesigns, { designs: designs, sel: sel, assets: assets, scope: dScope, busy: genBusy, toast: p.toast, signLogo: signLogo, onGenerate: genDesigns, onEdit: setEditD, onFav: favDesign, onDelete: delDesign })
+        view === "mockups" ? zsH(ZsMkTab, { mockups: brief.mockups || [], sel: sel, assets: assets, designs: designs, type: type, brief: brief, scope: mkScope, setScope: setMkScope, toast: p.toast, onChange: setMockups })
+        : view === "designs" ? zsH(ZsDesigns, { designs: designs, sel: sel, assets: assets, scope: dScope, busy: genBusy, toast: p.toast, signLogo: signLogo, onGenerate: genDesigns, onEdit: setEditD, onFav: favDesign, onDelete: delDesign })
         : zsH("div", { className: "zs-chat" },
         zsH("div", { className: "zs-log", "data-testid": "zs-log", "aria-live": "polite" },
           !msgs.length ? zsH("div", { className: "zs-welcome" }, zsH("h2", null, "Ready when you are"),
@@ -5022,6 +5027,172 @@ function ZsDesignEditor(p) {
       zsH("button", { type: "button", className: "btn", onClick: p.onClose }, "Cancel"), zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { p.onSave(d); }, "data-testid": "zs-e-save" }, "Save")));
 }
 /*ZSTUDIO_END*/
+
+/* ---------- white 3D mockup templates: every prop is cut out, painted white and ready for new branding ---------- */
+var ZS_MK_T = /*MKDATA*/[{"id":"a_podium","name":"Speaker podium","img":"zs-mockups/a_podium.webp","w":517,"h":839,"tags":["event.podium"],"zones":[{"id":"front","label":"Front panel","quad":[[137.0,147.0],[409.0,171.0],[409.0,245.0],[137.0,223.0]],"role":"logo","ar":3.2}]},{"id":"a_desk","name":"Reception desk with cap","img":"zs-mockups/a_desk.webp","w":674,"h":562,"tags":["event.registration-desk","booth.counter-reception"],"zones":[{"id":"front","label":"Front face","quad":[[39.0,122.0],[439.0,203.0],[425.0,514.0],[87.0,417.0]],"role":"logo","ar":1.25},{"id":"side","label":"Side face","quad":[[440.0,204.0],[629.0,228.0],[539.0,540.0],[425.0,514.0]],"role":"logo","ar":0.9}]},{"id":"a_counter","name":"Cabinet counter","img":"zs-mockups/a_counter.webp","w":666,"h":637,"tags":["event.registration-desk","booth.counter-reception"],"zones":[{"id":"front","label":"Front doors","quad":[[139.0,275.0],[629.0,108.0],[587.0,392.0],[205.0,623.0]],"role":"logo","ar":1.5}]},{"id":"b01","name":"Charcoal stand with arched wall","img":"zs-mockups/b01.webp","w":960,"h":775,"tags":["booth.structure-walls","booth.booth-concept-3d","event.backdrop-photo-wall"],"zones":[{"id":"wall","label":"Back wall","quad":[[301.9,211.8],[717.5,211.8],[717.5,501.8],[301.9,501.8]],"role":"logo","ar":1.9},{"id":"sign1","label":"Plate top","quad":[[455.3,135.6],[603.7,135.6],[603.7,182.1],[455.3,182.1]],"role":"logo","ar":3.1},{"id":"sign2","label":"Plate side","quad":[[81.2,227.6],[239.5,227.6],[239.5,284.0],[81.2,284.0]],"role":"logo","ar":2.8},{"id":"desk","label":"Desk plate","quad":[[656.2,554.2],[853.1,556.2],[853.1,621.5],[656.2,619.5]],"role":"logo","ar":3.0}]},{"id":"b02","name":"Navy corner stand with lightbox","img":"zs-mockups/b02.webp","w":903,"h":780,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.counter-reception"],"zones":[{"id":"light","label":"Lightbox","quad":[[400.0,22.0],[632.0,17.0],[632.0,139.0],[400.0,142.0]],"role":"logo","ar":2.0},{"id":"wall","label":"Back wall","quad":[[370.0,162.0],[748.0,139.0],[748.0,587.0],[370.0,582.0]],"role":"logo","ar":1.0},{"id":"desk","label":"Desk front","quad":[[345.0,467.0],[560.0,472.0],[560.0,717.0],[345.0,677.0]],"role":"logo","ar":0.8},{"id":"side","label":"Side panel","quad":[[245.0,132.0],[320.0,152.0],[320.0,482.0],[245.0,489.0]],"role":"logo","ar":0.3}]},{"id":"b03","name":"Night garden stand with counter","img":"zs-mockups/b03.webp","w":868,"h":860,"tags":["booth.structure-walls","booth.booth-concept-3d"],"zones":[{"id":"sign","label":"Header sign","quad":[[72.0,34.0],[315.0,52.0],[315.0,137.0],[72.0,127.0]],"role":"logo","ar":2.8},{"id":"counter","label":"Counter front","quad":[[64.0,537.0],[322.0,537.0],[322.0,777.0],[64.0,790.0]],"role":"logo","ar":1.1},{"id":"wall","label":"Back wall","quad":[[347.0,232.0],[602.0,232.0],[602.0,667.0],[347.0,667.0]],"role":"logo","ar":0.6},{"id":"wall2","label":"Left bay wall","quad":[[65.0,207.0],[299.0,197.0],[299.0,527.0],[65.0,527.0]],"role":"logo","ar":1.0}]},{"id":"b04","name":"Black and white stand with stools","img":"zs-mockups/b04.webp","w":960,"h":790,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.counter-reception"],"zones":[{"id":"light","label":"Lightbox","quad":[[327.4,22.3],[528.7,29.7],[528.7,154.9],[327.4,150.3]],"role":"logo","ar":1.7},{"id":"wallL","label":"Left wall","quad":[[176.2,164.2],[403.5,170.7],[403.5,525.9],[197.6,419.2]],"role":"logo","ar":0.7},{"id":"wallR","label":"Right wall","quad":[[414.6,173.4],[602.9,192.0],[577.9,516.6],[414.6,528.7]],"role":"logo","ar":0.6},{"id":"desk","label":"Desk band","quad":[[148.4,512.0],[477.7,504.6],[477.7,655.8],[148.4,660.4]],"role":"logo","ar":2.2}]},{"id":"b05","name":"Red frame stand with triangle desk","img":"zs-mockups/b05.webp","w":960,"h":717,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.counter-reception"],"zones":[{"id":"sign","label":"Header sign","quad":[[383.4,-16.8],[607.1,-16.8],[607.1,86.7],[383.4,86.7]],"role":"logo","ar":2.1},{"id":"wall","label":"Back wall","quad":[[240.5,101.5],[736.3,101.5],[718.5,412.0],[265.1,412.0]],"role":"logo","ar":1.3},{"id":"colL","label":"Left column","quad":[[164.6,37.5],[235.6,37.5],[265.1,510.6],[186.3,510.6]],"role":"logo","ar":0.2}]},{"id":"b06","name":"Teal pavilion with V desk","img":"zs-mockups/b06.webp","w":892,"h":821,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.counter-reception"],"zones":[{"id":"wall","label":"Back panel","quad":[[234.0,115.0],[647.0,115.0],[647.0,480.0],[234.0,480.0]],"role":"logo","ar":0.9},{"id":"desk","label":"Desk face","quad":[[397.0,500.0],[587.0,500.0],[587.0,580.0],[397.0,580.0]],"role":"logo","ar":2.4},{"id":"colL","label":"Left pillar","quad":[[90.0,70.0],[155.0,70.0],[155.0,710.0],[90.0,710.0]],"role":"logo","ar":0.1},{"id":"colR","label":"Right pillar","quad":[[737.0,70.0],[802.0,70.0],[802.0,710.0],[737.0,710.0]],"role":"logo","ar":0.1}]},{"id":"b07","name":"Orange stand with canopy","img":"zs-mockups/b07.webp","w":923,"h":769,"tags":["booth.structure-walls","booth.booth-concept-3d","event.backdrop-photo-wall"],"zones":[{"id":"wall","label":"Back wall","quad":[[344.0,169.0],[774.0,151.0],[772.0,519.0],[344.0,489.0]],"role":"logo","ar":1.2},{"id":"fascia","label":"Canopy fascia","quad":[[320.0,116.0],[857.0,54.0],[822.0,139.0],[320.0,159.0]],"role":"logo","ar":5.0},{"id":"desk","label":"Desk front","quad":[[222.0,389.0],[472.0,384.0],[452.0,584.0],[252.0,594.0]],"role":"logo","ar":1.2},{"id":"col","label":"Right column","quad":[[774.0,59.0],[910.0,49.0],[910.0,544.0],[774.0,539.0]],"role":"logo","ar":0.28}]},{"id":"b08","name":"White stand with blue A and totem panel","img":"zs-mockups/b08.webp","w":846,"h":830,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.counter-reception"],"zones":[{"id":"panel","label":"Totem panel","quad":[[618.0,241.0],[818.0,235.0],[820.0,651.0],[618.0,635.0]],"role":"logo","ar":0.5},{"id":"desk","label":"Desk front","quad":[[264.0,463.0],[564.0,465.0],[561.0,733.0],[266.0,711.0]],"role":"logo","ar":0.95},{"id":"wall","label":"Back wall","quad":[[346.0,145.0],[680.0,115.0],[680.0,473.0],[346.0,453.0]],"role":"logo","ar":1.0}]},{"id":"b09","name":"Red frame booth with screen","img":"zs-mockups/b09.webp","w":787,"h":935,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.interactive-screen-touch"],"zones":[{"id":"screen","label":"TV screen","quad":[[308.0,296.0],[419.0,302.0],[419.0,434.0],[308.0,434.0]],"role":"hero","ar":1.7},{"id":"wall","label":"Back wall","quad":[[307.0,178.0],[502.0,216.0],[502.0,516.0],[310.0,516.0]],"role":"logo","ar":0.55},{"id":"col","label":"Left column","quad":[[187.0,116.0],[297.0,116.0],[302.0,796.0],[192.0,786.0]],"role":"logo","ar":0.15}]},{"id":"b10","name":"Purple stand with slanted desk","img":"zs-mockups/b10.webp","w":878,"h":887,"tags":["booth.structure-walls","booth.booth-concept-3d","booth.counter-reception"],"zones":[{"id":"desk","label":"Desk front","quad":[[416.0,498.0],[711.0,448.0],[711.0,748.0],[421.0,766.0]],"role":"logo","ar":1.0},{"id":"colL","label":"Left column","quad":[[81.0,53.0],[211.0,53.0],[211.0,593.0],[81.0,593.0]],"role":"logo","ar":0.3},{"id":"fascia","label":"Roof fascia","quad":[[216.0,60.0],[706.0,86.0],[666.0,168.0],[216.0,158.0]],"role":"logo","ar":5.0}]},{"id":"b11","name":"LED wall stage with desk","img":"zs-mockups/b11.webp","w":756,"h":792,"tags":["event.screen-stand","event.stage","booth.demo-zone-mini-stage","event.backdrop-photo-wall"],"zones":[{"id":"led","label":"LED screen","quad":[[13.0,11.0],[439.0,91.0],[439.0,541.0],[13.0,579.0]],"role":"hero","ar":0.98},{"id":"desk","label":"Desk front","quad":[[429.0,399.0],[669.0,399.0],[669.0,646.0],[429.0,636.0]],"role":"logo","ar":1.0}]},{"id":"b13","name":"Backdrop wall with registration desk","img":"zs-mockups/b13.webp","w":657,"h":631,"tags":["event.backdrop-photo-wall","event.registration-desk"],"zones":[{"id":"wall","label":"Backdrop wall","quad":[[48.0,49.0],[644.0,17.0],[644.0,351.0],[48.0,356.0]],"role":"logo","ar":1.65},{"id":"desk","label":"Desk front","quad":[[18.0,381.0],[516.0,383.0],[494.0,603.0],[34.0,571.0]],"role":"logo","ar":2.4}]},{"id":"b14","name":"Totem with round badge sign","img":"zs-mockups/b14.webp","w":379,"h":670,"tags":["event.signage-wayfinding"],"zones":[{"id":"badge","label":"Round badge","quad":[[122.0,15.0],[252.0,15.0],[252.0,185.0],[122.0,185.0]],"role":"logo","ar":1.0},{"id":"face","label":"Totem face","quad":[[88.0,223.0],[305.0,211.0],[318.0,518.0],[118.0,598.0]],"role":"logo","ar":0.55},{"id":"arrowL","label":"Left arrow","quad":[[40.0,73.0],[105.0,73.0],[105.0,131.0],[40.0,131.0]],"role":"logo","ar":1.0},{"id":"arrowR","label":"Right arrow","quad":[[255.0,73.0],[282.0,73.0],[282.0,141.0],[255.0,141.0]],"role":"logo","ar":0.4}]},{"id":"b16","name":"Angled entrance gate","img":"zs-mockups/b16.webp","w":685,"h":493,"tags":["event.entrance-gate","event.tunnel"],"zones":[{"id":"head","label":"Header band","quad":[[191.0,26.0],[626.0,59.0],[626.0,132.0],[253.0,94.0]],"role":"logo","ar":4.2}]},{"id":"b17","name":"Curved arch with sweeping band","img":"zs-mockups/b17.webp","w":738,"h":468,"tags":["event.entrance-gate","event.tunnel"],"zones":[{"id":"band","label":"Sweeping band","quad":[[429.0,13.0],[714.0,113.0],[629.0,193.0],[349.0,53.0]],"role":"logo","ar":2.4},{"id":"base","label":"Base logo","quad":[[39.0,363.0],[169.0,373.0],[169.0,408.0],[39.0,400.0]],"role":"logo","ar":3.0}]},{"id":"b18","name":"Twin pillar summit gate","img":"zs-mockups/b18.webp","w":521,"h":429,"tags":["event.entrance-gate","event.tunnel"],"zones":[{"id":"head","label":"Header bar","quad":[[229.0,51.0],[434.0,61.0],[434.0,121.0],[229.0,124.0]],"role":"logo","ar":3.3},{"id":"logo","label":"Logo box","quad":[[151.0,8.0],[226.0,8.0],[226.0,121.0],[151.0,121.0]],"role":"logo","ar":0.8}]},{"id":"b19","name":"Triple ring arch","img":"zs-mockups/b19.webp","w":681,"h":557,"tags":["event.entrance-gate","event.tunnel"],"zones":[{"id":"top","label":"Ring crest","quad":[[221.0,22.0],[481.0,20.0],[481.0,82.0],[221.0,87.0]],"role":"logo","ar":3.5}]}];
+var ZS_MK_IMG = {};
+function zsMkLoad(src) {
+  return new Promise(function (res, rej) {
+    var c = ZS_MK_IMG[src]; if (c && c.complete && c.naturalWidth) return res(c);
+    var im = new Image(); im.onload = function () { ZS_MK_IMG[src] = im; res(im); }; im.onerror = function () { rej(new Error("Could not load the template image")); }; im.src = src;
+  });
+}
+function zsMkSvgImg(svg) {
+  return new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error("Could not draw the artwork")); }; im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); });
+}
+function zsMkTri(g, img, s0, s1, s2, d0, d1, d2) {
+  var cx = (d0[0] + d1[0] + d2[0]) / 3, cy = (d0[1] + d1[1] + d2[1]) / 3, ex = function (p) { var dx = p[0] - cx, dy = p[1] - cy, l = Math.sqrt(dx * dx + dy * dy) || 1; return [p[0] + dx / l * 0.7, p[1] + dy / l * 0.7]; };
+  var e0 = ex(d0), e1 = ex(d1), e2 = ex(d2);
+  var u1x = s1[0] - s0[0], u1y = s1[1] - s0[1], u2x = s2[0] - s0[0], u2y = s2[1] - s0[1], det = u1x * u2y - u2x * u1y; if (!det) return;
+  var v1x = d1[0] - d0[0], v1y = d1[1] - d0[1], v2x = d2[0] - d0[0], v2y = d2[1] - d0[1];
+  var a = (v1x * u2y - v2x * u1y) / det, c = (-v1x * u2x + v2x * u1x) / det, b = (v1y * u2y - v2y * u1y) / det, d = (-v1y * u2x + v2y * u1x) / det;
+  g.save(); g.beginPath(); g.moveTo(e0[0], e0[1]); g.lineTo(e1[0], e1[1]); g.lineTo(e2[0], e2[1]); g.closePath(); g.clip();
+  g.transform(a, b, c, d, d0[0] - a * s0[0] - c * s0[1], d0[1] - b * s0[0] - d * s0[1]); g.drawImage(img, 0, 0); g.restore();
+}
+function zsMkWarp(g, img, sw, sh, q, n) {
+  var P = function (u, v) { return [q[0][0] * (1 - u) * (1 - v) + q[1][0] * u * (1 - v) + q[2][0] * u * v + q[3][0] * (1 - u) * v, q[0][1] * (1 - u) * (1 - v) + q[1][1] * u * (1 - v) + q[2][1] * u * v + q[3][1] * (1 - u) * v]; };
+  for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
+    var u0 = i / n, u1 = (i + 1) / n, v0 = j / n, v1 = (j + 1) / n;
+    var s00 = [u0 * sw, v0 * sh], s10 = [u1 * sw, v0 * sh], s11 = [u1 * sw, v1 * sh], s01 = [u0 * sw, v1 * sh];
+    zsMkTri(g, img, s00, s10, s11, P(u0, v0), P(u1, v0), P(u1, v1)); zsMkTri(g, img, s00, s11, s01, P(u0, v0), P(u1, v1), P(u0, v1));
+  }
+}
+async function zsMkDraw(tpl, spec, o) {
+  o = o || {};
+  var base = await zsMkLoad(tpl.img), W = tpl.w, H = tpl.h, cv = o.canvas || document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  var g = cv.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, W, H); g.drawImage(base, 0, 0, W, H);
+  var bd = g.getImageData(0, 0, W, H), d = bd.data, od = new Uint8ClampedArray(d), i, l;
+  if (o.tint && spec.palette) { var tc = zsRgb(zsMix(spec.palette[2], "#ffffff", 0.72)); for (i = 0; i < d.length; i += 4) { d[i] = d[i] * tc[0] / 255; d[i + 1] = d[i + 1] * tc[1] / 255; d[i + 2] = d[i + 2] * tc[2] / 255; } }
+  var logo = ""; if (o.logoUrl && spec.logo) { try { logo = await zsDataUrl(o.logoUrl); } catch (_) { logo = ""; } }
+  var zones = tpl.zones;
+  for (var zi = 0; zi < zones.length; zi++) {
+    var z = zones[zi], ar = z.ar, key = "pnl_" + tpl.id + "_" + z.id;
+    if (!ZS_FMT[key]) ZS_FMT[key] = ar >= 1 ? { l: z.label, w: 1600, h: Math.max(60, Math.round(1600 / ar)) } : { l: z.label, w: Math.max(60, Math.round(1600 * ar)), h: 1600 };
+    var F = ZS_FMT[key], svg = zsRender(spec, key, { logoUrl: logo, glyph: "" }).replace("<svg ", '<svg width="' + F.w + '" height="' + F.h + '" ');
+    var im = await zsMkSvgImg(svg), zc = document.createElement("canvas"); zc.width = W; zc.height = H;
+    var zg = zc.getContext("2d", { willReadFrequently: true }); zsMkWarp(zg, im, F.w, F.h, z.quad, 10);
+    var ad = zg.getImageData(0, 0, W, H).data, hist = new Uint32Array(256), cnt = 0;
+    for (i = 0; i < ad.length; i += 4) if (ad[i + 3] > 200) { l = (od[i] * 0.3 + od[i + 1] * 0.59 + od[i + 2] * 0.11) | 0; hist[l]++; cnt++; }
+    var acc = 0, ref = 255; for (l = 0; l < 256; l++) { acc += hist[l]; if (acc >= cnt * 0.85) { ref = Math.max(l, 120); break; } }
+    for (i = 0; i < ad.length; i += 4) {
+      var a = ad[i + 3] / 255; if (!a || !d[i + 3]) continue;
+      var k = Math.min(1.06, (od[i] * 0.3 + od[i + 1] * 0.59 + od[i + 2] * 0.11) / ref);
+      d[i] = ad[i] * k * a + d[i] * (1 - a); d[i + 1] = ad[i + 1] * k * a + d[i + 1] * (1 - a); d[i + 2] = ad[i + 2] * k * a + d[i + 2] * (1 - a);
+    }
+  }
+  g.putImageData(bd, 0, 0);
+  return cv;
+}
+function zsMkStudio(cv) {
+  var pad = Math.round(Math.max(cv.width, cv.height) * 0.07), W = cv.width + pad * 2, H = cv.height + pad * 2, c = document.createElement("canvas"); c.width = W; c.height = H;
+  var g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#f8f9fb"); gr.addColorStop(1, "#dde1e7"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  try { g.filter = "blur(" + Math.round(pad * 0.35) + "px)"; g.fillStyle = "rgba(20,30,50,.34)"; g.beginPath(); g.ellipse(W / 2, pad + cv.height - 2, cv.width * 0.44, cv.height * 0.035, 0, 0, Math.PI * 2); g.fill(); g.filter = "none"; } catch (_) { /* no blur support */ }
+  g.drawImage(cv, pad, pad); return c;
+}
+async function zsMkExport(tpl, rec, logoUrl, studio, name) {
+  var cv = await zsMkDraw(tpl, rec.spec, { logoUrl: logoUrl, tint: rec.tint }); if (studio) cv = zsMkStudio(cv);
+  var blob = await new Promise(function (res) { cv.toBlob(res, "image/png"); }); if (!blob) throw new Error("Could not make the PNG");
+  zsDownload(name + ".png", blob);
+}
+function ZsMkDraw(p) {
+  var ref = la.useRef(null), s = la.useState(""), err = s[0], setErr = s[1], key = JSON.stringify(p.spec) + "|" + (p.logoUrl || "") + "|" + (p.tint ? 1 : 0) + "|" + p.tpl.id;
+  la.useEffect(function () {
+    var live = true;
+    zsMkDraw(p.tpl, p.spec, { canvas: ref.current, logoUrl: p.logoUrl, tint: p.tint }).then(function () { if (live) setErr(""); }, function (e) { if (live) setErr(zsErr(e)); });
+    return function () { live = false; };
+  }, [key]);
+  return zsH("div", { className: "zs-mkc" }, zsH("canvas", { ref: ref, "data-testid": "zs-mk-canvas" }), err ? zsH("p", { className: "hint" }, err) : null);
+}
+function ZsMkCanvas(p) { return zsH(ZsLogoUrl, { path: p.logoPath }, function (u) { return zsH(ZsMkDraw, { tpl: p.tpl, spec: p.spec, logoUrl: u, tint: p.tint }); }); }
+function zsMkTpl(id) { return ZS_MK_T.filter(function (t) { return t.id === id; })[0]; }
+function ZsMkEditor(p) {
+  var s1 = la.useState(p.rec), r = s1[0], setR = s1[1], s2 = la.useState(""), busy = s2[0], setBusy = s2[1];
+  var tpl = zsMkTpl(r.tpl), sp = r.spec;
+  function up(f) { var ns = Object.assign({}, sp, f); setR(Object.assign({}, r, { spec: ns })); }
+  function setPal(i, v) { var pal = sp.palette.slice(); pal[i] = v; up({ palette: pal }); }
+  async function dl(studio) { setBusy(studio ? "s" : "t"); try { await zsMkExport(tpl, r, p.logoPath ? await zsSign(p.logoPath) : "", studio, "MINDz-mockup-" + tpl.name.replace(/[^\w]+/g, "-") + "-" + r.name.replace(/[^\w]+/g, "-")); } catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); } setBusy(""); }
+  var palNames = ["Background", "Text", "Accent", "Accent 2"];
+  return zsH(Ln, { title: "Edit mockup · " + tpl.name, onClose: p.onClose, wide: true },
+    zsH("div", { className: "zs-ded" },
+      zsH("div", { className: "zs-dprev" }, zsH("div", { className: "zs-mkstage" }, zsH(ZsMkCanvas, { tpl: tpl, spec: sp, logoPath: sp.logo ? p.logoPath : "", tint: r.tint }))),
+      zsH("div", { className: "zs-mkf" },
+        zsFld("Headline", zsH("input", { value: sp.headline, dir: "auto", onChange: function (e) { up({ headline: e.target.value }); }, "data-testid": "zs-mk-headline" })),
+        zsFld("Sub line", zsH("input", { value: sp.sub, dir: "auto", onChange: function (e) { up({ sub: e.target.value }); } })),
+        zsFld("Button / extra line", zsH("input", { value: sp.cta, dir: "auto", onChange: function (e) { up({ cta: e.target.value }); } })),
+        zsH("div", { className: "zs-pal" }, sp.palette.map(function (c, i) { return zsH("label", { key: i, className: "zs-pc" }, zsH("input", { type: "color", value: c, onChange: function (e) { setPal(i, e.target.value); } }), zsH("span", null, palNames[i])); })),
+        zsH("div", { className: "zs-two" },
+          zsFld("Layout", zsH("select", { value: sp.layout, onChange: function (e) { up({ layout: e.target.value }); } }, ZS_LAYOUTS.map(function (x) { return zsH("option", { key: x, value: x }, x); }))),
+          zsFld("Pattern", zsH("select", { value: sp.motif, onChange: function (e) { up({ motif: e.target.value }); } }, ZS_MOTIFS.map(function (x) { return zsH("option", { key: x, value: x }, x); })))),
+        p.logoId ? zsH("label", { className: "zs-mkchk" }, zsH("input", { type: "checkbox", checked: !!sp.logo, onChange: function (e) { up({ logo: e.target.checked ? { id: p.logoId, at: "tl", size: 20, plate: false } : null }); } }), " Show the client logo on the panels") : zsH("p", { className: "hint" }, "Add a client logo to the brief to place it on the panels."),
+        zsH("label", { className: "zs-mkchk" }, zsH("input", { type: "checkbox", checked: !!r.tint, onChange: function (e) { setR(Object.assign({}, r, { tint: e.target.checked })); }, "data-testid": "zs-mk-tint" }), " Tint the structure with the accent colour (otherwise it stays white)"))),
+    zsH("div", { className: "zs-actions" },
+      zsH("button", { type: "button", className: "btn", onClick: function () { dl(true); }, disabled: !!busy }, busy === "s" ? "Preparing…" : "PNG on studio"), zsH("button", { type: "button", className: "btn", onClick: function () { dl(false); }, disabled: !!busy }, "PNG transparent"),
+      zsH("button", { type: "button", className: "btn", onClick: p.onClose }, "Cancel"), zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { p.onSave(r); }, "data-testid": "zs-mk-save" }, "Save")));
+}
+function ZsMkTab(p) {
+  var sel = p.sel, mockups = p.mockups || [], assets = p.assets || [];
+  var s1 = la.useState(false), all = s1[0], setAll = s1[1], s2 = la.useState(null), edit = s2[0], setEdit = s2[1], s3 = la.useState("auto"), src = s3[0], setSrc = s3[1], s4 = la.useState(""), busyDl = s4[0], setBusyDl = s4[1];
+  var scope = p.scope, setScope = p.setScope;
+  var logoA = assets.filter(function (a) { return a.kind === "logo" && (a.item === scope || a.item === "all"); })[0] || assets.filter(function (a) { return a.kind === "logo"; })[0];
+  var logoPath = logoA ? logoA.path : "";
+  var selKeys = {}; sel.forEach(function (s) { selKeys[s.k] = 1; });
+  var tpls = ZS_MK_T.filter(function (t) { return all || scope === "all" || t.tags.indexOf(scope) >= 0; });
+  tpls = tpls.slice().sort(function (x, y) { var fx = x.tags.some(function (k) { return scope === "all" ? selKeys[k] : k === scope; }) ? 0 : 1, fy = y.tags.some(function (k) { return scope === "all" ? selKeys[k] : k === scope; }) ? 0 : 1; return fx - fy; });
+  var fitCount = tpls.length;
+  if (!tpls.length) tpls = ZS_MK_T;
+  var shown = mockups.filter(function (m) { return scope === "all" || m.k === scope; });
+  var nameOf = function (k) { if (k === "all") return "Whole brief"; var s = sel.filter(function (x) { return x.k === k; })[0]; return s ? s.name : "Item"; };
+  function specsFor(count) {
+    var pool = (p.designs || []).filter(function (d) { return scope === "all" || d.k === scope || d.k === "all"; });
+    pool.sort(function (a, b) { return (b.fav ? 1 : 0) - (a.fav ? 1 : 0); });
+    var out = [];
+    if (src !== "auto") { var one = (p.designs || []).filter(function (d) { return d.id === src; })[0]; if (one) return [{ name: one.name, spec: one.spec }]; }
+    pool.slice(0, count).forEach(function (d) { out.push({ name: d.name, spec: d.spec }); });
+    if (out.length < count) {
+      var cols = []; assets.forEach(function (a) { (a.colors || []).forEach(function (c) { if (cols.indexOf(c) < 0) cols.push(c); }); });
+      var item = scope === "all" ? null : sel.filter(function (x) { return x.k === scope; })[0] || null;
+      zsLocalDesigns({ count: count - out.length, base: p.type.color, colors: cols, brief: p.brief, item: item, typeName: p.type.name }).forEach(function (o, i) { out.push({ name: o.name, spec: zsNormSpec(o, p.type.color, i + out.length) }); });
+    }
+    return out;
+  }
+  function make(tpl) {
+    var stamp = Date.now(), list = specsFor(6).map(function (o, i) {
+      var sp = JSON.parse(JSON.stringify(o.spec)); if (logoA && !sp.logo) sp.logo = { id: logoA.id, at: "tl", size: 20, plate: false };
+      return { id: "m" + stamp.toString(36) + i, tpl: tpl.id, k: scope, name: o.name, spec: sp, fav: false, tint: false, ts: stamp };
+    });
+    var next = list.concat(mockups); while (next.length > 36) { var di = -1; for (var q = next.length - 1; q >= 0; q--) if (!next[q].fav) { di = q; break; } if (di < 0) break; next.splice(di, 1); }
+    p.onChange(next); p.toast.push("success", list.length + " mockup option" + (list.length === 1 ? "" : "s") + " made on “" + tpl.name + "”");
+  }
+  async function dl(m, studio) {
+    setBusyDl(m.id + studio); try { await zsMkExport(zsMkTpl(m.tpl), m, logoPath ? await zsSign(logoPath) : "", studio, "MINDz-mockup-" + nameOf(m.k).replace(/[^\w]+/g, "-") + "-" + m.name.replace(/[^\w]+/g, "-")); } catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); } setBusyDl("");
+  }
+  return zsH("div", { className: "zs-mk", "data-testid": "zs-mk" },
+    zsH("div", { className: "zs-mkbar" },
+      zsH("label", null, "For ", zsH("select", { value: scope, onChange: function (e) { setScope(e.target.value); }, "data-testid": "zs-mk-scope" }, [zsH("option", { key: "all", value: "all" }, "Whole brief")].concat(sel.map(function (s) { return zsH("option", { key: s.k, value: s.k }, s.name); })))),
+      zsH("label", null, "Artwork ", zsH("select", { value: src, onChange: function (e) { setSrc(e.target.value); } }, [zsH("option", { key: "a", value: "auto" }, "Auto: my designs, then brief colours")].concat((p.designs || []).slice(0, 24).map(function (d) { return zsH("option", { key: d.id, value: d.id }, (d.fav ? "★ " : "") + d.name); })))),
+      zsH("label", { className: "zs-mkchk" }, zsH("input", { type: "checkbox", checked: all, onChange: function (e) { setAll(e.target.checked); } }), " Show all templates")),
+    zsH("p", { className: "hint" }, "White 3D templates cut from real stands, desks, podiums and gates. Pick one and the brief's logo and colours go on it automatically." + (!fitCount && !all ? " No template is tagged for this item yet, so all are shown." : "")),
+    zsH("div", { className: "zs-tgrid", "data-testid": "zs-mk-tpls" }, tpls.map(function (t) {
+      return zsH("div", { key: t.id, className: "zs-tcard" }, zsH("div", { className: "zs-tth" }, zsH("img", { src: t.img, alt: t.name, loading: "lazy" })),
+        zsH("div", { className: "zs-tnm" }, t.name), zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { make(t); }, "data-testid": "zs-mk-make" }, "Make options"));
+    })),
+    zsH("h3", { className: "zs-mkh" }, "Your mockups" + (shown.length ? " (" + shown.length + ")" : "")),
+    !shown.length ? zsH("p", { className: "hint" }, "Nothing yet. Press “Make options” on a template above.") :
+    zsH("div", { className: "zs-dgrid", "data-testid": "zs-mk-grid" }, shown.map(function (m) {
+      var tpl = zsMkTpl(m.tpl); if (!tpl) return null;
+      return zsH("div", { key: m.id, className: "zs-dcard" + (m.fav ? " fav" : "") },
+        zsH("div", { className: "zs-mkstage" }, zsH(ZsMkCanvas, { tpl: tpl, spec: m.spec, logoPath: m.spec.logo ? logoPath : "", tint: m.tint })),
+        zsH("div", { className: "zs-dmeta" }, zsH("b", null, tpl.name), zsH("span", null, m.name + " · " + nameOf(m.k))),
+        zsH("div", { className: "zs-dact" },
+          zsH("button", { type: "button", className: "btn btn-sm" + (m.fav ? " btn-primary" : ""), onClick: function () { p.onChange(mockups.map(function (x) { return x.id === m.id ? Object.assign({}, x, { fav: !x.fav }) : x; })); } }, m.fav ? "★ Chosen" : "☆ Choose"),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { setEdit(m); }, "data-testid": "zs-mk-edit" }, "Edit"),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { dl(m, true); }, disabled: busyDl === m.id + true }, "PNG"),
+          zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete", onClick: function () { p.onChange(mockups.filter(function (x) { return x.id !== m.id; })); } }, "×")));
+    })),
+    edit ? zsH(ZsMkEditor, { rec: edit, logoPath: logoPath, logoId: logoA ? logoA.id : "", toast: p.toast, onClose: function () { setEdit(null); }, onSave: function (r) { p.onChange(mockups.map(function (x) { return x.id === r.id ? r : x; })); setEdit(null); } }) : null);
+}
+/*ZSMK_END*/
 
 /*OPSN_START*/
 /* Transactions -> optional notification to the Operations Manager (module ops_notify). Uses RPC notify_ops_payment, which builds the text from the figures and posts a bell + push notification. */
