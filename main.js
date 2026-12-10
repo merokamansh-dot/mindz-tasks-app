@@ -234,7 +234,6 @@ var ccx_PERMS = [
   { k: "ops_notify", label: "Payments sent", desc: "Gets the “Payment made” alert when the Director presses Notify Ops on a payment" },
   { k: "n_orders", label: "Purchase & supply orders", desc: "Gets orders sent for approval, payments recorded on an order, cancellations and returned items" },
   { k: "n_digest", label: "Daily team digest", desc: "Gets the 6 AM summary of the whole team (overdue tasks, follow-ups, quotations, briefs)" },
-  { k: "sop_edit", label: "SOP Editor", desc: "Can edit SOPs, their timelines and the service links (Directors always can)" },
   { k: "zstudio_edit", label: "MINZy Studio Editor", desc: "Can manage MINZy Studio: items, reference photos, clients, logos and what the bot knows (Directors always can)" },
   { k: "hr_admin", label: "HR Admin", desc: "Administers the HR Suite (leaves, records, requests)" },
   { k: "pricing", label: "Pricing", desc: "Sees and edits ALL pricing sheets (Directors always can)" },
@@ -261,7 +260,7 @@ var ccx_PRESETS = [
   { k: "member", label: "Standard — all tabs", mods: [], desc: "Briefs, CRM, Expenses, HR (no Pricing)" },
   { k: "sales", label: "Sales Account Manager", mods: ["sales_am"], desc: "Briefs (own), CRM, own Sales deals, Expenses, HR" },
   { k: "sales_nocrm", label: "Sales AM (no CRM)", mods: ["sales_am", "no_crm"], desc: "Briefs (own), own Sales deals, Expenses, HR" },
-  { k: "ops", label: "Operations", mods: ["directory", "no_crm", "pricing", "sop_edit"], desc: "Standard + Directory, Pricing and SOP editing, without CRM" },
+  { k: "ops", label: "Operations", mods: ["directory", "no_crm", "pricing"], desc: "Standard + Directory and Pricing, without CRM" },
   { k: "restricted", label: "Restricted (Briefs, Expenses, HR)", mods: ["restricted_nav", "no_crm"], desc: "Only Briefs, Expenses and HR" },
   { k: "commercial", label: "Commercial (Pricing + Quotes + Rate Card)", mods: ["pricing", "quotations", "ratecard"], desc: "Standard + Pricing, Quotations and Rate Card" },
 ];
