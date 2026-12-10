@@ -3,7 +3,7 @@
 // so Z CLOUD opens straight away even on a slow connection. The newest release is still checked every time (up to 1.5 s wait);
 // if the check is slow, the remembered release runs now and the new one is fetched in the background for the next open.
 (function () {
-  var C = window.__MINDZ_CONFIG || {}, done = false, KEY = 'mindz_last_release', WAIT = 1500
+  var C = window.__MINDZ_CONFIG || {}, done = false, KEY = 'mindz_last_release', WAIT = 2500
   function css(href) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l) }
   function js(src, onerr) { var s = document.createElement('script'); s.src = src; if (onerr) s.onerror = onerr; document.body.appendChild(s) }
   function bundled(why) { if (done) return; done = true; window.__MINDZ_RELEASE = 'bundled'; try { console.info('MINDz: bundled app (' + why + ')') } catch (e) {} css('main.css'); js('main.js') }
@@ -33,6 +33,19 @@
     })
   }
   try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function () {}) } catch (e) {}
+  // a newer release was downloaded in the background: offer to switch now instead of waiting for the next open
+  function notice() {
+    try {
+      if (document.getElementById('zc-upd')) return
+      var d = document.createElement('div'); d.id = 'zc-upd'; d.setAttribute('role', 'status')
+      d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:12px;align-items:center;background:#0D5FB3;color:#fff;font:600 14px/1.3 system-ui,Segoe UI,sans-serif;padding:10px 12px 10px 16px;border-radius:999px;box-shadow:0 6px 24px rgba(2,15,34,.35);max-width:92vw'
+      var t = document.createElement('span'); t.textContent = 'A new version of Z Cloud is ready'
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Update now'
+      b.style.cssText = 'border:0;border-radius:999px;background:#FCFF59;color:#020F22;font:700 13px system-ui,Segoe UI,sans-serif;padding:7px 14px;cursor:pointer'
+      b.onclick = function () { location.reload() }
+      d.appendChild(t); d.appendChild(b); document.body.appendChild(d)
+    } catch (e) {}
+  }
   function tryAll(list) {
     return list.reduce(function (p, rel) { return p.catch(function () { return start(rel) }) }, Promise.reject(new Error('start'))).catch(function (e) { bundled(String(e && e.message || e)) })
   }
@@ -53,7 +66,7 @@
       if (rel) return tryAll(rel.version === last.version ? [rel] : [rel, last])
       return tryAll([last]).then(function () {
         // slow check: fetch the new release in the background so the next open is current
-        fresh.then(function (nrel) { if (nrel.version !== last.version) files(nrel).then(function () { saveLast(nrel) }, function () {}) }, function () {})
+        fresh.then(function (nrel) { if (nrel.version !== last.version) files(nrel).then(function () { saveLast(nrel); notice() }, function () {}) }, function () {})
       })
     })
   } catch (e) { bundled('error') }
