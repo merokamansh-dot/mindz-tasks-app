@@ -7706,7 +7706,7 @@ function zwxFetch() {
   });
 }
 function zwxTime(tz, now) {
-  try { var t = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(now), d = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(now), h = +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hour12: false }).format(now) % 24; return { t: t, d: d, night: h < 6 || h >= 18 }; } catch (_) { return { t: "--:--", d: "", night: false }; }
+  try { var t = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(now).toUpperCase(), d = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(now), h = +new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", hour12: false }).format(now) % 24; return { t: t, d: d, night: h < 6 || h >= 18 }; } catch (_) { return { t: "--:--", d: "", night: false }; }
 }
 function zwxDay(iso) { try { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-GB", { weekday: "short" }); } catch (_) { return iso; } }
 function ZsWx() {
