@@ -5155,10 +5155,12 @@ var ZV_MUSIC_SOURCES = [
 
 /* ---------- styles (injected once) ---------- */
 var ZV_CSS = [
-  ".zv{--zv-acc:#FCFF59}",
+  ".zv{--zv-acc:#FCFF59}.zv *,.zv *::before,.zv *::after{box-sizing:border-box}",
   ".zv-hero{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center;background:#000;color:#fff;border-radius:14px;padding:22px 24px;margin:10px 0 18px;overflow:hidden;position:relative}",
   ".zv-hero h2{margin:0 0 6px;font-size:1.45rem;line-height:1.2}.zv-hero p{margin:0;color:#dfd9c8}.zv-hero .zv-y{color:#FCFF59}",
-  ".zv-hero-art{display:flex;gap:8px;justify-content:flex-end}.zv-hero-art span{display:block;border-radius:10px;background:#FCFF59}",
+  ".zv-hero-art{display:flex;gap:10px;justify-content:flex-end;align-items:flex-end}.zv-hero-art canvas{display:block;border-radius:8px;width:86px;height:auto;border:1px solid rgba(255,255,255,.28)}",
+  "@media (max-width:760px){.zv-hero{grid-template-columns:1fr;padding:16px 16px 14px;gap:12px}.zv-hero h2{font-size:1.2rem}.zv-hero p{font-size:.92rem}.zv-hero-art{justify-content:flex-start}.zv-hero-art canvas{width:70px}}",
+  "@media (max-width:760px){.zv-tgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.zv-tcard b{font-size:.86rem}.zv-tcard small{font-size:.74rem}.zv-plist,.zv-lib{grid-template-columns:repeat(2,minmax(0,1fr))}.zv-panel{padding:10px}.zv-canvaswrap{padding:6px}.zv-dialog{padding:14px}}",
   ".zv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px}.zv-tabs a,.zv-tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font-weight:600;font-size:.88rem;cursor:pointer;text-decoration:none}",
   ".zv-tabs .on{background:var(--ink);color:var(--card);border-color:var(--ink)}",
   ".zv-tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:20px}",
@@ -6355,20 +6357,35 @@ function ZvAI(p) {
 }
 
 /* ---------- hub: create / library / music / AI requests ---------- */
+function ZvHeroArt() {
+  var refs = [la.useRef(null), la.useRef(null), la.useRef(null)];
+  la.useEffect(function () {
+    var live = true, specs = [
+      { format: "story", theme: "black", lang: "en", scenes: [zvScene("hook", { title: "Stop the\n*scroll.*", kicker: "MINDz" })] },
+      { format: "story", theme: "yellow", lang: "en", scenes: [zvScene("stat", { num: "120+", label: "events" })] },
+      { format: "story", theme: "navy", lang: "en", scenes: [zvScene("logo", { line: "" })] }
+    ];
+    specs.forEach(function (sp, i) {
+      zvLoadRes(sp).then(function (res) { var cv = refs[i].current; if (!live || !cv) return; var ctx = cv.getContext("2d"), sc = cv.width / 1080; ctx.setTransform(sc, 0, 0, sc, 0, 0); zvDrawFrame(ctx, sp, 1.5, 1080, 1920, res); ctx.setTransform(1, 0, 0, 1, 0, 0); });
+    });
+    return function () { live = false; };
+  }, []);
+  return zvH("div", { className: "zv-hero-art", "aria-hidden": "true" }, refs.map(function (r, i) { return zvH("canvas", { key: i, ref: r, width: 216, height: 384 }); }));
+}
 function ZvTplThumb(p) {
   var ref = la.useRef(null);
   la.useEffect(function () {
     var live = true, spec = zvNewSpec(p.tpl, p.fmt, p.lang), F = ZV_FMT[p.fmt];
     if (p.tpl.slideshow || p.tpl.clip) spec.scenes = [zvScene("hook", { title: p.lang === "ar" ? (p.tpl.clip ? "عدّل *فيديو*" : "صورك على *الإيقاع*") : (p.tpl.clip ? "Edit a *clip*" : "Photos on *the beat*") })].concat(spec.scenes);
     zvLoadRes(spec).then(function (res) {
-      var cv = ref.current; if (!live || !cv) return; var ctx = cv.getContext("2d"), cw = cv.width, ch = cv.height, sc = Math.max(cw / F.w, ch / F.h);
+      var cv = ref.current; if (!live || !cv) return; var ctx = cv.getContext("2d"), cw = cv.width, ch = cv.height, sc = F.w > F.h ? Math.min(cw / F.w, ch / F.h) : Math.max(cw / F.w, ch / F.h);
       ctx.fillStyle = "#1c1c1e"; ctx.fillRect(0, 0, cw, ch);
       ctx.save(); ctx.translate((cw - F.w * sc) / 2, (ch - F.h * sc) / 2); ctx.scale(sc, sc); ctx.beginPath(); ctx.rect(0, 0, F.w, F.h); ctx.clip();
       zvDrawFrame(ctx, spec, Math.min(1.2, +spec.scenes[0].dur - 0.1), F.w, F.h, res); ctx.restore();
     });
     return function () { live = false; };
   }, [p.tpl.key, p.fmt, p.lang]);
-  return zvH("canvas", { ref: ref, width: 320, height: 200, style: { width: "100%", height: "auto", display: "block" } });
+  return zvH("canvas", { ref: ref, width: 240, height: 300, style: { width: "100%", height: "auto", display: "block", aspectRatio: "4/5" } });
 }
 function ZvCreate(p) {
   var s1 = la.useState("en"), lang = s1[0], setLang = s1[1], s2 = la.useState("story"), fmt = s2[0], setFmt = s2[1], s3 = la.useState(null), list = s3[0], setList = s3[1], s4 = la.useState(null), pick = s4[0], setPick = s4[1], s5 = la.useState(false), busy = s5[0], setBusy = s5[1];
@@ -6389,10 +6406,10 @@ function ZvCreate(p) {
     zvH("section", { className: "zv-hero" },
       zvH("div", null, zvH("h2", null, "Make MINDz videos in ", zvH("span", { className: "zv-y" }, "minutes"), ", on brand every time."),
         zvH("p", null, "Pick a template, drop in photos, clips and a modern track, and export every size you need. Colours, fonts and the official logo are locked to the MINDz guidelines.")),
-      zvH("div", { className: "zv-hero-art", "aria-hidden": "true" }, zvH("span", { style: { width: 54, height: 96 } }), zvH("span", { style: { width: 76, height: 96, background: "#DFD9C8" } }), zvH("span", { style: { width: 96, height: 96, background: "#fff" } }))),
-    zvH("div", { className: "zv-row", style: { marginBottom: 12 } },
-      zvH("span", { className: "hint" }, "Language"), zvChips(lang, setLang, [["en", "English"], ["ar", "العربية"]]),
-      zvH("span", { className: "hint", style: { marginLeft: 12 } }, "Size"), zvChips(fmt, setFmt, ZV_FMT_ORDER.map(function (k) { return [k, ZV_FMT[k].s]; }))),
+      zvH(ZvHeroArt, null)),
+    zvH("div", { className: "zv-row", style: { marginBottom: 12, gap: "10px 22px" } },
+      zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Language"), zvChips(lang, setLang, [["en", "English"], ["ar", "العربية"]])),
+      zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Size"), zvChips(fmt, setFmt, ZV_FMT_ORDER.map(function (k) { return [k, ZV_FMT[k].s]; })))),
     zvH("div", { className: "zv-tgrid" }, ZV_TEMPLATES.map(function (tpl) {
       return zvH("button", { type: "button", key: tpl.key, className: "zv-tcard", disabled: busy, onClick: function () { choose(tpl); } },
         zvH(ZvTplThumb, { tpl: tpl, fmt: fmt, lang: lang }), zvH("b", null, tpl.l), zvH("small", null, tpl.d));
@@ -6449,7 +6466,7 @@ function ZvBanner() {
   return zsH("a", { href: "#/studio/video", className: "zv-hero", style: { textDecoration: "none", display: "grid" }, "data-testid": "zv-banner" },
     zsH("div", null, zsH("h2", null, "New: the ", zsH("span", { className: "zv-y" }, "Video Hub")),
       zsH("p", null, "Make and edit MINDz videos on brand: templates, your photos and clips, modern music, captions, and export in every size.")),
-    zsH("div", { className: "zv-hero-art", "aria-hidden": "true" }, zsH("span", { style: { width: 54, height: 96 } }), zsH("span", { style: { width: 76, height: 96, background: "#DFD9C8" } }), zsH("span", { style: { width: 96, height: 96, background: "#fff" } })));
+    zsH(ZvHeroArt, null));
 }
 /*ZVIDEO_END*/
 
