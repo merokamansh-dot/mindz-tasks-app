@@ -1,0 +1,38 @@
+# Keeps weather.json on GitHub Pages fresh for the Z CLOUD home strip.
+# The Android app's built-in page can only reach Z Cloud and github.io, so it reads this copy.
+# Free: one small request to Open-Meteo per hour, no key.
+name: weather
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/weather.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: weather
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch weather for Cairo, Dubai and Riyadh
+        run: |
+          set -euo pipefail
+          URL='https://api.open-meteo.com/v1/forecast?latitude=30.0444,25.2048,24.7136&longitude=31.2357,55.2708,46.6753&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5'
+          curl -fsS --retry 3 --max-time 30 "$URL" -o new.json
+          jq -e 'type == "array" and length == 3 and (.[0].current.temperature_2m != null)' new.json > /dev/null
+          jq -c . new.json > weather.json && rm new.json
+      - name: Publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add weather.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Weather update"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          exit 1
