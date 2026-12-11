@@ -7711,9 +7711,10 @@ function zwxTime(tz, now) {
 function zwxDay(iso) { try { var p = iso.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString("en-GB", { weekday: "short" }); } catch (_) { return iso; } }
 function ZsWx() {
   var s1 = la.useState(function () { return Date.now(); }), now = s1[0], setNow = s1[1], s2 = la.useState(zwxLoad), wx = s2[0], setWx = s2[1], s3 = la.useState(""), err = s3[0], setErr = s3[1], s4 = la.useState(false), open = s4[0], setOpen = s4[1];
-  la.useEffect(function () { var id = setInterval(function () { setNow(Date.now()); }, 15000); return function () { clearInterval(id); }; }, []);
-  function load(force) { if (!force && wx && Date.now() - wx.at < ZWX_TTL) return Promise.resolve(); setErr(""); return zwxFetch().then(setWx).catch(function () { setErr(wx ? "Showing the last saved weather." : "Weather is unavailable right now."); }); }
-  la.useEffect(function () { load(false); var id = setInterval(function () { load(true); }, ZWX_TTL); return function () { clearInterval(id); }; }, []);
+  var wxRef = la.useRef(wx); wxRef.current = wx;
+  la.useEffect(function () { var tick = function () { setNow(Date.now()); }, id = setInterval(tick, 1000), wake = function () { if (document.visibilityState === "visible") { tick(); try { if (!wxRef.current || Date.now() - wxRef.current.at >= ZWX_TTL) load(true); } catch (_) {} } }; document.addEventListener("visibilitychange", wake); window.addEventListener("focus", wake); window.addEventListener("pageshow", wake); return function () { clearInterval(id); document.removeEventListener("visibilitychange", wake); window.removeEventListener("focus", wake); window.removeEventListener("pageshow", wake); }; }, []);
+  function load(force) { var cur = wxRef.current; if (!force && cur && Date.now() - cur.at < ZWX_TTL) return Promise.resolve(); if (load.busy) return load.busy; setErr(""); load.busy = zwxFetch().then(function (o) { setWx(o); setErr(""); }).catch(function () { setErr(wxRef.current ? "Showing the last saved weather." : "Weather is unavailable right now."); }).then(function () { load.busy = null; }); return load.busy; }
+  la.useEffect(function () { load(false); var id = setInterval(function () { load(false); }, 60000); return function () { clearInterval(id); }; }, []);
   var nd = new Date(now);
   return zsH("section", { className: "zwx", "data-testid": "zwx", "aria-label": "Time and weather in Egypt, UAE and Saudi Arabia" },
     zsH("div", { className: "zwx-row" },
