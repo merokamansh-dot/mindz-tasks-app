@@ -4178,7 +4178,7 @@ function zsFld(label, node, hint) { return zsH("label", null, label, node, hint 
 
 /* ---------- routing ---------- */
 function zsHash() {
-  var m = /^#\/studio(?:\/(new|s|manage|insp))?(?:\/([\w-]+))?/.exec(window.location.hash || "");
+  var m = /^#\/studio(?:\/(new|s|manage|insp|video))?(?:\/([\w-]+))?/.exec(window.location.hash || "");
   return m ? { view: m[1] || "home", id: m[2] || "" } : { view: "home", id: "" };
 }
 function zsGo(view, id) { window.location.hash = "#/studio" + (view && view !== "home" ? "/" + view + (id ? "/" + id : "") : ""); }
@@ -4198,6 +4198,7 @@ function ZsTab() {
   if (!cat.loaded) main = zsH("p", { className: "hint" }, "Loading MINZy Studio…");
   else if (route.view === "new") main = zsH(ZsPick, { key: route.id, typeKey: route.id, cat: cat, ws: ws, canEdit: canEdit, toast: toast });
   else if (route.view === "s") main = zsH(ZsRoom, { key: route.id, id: route.id, cat: cat, ws: ws, canEdit: canEdit, toast: toast });
+  else if (route.view === "video") main = zsH(ZvHub, { id: route.id, ws: ws, canEdit: canEdit, toast: toast });
   else if (route.view === "insp") main = zsH(ZsInsp, { ws: ws, canEdit: canEdit, toast: toast });
   else if (route.view === "manage") main = canEdit ? zsH(ZsManage, { cat: cat, ws: ws, toast: toast, sub: route.id }) : zsH("p", { className: "hint" }, "Only the Director and people with MINZy Studio access can manage this. ", zsH("a", { href: "#/studio" }, "Back to MINZy Studio"));
   else main = zsH(ZsHome, { cat: cat, ws: ws, canEdit: canEdit });
@@ -4219,11 +4220,12 @@ function ZsHome(p) {
   var when = function (iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + zmP2(d.getHours()) + ":" + zmP2(d.getMinutes()); };
   return zsH("div", { className: "zs-home" },
     zsH("div", { className: "page-head" }, zsH(Zu, { title: "MINZy Studio", pose: "wave" }),
-      zsH("div", { className: "sop-headbtn" }, zsH("a", { className: "btn btn-sm", href: "#/studio/insp", "data-testid": "zs-insp-link" }, "Inspiration"), p.canEdit ? zsH("a", { className: "btn btn-sm", href: "#/studio/manage", "data-testid": "zs-manage" }, "Manage MINZy Studio") : null)),
+      zsH("div", { className: "sop-headbtn" }, zsH("a", { className: "btn btn-sm btn-primary", href: "#/studio/video", "data-testid": "zv-link" }, "Video Hub"), zsH("a", { className: "btn btn-sm", href: "#/studio/insp", "data-testid": "zs-insp-link" }, "Inspiration"), p.canEdit ? zsH("a", { className: "btn btn-sm", href: "#/studio/manage", "data-testid": "zs-manage" }, "Manage MINZy Studio") : null)),
     zsH("section", { className: "zs-hero" },
       zsH("div", null, zsH("h2", null, "Brainstorm any brief with MINZy, the MINDz bot that knows our work"),
         zsH("p", null, "Pick what you are working on, choose the services and collaterals you need, see a reference for each, then think it through with MINZy. It knows our scope of work, production types and clients.")),
       zsH("ol", { className: "zs-steps" }, zsH("li", null, zsH("b", null, "1"), "Choose the brief"), zsH("li", null, zsH("b", null, "2"), "Pick the items"), zsH("li", null, zsH("b", null, "3"), "Brainstorm and export"))),
+    zsH(ZvBanner, null),
     zsH("h3", null, "What are you working on?"),
     zsH("div", { className: "zs-types" }, types.map(function (t) {
       return zsH("a", { key: t.key, className: "zs-type", href: "#/studio/new/" + t.key, "data-testid": "zs-type-" + t.key },
@@ -5091,6 +5093,1366 @@ function ZsDesignEditor(p) {
       zsH("button", { type: "button", className: "btn", onClick: function () { p.onSave(d); p.onVariations(d); } }, "More like this"),
       zsH("button", { type: "button", className: "btn", onClick: p.onClose }, "Cancel"), zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { p.onSave(d); }, "data-testid": "zs-e-save" }, "Save")));
 }
+/*ZVIDEO_START*/
+/* ===== MINZy Studio · Video Hub (2026-12-11): branded video production + editing, media library, music library, multi-format export ===== */
+var ZV_BASE = (function () {
+  try { if (/^https?:/.test(location.protocol) && /github\.io$/.test(location.hostname)) return location.origin + location.pathname.replace(/[^/]*$/, ""); } catch (_) { /* file:// */ }
+  return "https://merokamansh-dot.github.io/mindz-tasks-app/";
+})();
+var ZV_BUCKET = "zs-media";
+var ZV_FMT = {
+  story: { l: "Reel / Story 9:16", s: "9:16", w: 1080, h: 1920 },
+  portrait: { l: "Feed portrait 4:5", s: "4:5", w: 1080, h: 1350 },
+  square: { l: "Square 1:1", s: "1:1", w: 1080, h: 1080 },
+  land: { l: "Landscape 16:9", s: "16:9", w: 1920, h: 1080 }
+};
+var ZV_FMT_ORDER = ["story", "portrait", "square", "land"];
+/* MINDz brand themes. Exact palette only. accent: "text" = coloured word, "box" = word on an ink block */
+var ZV_THEMES = {
+  black: { l: "Black · yellow", bg: "#000000", ink: "#FFFFFF", acc: "#FCFF59", accMode: "text", muted: "#DFD9C8", ring: "#FCFF59", logo: "yellow", chip: ["#FCFF59", "#FFFFFF", "#DFD9C8"], chipInk: "#000000" },
+  yellow: { l: "Yellow · black", bg: "#FCFF59", ink: "#000000", acc: "#000000", accInk: "#FCFF59", accMode: "box", muted: "#000000", ring: "#000000", logo: "black", chip: ["#000000", "#000000", "#000000"], chipInk: "#FCFF59" },
+  navy: { l: "Navy reel", bg: "#020818", bg2: "#081F3E", ink: "#FFFFFF", acc: "#FCFF59", accMode: "text", muted: "#DFD9C8", ring: "#00FBFC", glow: "#00FBFC", logo: "yellow", chip: ["#FCFF59", "#FFFFFF", "#DFD9C8"], chipInk: "#000000" },
+  blue: { l: "Blue · white", bg: "#0D5FB3", ink: "#FFFFFF", acc: "#FCFF59", accMode: "text", muted: "#FFFFFF", ring: "#FCFF59", logo: "yellow", chip: ["#FCFF59", "#FFFFFF", "#FFFFFF"], chipInk: "#000000" },
+  beige: { l: "Beige · blue", bg: "#DFD9C8", ink: "#000000", acc: "#000000", accInk: "#DFD9C8", accMode: "box", muted: "#000000", ring: "#0D5FB3", logo: "blue", chip: ["#000000", "#0D5FB3", "#000000"], chipInk: "#FFFFFF" },
+  white: { l: "White · black", bg: "#FFFFFF", ink: "#000000", acc: "#000000", accInk: "#FCFF59", accMode: "box", muted: "#000000", ring: "#000000", logo: "black", chip: ["#000000", "#0D5FB3", "#000000"], chipInk: "#FFFFFF" }
+};
+var ZV_THEME_ORDER = ["black", "yellow", "navy", "blue", "beige", "white"];
+var ZV_LOGOS = { yellow: "studio-video/brand/mindz-logo-yellow.png", beige: "studio-video/brand/mindz-logo-beige.png", black: "studio-video/brand/mindz-logo-black.png", blue: "studio-video/brand/mindz-logo-blue.png" };
+var ZV_FONTS = [
+  ["Raleway", 400, "raleway-latin-400-normal.woff2"], ["Raleway", 700, "raleway-latin-700-normal.woff2"], ["Raleway", 800, "raleway-latin-800-normal.woff2"],
+  ["Cairo", 400, "cairo-arabic-400-normal.woff2", "U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E"], ["Cairo", 700, "cairo-arabic-700-normal.woff2", "U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E"], ["Cairo", 900, "cairo-arabic-900-normal.woff2", "U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E"],
+  ["Cairo", 400, "cairo-latin-400-normal.woff2", "U+0000-00FF,U+2000-206F"], ["Cairo", 700, "cairo-latin-700-normal.woff2", "U+0000-00FF,U+2000-206F"], ["Cairo", 900, "cairo-latin-900-normal.woff2", "U+0000-00FF,U+2000-206F"]
+];
+var ZV_SCENES = {
+  hook: { l: "Hook headline", d: 2.4, hint: "Big opening line. Wrap words in *stars* to highlight them." },
+  text: { l: "Title + line", d: 3 },
+  media: { l: "Photo / video", d: 3, media: true },
+  split: { l: "Photo + text", d: 3.5, media: true },
+  list: { l: "List", d: 3.5 },
+  stat: { l: "Big number", d: 2.8 },
+  quote: { l: "Quote", d: 4 },
+  cta: { l: "Call to action", d: 3 },
+  logo: { l: "Logo end card", d: 2.6 }
+};
+var ZV_SCENE_ORDER = ["hook", "text", "media", "split", "list", "stat", "quote", "cta", "logo"];
+var ZV_ANIMS = { rise: "Rise", fade: "Fade", slide: "Slide in", zoom: "Zoom", pop: "Pop", type: "Typewriter", none: "None" };
+var ZV_TRANS = { cut: "Cut", fade: "Fade", slide: "Push", wipe: "Wipe", zoom: "Zoom" };
+var ZV_KINDS = {
+  music: { l: "Music", acc: "audio/*" }, voice: { l: "Voice-over", acc: "audio/*" }, sfx: { l: "Sound effects", acc: "audio/*" },
+  video: { l: "Video clips", acc: "video/*" }, image: { l: "Photos & graphics", acc: "image/*" }, logo: { l: "Client logos", acc: "image/*" },
+  doc: { l: "Files & references", acc: "" }
+};
+var ZV_KIND_ORDER = ["music", "video", "image", "voice", "sfx", "logo", "doc"];
+var ZV_MOODS = ["Energetic", "Upbeat", "Corporate", "Cinematic", "Chill", "Luxury", "Emotional", "Arabic / Oriental", "Hip-hop", "Electronic", "Phonk", "Lo-fi", "Afro / Latin", "Inspiring"];
+var ZV_LICENCES = ["Bought licence", "Free licence (no credit needed)", "Free licence (credit needed)", "Our own / made for MINDz", "Client provided"];
+var ZV_MUSIC_SOURCES = [
+  ["Pixabay Music", "https://pixabay.com/music/", "Free for commercial use, no credit. Big modern catalogue: phonk, trap, house, cinematic."],
+  ["Uppbeat", "https://uppbeat.io/", "Free tier with credit, Premium removes it. Trend-led tracks made for reels."],
+  ["Mixkit", "https://mixkit.co/free-stock-music/", "Free, no sign-up. Short modern loops and stings."],
+  ["YouTube Audio Library", "https://www.youtube.com/audiolibrary", "Free in YouTube Studio; check the credit line per track."],
+  ["Artlist / Epidemic Sound", "https://artlist.io/", "Paid subscriptions with the best current sound. Needs Amir's OK before buying."]
+];
+
+/* ---------- styles (injected once) ---------- */
+var ZV_CSS = [
+  ".zv{--zv-acc:#FCFF59}",
+  ".zv-hero{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center;background:#000;color:#fff;border-radius:14px;padding:22px 24px;margin:10px 0 18px;overflow:hidden;position:relative}",
+  ".zv-hero h2{margin:0 0 6px;font-size:1.45rem;line-height:1.2}.zv-hero p{margin:0;color:#dfd9c8}.zv-hero .zv-y{color:#FCFF59}",
+  ".zv-hero-art{display:flex;gap:8px;justify-content:flex-end}.zv-hero-art span{display:block;border-radius:10px;background:#FCFF59}",
+  ".zv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 14px}.zv-tabs a,.zv-tabs button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 14px;font-weight:600;font-size:.88rem;cursor:pointer;text-decoration:none}",
+  ".zv-tabs .on{background:var(--ink);color:var(--card);border-color:var(--ink)}",
+  ".zv-tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:20px}",
+  ".zv-tcard{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0;overflow:hidden;text-align:left;cursor:pointer;color:var(--ink);display:flex;flex-direction:column}",
+  ".zv-tcard:hover{border-color:var(--brand)}.zv-tcard b{display:block;padding:8px 10px 2px;font-size:.92rem}.zv-tcard small{display:block;padding:0 10px 10px;color:var(--muted);font-size:.78rem;line-height:1.3}",
+  ".zv-tthumb{aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.05rem;letter-spacing:-.01em;padding:10px;text-align:center}",
+  ".zv-plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}",
+  ".zv-pcard{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px;display:flex;flex-direction:column;gap:6px}",
+  ".zv-pcard .zv-meta{color:var(--muted);font-size:.8rem}.zv-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
+  ".zv-ed{display:grid;grid-template-columns:250px minmax(0,1fr) 320px;gap:14px;align-items:start}",
+  "@media (max-width:1100px){.zv-ed{grid-template-columns:1fr}}",
+  ".zv-panel{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px}",
+  ".zv-panel h4{margin:0 0 8px;font-size:.82rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}",
+  ".zv-scenes{display:flex;flex-direction:column;gap:6px;max-height:62vh;overflow:auto}",
+  ".zv-scene{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px;cursor:pointer;background:var(--card);color:var(--ink);text-align:left;width:100%}",
+  ".zv-scene.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-tint)}.zv-scene .zv-sn{flex:1;min-width:0}.zv-scene .zv-sn b{display:block;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.zv-scene .zv-sn small{color:var(--muted);font-size:.75rem}",
+  ".zv-sw{width:26px;height:26px;border-radius:6px;flex:0 0 auto;border:1px solid var(--line)}",
+  ".zv-stage{display:flex;flex-direction:column;gap:10px;align-items:center}",
+  ".zv-canvaswrap{position:relative;background:repeating-conic-gradient(var(--soft) 0 25%,transparent 0 50%) 50%/20px 20px;border-radius:12px;padding:10px;width:100%;display:flex;justify-content:center}",
+  ".zv-canvaswrap canvas{max-width:100%;max-height:64vh;border-radius:6px;box-shadow:var(--shadow);background:#000}",
+  ".zv-transport{display:flex;gap:8px;align-items:center;width:100%}.zv-transport input[type=range]{flex:1}",
+  ".zv-time{font-variant-numeric:tabular-nums;font-size:.85rem;color:var(--muted);min-width:92px;text-align:right}",
+  ".zv-strip{display:flex;width:100%;height:34px;border-radius:8px;overflow:hidden;border:1px solid var(--line);position:relative}",
+  ".zv-strip button{border:0;border-right:1px solid rgba(0,0,0,.25);padding:0 6px;font-size:.72rem;font-weight:700;overflow:hidden;white-space:nowrap;cursor:pointer}",
+  ".zv-strip .zv-ph{position:absolute;top:0;bottom:0;width:2px;background:#e11;pointer-events:none}",
+  ".zv-f{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}.zv-f>span{font-size:.8rem;font-weight:600;color:var(--muted)}",
+  ".zv-f input[type=text],.zv-f input[type=number],.zv-f textarea,.zv-f select{width:100%;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--card);color:var(--ink);font:inherit}",
+  ".zv-f textarea{min-height:64px;resize:vertical}.zv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}",
+  ".zv-chips{display:flex;gap:6px;flex-wrap:wrap}.zv-chip{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.8rem;background:var(--card);color:var(--ink);cursor:pointer}.zv-chip.on{background:var(--brand);border-color:var(--brand);color:#fff}",
+  ".zv-sws{display:flex;gap:6px;flex-wrap:wrap}.zv-swb{width:34px;height:34px;border-radius:8px;border:2px solid var(--line);cursor:pointer;padding:0}.zv-swb.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-tint)}",
+  ".zv-lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}",
+  ".zv-item{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden;display:flex;flex-direction:column}",
+  ".zv-item .zv-th{aspect-ratio:16/10;background:var(--soft);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--muted);font-weight:700}",
+  ".zv-item .zv-th img,.zv-item .zv-th video{width:100%;height:100%;object-fit:cover}",
+  ".zv-item .zv-ib{padding:8px 10px;display:flex;flex-direction:column;gap:4px;font-size:.82rem}.zv-item .zv-ib b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+  ".zv-tag{display:inline-block;background:var(--soft);border-radius:999px;padding:1px 8px;font-size:.72rem;color:var(--muted);margin:0 4px 2px 0}",
+  ".zv-music{display:flex;flex-direction:column;gap:8px}.zv-track{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card)}",
+  ".zv-play{width:40px;height:40px;border-radius:50%;border:0;background:#000;color:#FCFF59;font-weight:800;cursor:pointer}",
+  ".zv-drop{border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--muted);margin-bottom:14px}.zv-drop.over{border-color:var(--brand);background:var(--brand-tint)}",
+  ".zv-modal{position:fixed;inset:0;background:var(--overlay);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px}",
+  ".zv-dialog{background:var(--card);color:var(--ink);border-radius:14px;max-width:760px;width:100%;max-height:88vh;overflow:auto;padding:18px;box-shadow:var(--shadow)}",
+  ".zv-dialog h3{margin:0 0 10px}.zv-prog{height:10px;border-radius:6px;background:var(--soft);overflow:hidden}.zv-prog i{display:block;height:100%;background:var(--brand);transition:width .2s}",
+  ".zv-proof{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}.zv-proof li{border:1px solid var(--line);border-radius:8px;padding:6px 10px}",
+  ".zv-note{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:.85rem;color:var(--ink);margin:8px 0}",
+  ".zv-src{display:flex;flex-direction:column;gap:6px}.zv-src a{font-weight:700}"
+].join("");
+function zvStyle() { if (document.getElementById("zv-css")) return; var s = document.createElement("style"); s.id = "zv-css"; s.textContent = ZV_CSS; document.head.appendChild(s); }
+
+/* ---------- small helpers ---------- */
+function zvUid() {
+  try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (_) { /* not a secure page */ }
+  var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  var h = Array.from(b, function (x) { return (x + 256).toString(16).slice(1); }).join("");
+  return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20);
+}
+function zvClamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function zvFmtT(s) { s = Math.max(0, s || 0); var m = Math.floor(s / 60), r = s - m * 60; return m + ":" + (r < 10 ? "0" : "") + r.toFixed(1); }
+function zvBytes(n) { if (!n && n !== 0) return ""; if (n < 1024) return n + " B"; if (n < 1048576) return (n / 1024).toFixed(0) + " KB"; return (n / 1048576).toFixed(1) + " MB"; }
+function zvIsAr(s) { return /[؀-ۿ]/.test(s || ""); }
+function zvErr(e) { return (e && (e.message || e.error_description)) || "Something went wrong"; }
+function zvSafeName(n) { return (n || "file").replace(/[^\w.\-]+/g, "_").slice(-80); }
+function zvKindOfFile(f) { var t = (f.type || "").split("/")[0]; if (t === "audio") return "music"; if (t === "video") return "video"; if (t === "image") return "image"; return "doc"; }
+function zvLog(step, msg) { try { if (typeof jo === "function") jo(step, msg); } catch (_) { /* diag is optional */ } }
+function zvIsApk() { try { return typeof F1 === "function" ? !!F1() : false; } catch (_) { return false; } }
+function zvTotal(spec) { return (spec.scenes || []).reduce(function (a, s) { return a + (+s.dur || 0); }, 0); }
+function zvSceneAt(spec, t) {
+  var acc = 0, sc = spec.scenes || [];
+  for (var i = 0; i < sc.length; i++) { var d = +sc[i].dur || 0; if (t < acc + d || i === sc.length - 1) return { i: i, s: sc[i], t0: acc, lt: zvClamp(t - acc, 0, d) }; acc += d; }
+  return null;
+}
+function zvTexts(spec) {
+  var out = [];
+  (spec.scenes || []).forEach(function (s, i) {
+    var n = "Scene " + (i + 1);
+    ["kicker", "title", "sub", "num", "label", "author", "btn", "handle", "line"].forEach(function (k) { if (s[k] && String(s[k]).trim()) out.push({ where: n, text: String(s[k]).replace(/\*/g, "") }); });
+    (s.items || []).forEach(function (it) { if (it && String(it).trim()) out.push({ where: n, text: String(it).replace(/\*/g, "") }); });
+  });
+  ((spec.captions && spec.captions.items) || []).forEach(function (c) { if (c.text) out.push({ where: "Caption " + zvFmtT(c.t0), text: c.text }); });
+  return out;
+}
+
+/* ---------- fonts and logos (fetched as data, so the app's security policy is respected on web and on the phone app) ---------- */
+var zvFontP = null;
+function zvFonts() {
+  if (zvFontP) return zvFontP;
+  zvFontP = Promise.all(ZV_FONTS.map(function (f) {
+    return fetch(ZV_BASE + "studio-video/fonts/" + f[2]).then(function (r) { if (!r.ok) throw new Error("font " + r.status); return r.arrayBuffer(); }).then(function (buf) {
+      var ff = new FontFace(f[0], buf, f[3] ? { weight: String(f[1]), unicodeRange: f[3] } : { weight: String(f[1]) });
+      return ff.load().then(function (x) { document.fonts.add(x); });
+    }).catch(function (e) { zvLog("zv-font-fail", f[2] + " " + zvErr(e)); });
+  }));
+  return zvFontP;
+}
+var zvLogoCache = {};
+function zvLogo(key) {
+  if (zvLogoCache[key]) return zvLogoCache[key];
+  zvLogoCache[key] = fetch(ZV_BASE + ZV_LOGOS[key]).then(function (r) { if (!r.ok) throw new Error("logo " + r.status); return r.blob(); }).then(zvImgFromBlob);
+  return zvLogoCache[key];
+}
+function zvImgFromBlob(b) {
+  return new Promise(function (res, rej) { var u = URL.createObjectURL(b), im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { rej(new Error("Could not open the picture")); }; im.src = u; });
+}
+function zvVidFromBlob(b) {
+  return new Promise(function (res, rej) {
+    var v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("playsinline", ""); v.src = URL.createObjectURL(b);
+    var done = false; v.onloadeddata = function () { if (!done) { done = true; res(v); } }; v.onerror = function () { if (!done) { done = true; rej(new Error("This video format can't be played in the browser. Try MP4 (H.264).")); } };
+  });
+}
+
+/* ---------- media library data (Supabase: table zs_media, bucket zs-media) ---------- */
+var zvBlobCache = {};
+function zvDownload(path) {
+  if (!path) return Promise.reject(new Error("No file"));
+  if (zvBlobCache[path]) return zvBlobCache[path];
+  zvBlobCache[path] = ve.storage.from(ZV_BUCKET).download(path).then(function (r) { if (r.error) throw r.error; return r.data; });
+  zvBlobCache[path].catch(function () { delete zvBlobCache[path]; });
+  return zvBlobCache[path];
+}
+var zvMediaSt = { rows: null, loading: false, subs: new Set(), ver: 0, ws: null, err: null };
+function zvMediaNotify() { zvMediaSt.ver++; zvMediaSt.subs.forEach(function (f) { f(zvMediaSt.ver); }); }
+async function zvMediaFetch(ws) {
+  zvMediaSt.loading = true; zvMediaSt.ws = ws;
+  var r = await ve.from("zs_media").select("*").eq("workspace_id", ws).order("created_at", { ascending: false }).limit(1000);
+  zvMediaSt.rows = r.error ? [] : (r.data || []); zvMediaSt.err = r.error ? zvErr(r.error) : null; zvMediaSt.loading = false; zvMediaNotify();
+}
+function zvUseMedia(ws) {
+  var s = la.useState(0), setV = s[1];
+  la.useEffect(function () {
+    zvMediaSt.subs.add(setV);
+    if ((!zvMediaSt.rows || zvMediaSt.ws !== ws) && !zvMediaSt.loading) zvMediaFetch(ws); else setV(zvMediaSt.ver);
+    return function () { zvMediaSt.subs.delete(setV); };
+  }, [ws]);
+  return { rows: zvMediaSt.rows || [], loaded: !!zvMediaSt.rows, err: zvMediaSt.err, reload: function () { return zvMediaFetch(ws); } };
+}
+function zvProbe(file) {
+  return new Promise(function (res) {
+    var t = (file.type || "").split("/")[0];
+    if (t !== "audio" && t !== "video" && t !== "image") return res({});
+    var u = URL.createObjectURL(file), el = t === "image" ? new Image() : document.createElement(t), done = false;
+    var fin = function (o) { if (done) return; done = true; URL.revokeObjectURL(u); res(o); };
+    setTimeout(function () { fin({}); }, 8000);
+    if (t === "image") { el.onload = function () { fin({ width: el.naturalWidth, height: el.naturalHeight }); }; el.onerror = function () { fin({}); }; }
+    else { el.preload = "metadata"; el.onloadedmetadata = function () { fin({ duration_s: isFinite(el.duration) ? el.duration : null, width: el.videoWidth || null, height: el.videoHeight || null }); }; el.onerror = function () { fin({}); }; }
+    el.src = u;
+  });
+}
+/* tempo + first beat from the decoded track (energy onsets + autocorrelation) */
+async function zvBeat(blob) {
+  try {
+    var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!AC) return null;
+    var buf = await blob.arrayBuffer(); var ctx = new AC(1, 44100, 44100); var ab = await ctx.decodeAudioData(buf);
+    var sr = ab.sampleRate, ch = ab.getChannelData(0), len = Math.min(ch.length, sr * 60), hop = Math.round(sr / 100), n = Math.floor(len / hop);
+    var env = new Float32Array(n);
+    for (var i = 0; i < n; i++) { var e = 0; for (var j = 0; j < hop; j++) { var v = ch[i * hop + j]; e += v * v; } env[i] = Math.sqrt(e / hop); }
+    var on = new Float32Array(n); for (i = 1; i < n; i++) on[i] = Math.max(0, env[i] - env[i - 1]);
+    var best = 0, bestLag = 50;
+    for (var lag = 33; lag <= 86; lag++) { var s = 0; for (i = lag; i < n; i++) s += on[i] * on[i - lag]; if (s > best) { best = s; bestLag = lag; } }
+    var bpm = 6000 / bestLag; while (bpm < 80) bpm *= 2; while (bpm > 165) bpm /= 2;
+    var period = 6000 / bpm, bestPh = 0, bestS = -1;
+    for (var ph = 0; ph < period; ph++) { var ss = 0; for (var k = ph; k < n; k += period) ss += on[Math.round(k)] || 0; if (ss > bestS) { bestS = ss; bestPh = ph; } }
+    return { bpm: Math.round(bpm), beat0: +(bestPh / 100).toFixed(2), duration_s: ab.duration };
+  } catch (e) { zvLog("zv-beat-fail", zvErr(e)); return null; }
+}
+async function zvUpload(ws, file, kind, meta) {
+  if (file.size > 52428800) throw new Error(file.name + " is larger than 50 MB. Compress it first (for video: 1080p H.264).");
+  var id = zvUid(), path = ws + "/" + kind + "/" + id + "-" + zvSafeName(file.name);
+  var up = await ve.storage.from(ZV_BUCKET).upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+  if (up.error) throw new Error("Upload failed for " + file.name + ": " + zvErr(up.error));
+  var info = await zvProbe(file), beat = null;
+  if (kind === "music") beat = await zvBeat(file);
+  var row = Object.assign({ id: id, workspace_id: ws, kind: kind, name: (meta && meta.name) || file.name.replace(/\.[^.]+$/, ""), path: path, mime: file.type || null, size_bytes: file.size,
+    duration_s: (beat && beat.duration_s) || info.duration_s || null, width: info.width || null, height: info.height || null, bpm: beat ? beat.bpm : null, beat0: beat ? beat.beat0 : null }, meta || {});
+  var ins = await ve.from("zs_media").insert(row).select("*").single();
+  if (ins.error) { try { await ve.storage.from(ZV_BUCKET).remove([path]); } catch (_) { /* best effort */ } throw new Error("Could not save " + file.name + ": " + zvErr(ins.error)); }
+  zvBlobCache[path] = Promise.resolve(file);
+  return ins.data;
+}
+async function zvMediaUpdate(id, patch) { var r = await ve.from("zs_media").update(patch).eq("id", id).select("*").single(); if (r.error) throw r.error; return r.data; }
+async function zvMediaDelete(row) {
+  var d = await ve.from("zs_media").delete().eq("id", row.id).select("id");
+  if (d.error || !(d.data || []).length) throw new Error("You can only remove files you uploaded (or ask the Director).");
+  try { await ve.storage.from(ZV_BUCKET).remove([row.path]); } catch (_) { /* row is gone; file cleanup is best effort */ }
+}
+
+/* ---------- projects (table zs_vprojects) ---------- */
+async function zvProjList(ws) { var r = await ve.from("zs_vprojects").select("id,title,kind,status,format,updated_at,created_by,spec->>theme,brief").eq("workspace_id", ws).order("updated_at", { ascending: false }).limit(60); if (r.error) throw r.error; return r.data || []; }
+async function zvProjGet(id) { var r = await ve.from("zs_vprojects").select("*").eq("id", id).single(); if (r.error) throw r.error; return r.data; }
+async function zvProjCreate(ws, title, spec, kind, brief) {
+  var r = await ve.from("zs_vprojects").insert({ workspace_id: ws, title: title || "Untitled video", kind: kind || "edit", status: kind === "ai_request" ? "requested" : "draft", format: spec ? spec.format : null, spec: spec || {}, brief: brief || null }).select("*").single();
+  if (r.error) throw r.error; return r.data;
+}
+async function zvProjSave(id, patch) { patch.updated_at = new Date().toISOString(); var r = await ve.from("zs_vprojects").update(patch).eq("id", id).select("id,updated_at"); if (r.error) throw r.error; if (!(r.data || []).length) throw new Error("Only the person who made this video (or the Director) can save changes. Use Duplicate to make your own copy."); return r.data[0]; }
+async function zvProjDelete(id) { var r = await ve.from("zs_vprojects").delete().eq("id", id).select("id"); if (r.error || !(r.data || []).length) throw new Error("Only the person who made this video (or the Director) can delete it."); }
+
+/* ---------- templates ---------- */
+function zvScene(type, o) { var d = ZV_SCENES[type] || { d: 3 }; return Object.assign({ id: zvUid(), type: type, dur: d.d, bg: "theme", anim: "rise", trans: "cut", align: "start", decor: false }, o || {}); }
+var ZV_TEMPLATES = [
+  { key: "hook", l: "Hook reel", d: "Stop-the-scroll opener, message, list, call to action, logo.", theme: "black", fmt: "story",
+    make: function (ar) { return ar ? [
+      zvScene("hook", { title: "البراند بتاعك\nعنده *ثانية واحدة*", kicker: "MINDz" }),
+      zvScene("text", { title: "خلّي أول ثانية\nتشد العين", sub: "فكرة واضحة، تصميم قوي، رسالة واحدة.", decor: true }),
+      zvScene("list", { title: "بنعمل إيه؟", items: ["ريلز", "إيفنتس", "براندينج"], anim: "slide" }),
+      zvScene("cta", { title: "عايز تبدأ؟", btn: "ابعت كلمة «براند»", handle: "@MINDZagency" }),
+      zvScene("logo", { line: "MINDz — the advertising Z mind" })] : [
+      zvScene("hook", { title: "Your brand gets\n*one second.*", kicker: "MINDz" }),
+      zvScene("text", { title: "Make the first\nsecond count.", sub: "One idea. Strong design. Clear message.", decor: true }),
+      zvScene("list", { title: "What we make", items: ["Reels", "Events", "Branding"], anim: "slide" }),
+      zvScene("cta", { title: "Ready to start?", btn: "Comment BRAND", handle: "@MINDZagency" }),
+      zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "promo", l: "Service promo", d: "Present one service with visuals, proof and a clear ask.", theme: "navy", fmt: "story",
+    make: function (ar) { return [
+      zvScene("hook", { title: ar ? "بوث يخلّي الناس\n*تقف*" : "A booth people\n*stop for.*" }),
+      zvScene("split", { title: ar ? "تصميم وتنفيذ\nفي مكان واحد" : "Design and build\nunder one roof", sub: ar ? "من الفكرة لحد يوم الافتتاح." : "From concept to opening day." }),
+      zvScene("stat", { num: "120+", label: ar ? "إيفنت نفذناه" : "events delivered" }),
+      zvScene("cta", { title: ar ? "احجز معاد" : "Book a call", btn: ar ? "رابط في البايو" : "Link in bio" }),
+      zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "recap", l: "Event recap", d: "Photos and clips from an event, cut to the beat.", theme: "black", fmt: "story",
+    make: function (ar) { return [
+      zvScene("hook", { title: ar ? "*ريكاب*\nاليوم" : "Event\n*recap*", kicker: ar ? "اسم الإيفنت" : "Event name" }),
+      zvScene("media", { title: "", dur: 1.6, anim: "zoom", trans: "fade" }), zvScene("media", { title: "", dur: 1.6, anim: "zoom", trans: "fade" }),
+      zvScene("media", { title: "", dur: 1.6, anim: "zoom", trans: "fade" }), zvScene("media", { title: "", dur: 1.6, anim: "zoom", trans: "fade" }),
+      zvScene("stat", { num: "2,000", label: ar ? "زائر" : "visitors" }),
+      zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "case", l: "Case study", d: "Challenge, idea, result and the client's words.", theme: "white", fmt: "portrait",
+    make: function (ar) { return [
+      zvScene("text", { kicker: ar ? "كيس ستادي" : "Case study", title: ar ? "اسم العميل" : "Client name", sub: ar ? "التحدي في سطر واحد." : "The challenge in one line." }),
+      zvScene("split", { title: ar ? "الفكرة" : "The idea", sub: ar ? "اللي عملناه بالظبط." : "What we did, in plain words." }),
+      zvScene("stat", { num: "3x", label: ar ? "النتيجة" : "the result" }),
+      zvScene("quote", { title: ar ? "كلام العميل هنا." : "The client's own words go here.", author: ar ? "الاسم، الوظيفة" : "Name, role" }),
+      zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "announce", l: "Announcement", d: "News, launch or hiring post with one big line.", theme: "yellow", fmt: "square",
+    make: function (ar) { return [
+      zvScene("hook", { kicker: ar ? "خبر جديد" : "News", title: ar ? "عنوان الخبر\n*هنا*" : "Big news\n*goes here.*", anim: "pop" }),
+      zvScene("text", { title: ar ? "التفاصيل" : "The details", sub: ar ? "سطر أو اتنين بس." : "One or two short lines." }),
+      zvScene("cta", { title: ar ? "اعرف أكتر" : "Learn more", btn: ar ? "الرابط في البايو" : "Link in bio" }),
+      zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "slides", l: "Photo slideshow", d: "Pick photos from the library; each one gets a beat.", theme: "black", fmt: "story", slideshow: true,
+    make: function () { return [zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "clip", l: "Edit a clip", d: "Brand an existing video: trim, captions, music, end card.", theme: "black", fmt: "story", clip: true,
+    make: function () { return [zvScene("media", { dur: 8, anim: "none", title: "" }), zvScene("logo", { line: "MINDz — the advertising Z mind" })]; } },
+  { key: "blank", l: "Blank", d: "Start from one scene and build your own.", theme: "black", fmt: "story",
+    make: function (ar) { return [zvScene("hook", { title: ar ? "اكتب هنا" : "Write here" })]; } }
+];
+function zvNewSpec(tpl, fmt, lang) {
+  var ar = lang === "ar";
+  return { v: 1, format: fmt || tpl.fmt, theme: tpl.theme, lang: lang || "en", scenes: tpl.make(ar), logoMode: "end", safe: true,
+    music: null, vo: null, duck: true, clipAudio: true, captions: { style: "box", items: [] } };
+}
+
+/* ---------- renderer: one frame of the video at time t ---------- */
+function zvEase(x) { x = zvClamp(x, 0, 1); return 1 - Math.pow(1 - x, 3); }
+function zvBox(W, H) {
+  var S = Math.min(W, H), story = H / W > 1.6;
+  var l = Math.round(W * (W > H ? 0.08 : 0.09)), r = Math.round(W * (story ? 0.14 : W > H ? 0.08 : 0.09));
+  var t = Math.round(H * (story ? 0.14 : 0.1)), b = Math.round(H * (story ? 0.22 : 0.12));
+  return { x: l, y: t, w: W - l - r, h: H - t - b, S: S };
+}
+function zvFont(ar, w, px) { return (w || 400) + " " + Math.round(px) + "px " + (ar ? "Cairo, Raleway, sans-serif" : "Raleway, Cairo, sans-serif"); }
+function zvWeight(ar, w) { if (!ar) return w; return w >= 800 ? 900 : w >= 600 ? 700 : 400; }
+/* tokens: {t,acc} from "*word*" markup; lines split on \n then wrapped */
+function zvTokens(str) {
+  var out = [], acc = false;
+  String(str || "").split(/(\*)/).forEach(function (p) { if (p === "*") { acc = !acc; return; } p.split(/(\s+)/).forEach(function (w) { if (w) out.push({ t: w, acc: acc }); }); });
+  return out;
+}
+function zvLayout(ctx, str, ar, weight, px, maxW) {
+  ctx.font = zvFont(ar, zvWeight(ar, weight), px);
+  var lines = [];
+  String(str || "").split("\n").forEach(function (para) {
+    var toks = zvTokens(para), line = [], w = 0;
+    toks.forEach(function (tk) {
+      var tw = ctx.measureText(tk.t).width, sp = /^\s+$/.test(tk.t);
+      if (!sp && w + tw > maxW && line.length) { while (line.length && /^\s+$/.test(line[line.length - 1].t)) { w -= line[line.length - 1].w; line.pop(); } lines.push({ toks: line, w: w }); line = []; w = 0; }
+      if (sp && !line.length) return;
+      line.push({ t: tk.t, acc: tk.acc, w: tw }); w += tw;
+    });
+    while (line.length && /^\s+$/.test(line[line.length - 1].t)) { w -= line[line.length - 1].w; line.pop(); }
+    lines.push({ toks: line, w: w });
+  });
+  return lines;
+}
+/* fit text into a box: shrink until it fits width (no word breaking) and height */
+function zvFit(ctx, str, ar, weight, maxPx, minPx, maxW, maxH, lh) {
+  var paras = String(str || "").split("\n").length, px, lines, best = null, wrapBest = null;
+  var widestOf = function (ls, p) { var w = 0; ctx.font = zvFont(ar, zvWeight(ar, weight), p); ls.forEach(function (ln) { ln.toks.forEach(function (tk) { if (tk.w > w) w = tk.w; }); }); return w; };
+  for (px = maxPx; px >= minPx; px *= 0.94) {
+    lines = zvLayout(ctx, str, ar, weight, px, maxW);
+    var fitsH = lines.length * px * lh <= maxH, fitsW = widestOf(lines, px) <= maxW;
+    if (fitsH && fitsW && !wrapBest) wrapBest = { px: px, lines: lines };
+    /* biggest size that keeps the writer's line breaks, allowing one extra wrap at most */
+    if (fitsH && fitsW && lines.length <= paras + 1) { best = { px: px, lines: lines }; break; }
+  }
+  return best || wrapBest || { px: minPx, lines: zvLayout(ctx, str, ar, weight, minPx, maxW) };
+}
+function zvDrawLines(ctx, fit, x, y, maxW, o) {
+  var ar = o.ar, lh = o.lh || 1.1, th = o.th, alignC = o.align === "center";
+  ctx.font = zvFont(ar, zvWeight(ar, o.weight), fit.px); ctx.textBaseline = "alphabetic";
+  fit.lines.forEach(function (ln, li) {
+    var by = y + fit.px * (0.86 + li * lh);
+    var lx = alignC ? x + (maxW - ln.w) / 2 : ar ? x + maxW - ln.w : x;
+    var cx = ar ? lx + ln.w : lx, pos = [];
+    ln.toks.forEach(function (tk) { var px0 = ar ? cx - tk.w : cx; pos.push(px0); cx = ar ? cx - tk.w : cx + tk.w; });
+    if (th.accMode === "box") {
+      /* one highlight block per run of highlighted words, spaces between them included */
+      var pad = fit.px * 0.1, i = 0, n = ln.toks.length;
+      while (i < n) {
+        if (!ln.toks[i].acc || /^\s+$/.test(ln.toks[i].t)) { i++; continue; }
+        var j = i, a0 = pos[i], a1 = pos[i] + ln.toks[i].w;
+        while (j + 1 < n && ln.toks[j + 1].acc) { j++; a0 = Math.min(a0, pos[j]); a1 = Math.max(a1, pos[j] + ln.toks[j].w); }
+        while (j > i && /^\s+$/.test(ln.toks[j].t)) j--;
+        ctx.fillStyle = th.acc; zvRound(ctx, a0 - pad, by - fit.px * 0.88, a1 - a0 + pad * 2, fit.px * 1.12, fit.px * 0.12); ctx.fill();
+        i = j + 1;
+      }
+    }
+    ln.toks.forEach(function (tk, k) {
+      if (/^\s+$/.test(tk.t)) return;
+      ctx.fillStyle = tk.acc ? (th.accMode === "box" ? th.accInk : th.acc) : (o.color || th.ink);
+      ctx.save(); ctx.direction = ar ? "rtl" : "ltr"; ctx.textAlign = ar ? "right" : "left";
+      ctx.fillText(tk.t, ar ? pos[k] + tk.w : pos[k], by); ctx.restore();
+    });
+  });
+  return fit.lines.length * fit.px * lh;
+}
+function zvRound(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function zvAnim(ctx, kind, p, W, H, ar) {
+  var e = zvEase(p);
+  if (kind === "none" || p >= 1) return 1;
+  if (kind === "fade") return e;
+  if (kind === "slide") { ctx.translate((ar ? 1 : -1) * W * 0.08 * (1 - e), 0); return e; }
+  if (kind === "zoom") { var s = 0.9 + 0.1 * e; ctx.translate(W / 2, H / 2); ctx.scale(s, s); ctx.translate(-W / 2, -H / 2); return e; }
+  if (kind === "pop") { var q = zvClamp(p * 1.6, 0, 1), sc = 1 + 0.12 * Math.sin(q * Math.PI) * (1 - q * 0.4); ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -H / 2); return Math.min(1, p * 4); }
+  ctx.translate(0, H * 0.05 * (1 - e)); return e; /* rise + type */
+}
+function zvBg(ctx, th, W, H) {
+  if (th.bg2) { var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, th.bg); g.addColorStop(1, th.bg2); ctx.fillStyle = g; } else ctx.fillStyle = th.bg;
+  ctx.fillRect(0, 0, W, H);
+  if (th.glow) { ctx.fillStyle = th.glow; ctx.globalAlpha = 0.9; ctx.fillRect(0, H * 0.965, W, Math.max(2, H * 0.004)); ctx.globalAlpha = 1; }
+}
+function zvRings(ctx, th, W, H, p) {
+  var S = Math.min(W, H), cx = W / 2, cy = H + S * 0.06, lw = S * 0.026, e = zvEase(p);
+  ctx.save(); ctx.strokeStyle = th.ring; ctx.lineWidth = lw; ctx.globalAlpha = th.glow ? 0.8 : 1;
+  [0.62, 0.48, 0.34].forEach(function (r, i) { ctx.beginPath(); ctx.arc(cx, cy + S * 0.25 * (1 - e) * (i + 1) / 3, S * r, Math.PI, 2 * Math.PI); ctx.stroke(); });
+  ctx.restore();
+}
+function zvMediaDraw(ctx, el, W, H, fit, kb, p) {
+  var iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height; if (!iw || !ih) return;
+  var sc = fit === "contain" ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
+  if (kb) sc *= 1 + 0.08 * zvClamp(p, 0, 1);
+  var dw = iw * sc, dh = ih * sc;
+  try { ctx.drawImage(el, (W - dw) / 2, (H - dh) / 2, dw, dh); } catch (_) { /* frame not ready */ }
+}
+function zvTheme(spec, s) { var k = s && s.bg && s.bg !== "theme" && s.bg !== "media" && ZV_THEMES[s.bg] ? s.bg : spec.theme; return ZV_THEMES[k] || ZV_THEMES.black; }
+/* res: { media: {id: element}, logos: {key: img}, t0: scene start } */
+function zvDrawScene(ctx, spec, s, lt, W, H, res) {
+  var ar = spec.lang === "ar", th = zvTheme(spec, s), B = zvBox(W, H), S = B.S, dur = +s.dur || 1, p = lt / 0.5;
+  var md = s.media && res.media[s.media.id], useMedia = (s.type === "media" || s.bg === "media") && md;
+  var textTh = th;
+  ctx.save();
+  zvBg(ctx, th, W, H);
+  if (useMedia) {
+    zvMediaDraw(ctx, md, W, H, s.media.fit || "cover", s.type !== "split" && md.tagName === "IMG" && s.anim !== "none", lt / dur);
+    if (s.title || s.sub) { var gr = ctx.createLinearGradient(0, H * 0.35, 0, H); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.78)"); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
+    textTh = ZV_THEMES.black;
+  }
+  if (s.type === "split") {
+    var top = H > W, mh = top ? H * 0.5 : H, mw = top ? W : W * 0.5;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, mw, mh); ctx.clip();
+    if (md) zvMediaDraw(ctx, md, mw, mh, "cover", md.tagName === "IMG", lt / dur); else { ctx.fillStyle = th.ring; ctx.globalAlpha = 0.18; ctx.fillRect(0, 0, mw, mh); ctx.globalAlpha = 1; zvPh(ctx, th, mw, mh, ar); }
+    ctx.restore();
+  }
+  if (s.decor && !useMedia) zvRings(ctx, th, W, H, p);
+  var a = s.anim || "rise", st = 0.12; /* stagger */
+  var box = { x: B.x, y: B.y, w: B.w, h: B.h };
+  if (s.type === "split") { if (H > W) box = { x: B.x, y: H * 0.54, w: B.w, h: H * 0.78 - H * 0.54 }; else box = { x: W * 0.55, y: B.y, w: W * 0.45 - W * 0.07, h: B.h }; }
+  var center = s.align === "center" || s.type === "stat" || s.type === "logo";
+  var el = function (i, fn) { ctx.save(); var al = zvAnim(ctx, a, (lt - i * st) / 0.5, W, H, ar); ctx.globalAlpha *= zvClamp(al, 0, 1); fn(); ctx.restore(); };
+  var typed = function (str) { if (a !== "type") return str; var n = Math.floor(String(str || "").length * zvClamp(lt / Math.max(0.6, dur * 0.45), 0, 1)); return String(str || "").slice(0, n); };
+  if (s.type === "logo") {
+    var lk = th.logo, lg = res.logos[lk];
+    el(0, function () {
+      if (lg) { var lw = Math.min(B.w, S * 0.62), lh = lw * lg.naturalHeight / lg.naturalWidth; ctx.drawImage(lg, (W - lw) / 2, H / 2 - lh * 0.62, lw, lh); }
+    });
+    if (s.line) el(2, function () { var f = zvFit(ctx, s.line, zvIsAr(s.line), 400, S * 0.042, S * 0.026, B.w, S * 0.12, 1.25); zvDrawLines(ctx, f, B.x, H / 2 + S * 0.3, B.w, { ar: zvIsAr(s.line), weight: 400, th: textTh, color: th.muted, align: "center", lh: 1.25 }); });
+    ctx.restore(); return;
+  }
+  var y = box.y, vcenter = s.type !== "media";
+  /* measure block to centre it vertically */
+  var parts = [];
+  if (s.kicker) parts.push({ k: "kicker", str: s.kicker, w: 700, max: S * 0.05, min: S * 0.03, lh: 1.2, gap: S * 0.03 });
+  if (s.type === "stat") { if (s.num) parts.push({ k: "num", str: s.num, w: 800, max: S * 0.34, min: S * 0.12, lh: 1.0, gap: S * 0.02 }); if (s.label) parts.push({ k: "label", str: s.label, w: 700, max: S * 0.075, min: S * 0.04, lh: 1.2, gap: 0 }); }
+  else if (s.type === "quote") { if (s.title) parts.push({ k: "title", str: (zvIsAr(s.title) ? "«" : "“") + s.title.replace(/^["“«]|["”»]$/g, "") + (zvIsAr(s.title) ? "»" : "”"), w: 700, max: S * 0.085, min: S * 0.045, lh: 1.25, gap: S * 0.05 }); if (s.author) parts.push({ k: "author", str: s.author, w: 400, max: S * 0.045, min: S * 0.03, lh: 1.2, gap: 0 }); }
+  else {
+    if (s.title) parts.push({ k: "title", str: s.title, w: 800, max: s.type === "hook" ? S * 0.15 : S * 0.105, min: S * 0.05, lh: s.type === "hook" ? 1.02 : 1.08, gap: S * 0.04 });
+    if (s.sub) parts.push({ k: "sub", str: s.sub, w: 400, max: S * 0.05, min: S * 0.032, lh: 1.32, gap: S * 0.04 });
+  }
+  var maxBlockH = box.h * (s.type === "list" || s.type === "cta" ? 0.5 : 0.92);
+  var fits = parts.map(function (pt) { return zvFit(ctx, typed(pt.str), zvIsAr(pt.str) || ar, pt.w, pt.max, pt.min, box.w, maxBlockH / Math.max(1, parts.length) * (pt.k === "title" || pt.k === "num" ? 1.6 : 0.8), pt.lh); });
+  var listH = 0, items = (s.items || []).filter(function (x) { return x; }).slice(0, 6), chipPx = S * (items.length > 4 ? 0.06 : 0.072);
+  if (s.type === "list") listH = items.length * (chipPx * 1.55 + S * 0.022);
+  if (s.type === "cta") listH = (s.btn ? chipPx * 1.6 + S * 0.03 : 0) + (s.handle ? S * 0.06 : 0);
+  var blockH = fits.reduce(function (acc, f, i) { return acc + f.lines.length * f.px * parts[i].lh + parts[i].gap; }, 0) + listH;
+  if (s.type === "media") y = box.y + box.h - blockH; else if (vcenter) y = box.y + Math.max(0, (box.h - blockH) / 2);
+  if (s.type === "hook" && !s.kicker) el(0, function () { ctx.fillStyle = textTh.acc === "#000000" ? textTh.ink : textTh.acc; var bw = S * 0.2, bx = ar ? box.x + box.w - bw : box.x; if (!center) { zvRound(ctx, bx, y - S * 0.07, bw, S * 0.022, S * 0.011); ctx.fill(); } });
+  fits.forEach(function (f, i) {
+    var pt = parts[i], yy = y;
+    el(i, function () {
+      var col = pt.k === "kicker" ? (textTh.accMode === "box" ? textTh.ink : textTh.acc) : pt.k === "sub" || pt.k === "author" ? (textTh.accMode === "box" ? textTh.ink : textTh.muted) : null;
+      if (pt.k === "num") col = textTh.accMode === "box" ? textTh.ink : textTh.acc;
+      var str = pt.str;
+      if (pt.k === "num") { var m = /^([^\d]*)([\d.,]+)(.*)$/.exec(str); if (m) { var target = parseFloat(m[2].replace(/,/g, "")), dec = (m[2].split(".")[1] || "").length, cur = target * zvEase(lt / 0.9); str = m[1] + (m[2].indexOf(",") >= 0 ? Math.round(cur).toLocaleString("en-US") : cur.toFixed(dec)) + m[3]; } var f2 = zvFit(ctx, str, false, 800, f.px, f.px * 0.6, box.w, f.px * 1.2, 1); f = f2; }
+      zvDrawLines(ctx, f, box.x, yy, box.w, { ar: pt.k === "num" ? false : zvIsAr(pt.str) || ar, weight: pt.w, th: textTh, color: col, align: center ? "center" : "start", lh: pt.lh });
+    });
+    y += f.lines.length * f.px * pt.lh + pt.gap;
+  });
+  if (s.type === "list") {
+    items.forEach(function (it, i) {
+      var yy = y + i * (chipPx * 1.55 + S * 0.022);
+      el(fits.length + i, function () {
+        var f = zvFit(ctx, it, zvIsAr(it) || ar, 800, chipPx, chipPx * 0.6, box.w - chipPx * 1.2, chipPx * 1.2, 1);
+        ctx.font = zvFont(zvIsAr(it) || ar, zvWeight(ar, 800), f.px); var tw = ctx.measureText(it.replace(/\*/g, "")).width, bw = tw + chipPx * 1.1, bh = chipPx * 1.5;
+        var bx = center ? box.x + (box.w - bw) / 2 : ar ? box.x + box.w - bw : box.x;
+        ctx.fillStyle = textTh.chip[i % 3]; zvRound(ctx, bx, yy, bw, bh, S * 0.016); ctx.fill();
+        ctx.fillStyle = textTh.chip[i % 3] === "#000000" || textTh.chip[i % 3] === "#0D5FB3" ? (textTh.chipInk === "#000000" ? "#FFFFFF" : textTh.chipInk) : "#000000";
+        ctx.save(); ctx.direction = ar ? "rtl" : "ltr"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(it.replace(/\*/g, ""), bx + bw / 2, yy + bh * 0.54); ctx.restore();
+      });
+    });
+  }
+  if (s.type === "cta") {
+    el(fits.length, function () {
+      if (s.btn) {
+        ctx.font = zvFont(zvIsAr(s.btn) || ar, zvWeight(ar, 800), chipPx); var tw = ctx.measureText(s.btn).width, bw = Math.min(box.w, tw + chipPx * 1.4), bh = chipPx * 1.6;
+        var bx = center ? box.x + (box.w - bw) / 2 : ar ? box.x + box.w - bw : box.x;
+        var acc = textTh.accMode === "box" ? textTh.ink : textTh.acc; ctx.fillStyle = acc; zvRound(ctx, bx, y, bw, bh, bh / 2); ctx.fill();
+        ctx.fillStyle = textTh.accMode === "box" ? textTh.accInk : "#000000"; ctx.save(); ctx.direction = ar ? "rtl" : "ltr"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(s.btn, bx + bw / 2, y + bh * 0.54); ctx.restore();
+      }
+      if (s.handle) { ctx.font = zvFont(false, 700, S * 0.04); ctx.fillStyle = textTh.accMode === "box" ? textTh.ink : textTh.muted; ctx.textBaseline = "alphabetic"; ctx.textAlign = center ? "center" : ar ? "right" : "left"; ctx.fillText(s.handle, center ? box.x + box.w / 2 : ar ? box.x + box.w : box.x, y + (s.btn ? chipPx * 1.6 + S * 0.08 : S * 0.05)); }
+    });
+  }
+  if ((s.type === "media" || s.type === "split") && !md) zvPh(ctx, th, W, s.type === "split" && H > W ? H * 0.5 : H, ar);
+  ctx.restore();
+}
+function zvPh(ctx, th, W, H, ar) {
+  var S = Math.min(W, H); ctx.save(); ctx.fillStyle = th.accMode === "box" ? th.ink : th.muted; ctx.globalAlpha = 0.5; ctx.font = zvFont(ar, 700, S * 0.045); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(ar ? "اختار صورة أو فيديو" : "Pick a photo or video", W / 2, H / 2); ctx.restore();
+}
+function zvDrawCaption(ctx, spec, t, W, H) {
+  var c = spec.captions; if (!c || !c.items || !c.items.length) return;
+  var cur = c.items.filter(function (x) { return t >= x.t0 && t < x.t1; })[0]; if (!cur || !cur.text) return;
+  var B = zvBox(W, H), S = B.S, ar = zvIsAr(cur.text), f = zvFit(ctx, cur.text, ar, 700, S * 0.052, S * 0.032, B.w * 0.92, S * 0.2, 1.25);
+  var bh = f.lines.length * f.px * 1.25 + f.px * 0.6, y = B.y + B.h - bh;
+  ctx.save();
+  if (c.style !== "plain") { ctx.fillStyle = "rgba(0,0,0,0.82)"; var bw = Math.max.apply(null, f.lines.map(function (l) { return l.w; })) + f.px * 1.2; zvRound(ctx, B.x + (B.w - bw) / 2, y, bw, bh, S * 0.016); ctx.fill(); }
+  else { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = S * 0.012; }
+  zvDrawLines(ctx, f, B.x, y + f.px * 0.3, B.w, { ar: ar, weight: 700, th: ZV_THEMES.black, color: "#FFFFFF", align: "center", lh: 1.25 });
+  ctx.restore();
+}
+function zvDrawFrame(ctx, spec, t, W, H, res) {
+  var at = zvSceneAt(spec, t); ctx.clearRect(0, 0, W, H);
+  if (!at) { zvBg(ctx, ZV_THEMES[spec.theme] || ZV_THEMES.black, W, H); return; }
+  var s = at.s, td = 0.35, tr = s.trans || "cut";
+  if (at.i > 0 && tr !== "cut" && at.lt < td) {
+    var prev = spec.scenes[at.i - 1], q = zvEase(at.lt / td);
+    ctx.save();
+    if (tr === "slide") ctx.translate(-W * q, 0);
+    zvDrawScene(ctx, spec, prev, +prev.dur, W, H, res); ctx.restore();
+    ctx.save();
+    if (tr === "fade") ctx.globalAlpha = q;
+    else if (tr === "slide") ctx.translate(W * (1 - q), 0);
+    else if (tr === "wipe") { ctx.beginPath(); ctx.rect(0, 0, W * q, H); ctx.clip(); }
+    else if (tr === "zoom") { ctx.globalAlpha = q; var sc = 1.15 - 0.15 * q; ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -H / 2); }
+    zvDrawScene(ctx, spec, s, at.lt, W, H, res); ctx.restore();
+  } else zvDrawScene(ctx, spec, s, at.i === 0 ? at.lt + 0.5 : at.lt, W, H, res);
+  if (spec.logoMode === "corner" && s.type !== "logo") {
+    var th = zvTheme(spec, s), lg = res.logos[(s.type === "media" && s.media) ? "yellow" : th.logo];
+    if (lg) { var S = Math.min(W, H), lw = S * 0.16, lh = lw * lg.naturalHeight / lg.naturalWidth, B = zvBox(W, H); ctx.globalAlpha = 0.95; ctx.drawImage(lg, B.x, Math.max(S * 0.04, B.y - lh - S * 0.03), lw, lh); ctx.globalAlpha = 1; }
+  }
+  zvDrawCaption(ctx, spec, t, W, H);
+}
+function zvSafeOverlay(ctx, W, H) {
+  var B = zvBox(W, H); ctx.save(); ctx.strokeStyle = "rgba(225,17,17,.9)"; ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeRect(B.x, B.y, B.w, B.h); ctx.restore();
+}
+/* which logo colours a spec needs */
+function zvLogoKeys(spec) { var k = {}; (spec.scenes || []).forEach(function (s) { k[zvTheme(spec, s).logo] = 1; }); if (spec.logoMode === "corner") k.yellow = 1; return Object.keys(k); }
+/* load everything a spec needs; returns res with media elements */
+async function zvLoadRes(spec, res) {
+  res = res || { media: {}, logos: {} };
+  await zvFonts();
+  var jobs = zvLogoKeys(spec).map(function (k) { return res.logos[k] ? null : zvLogo(k).then(function (im) { res.logos[k] = im; }, function () {}); });
+  (spec.scenes || []).forEach(function (s) {
+    var m = s.media; if (!m || !m.path || res.media[m.id]) return;
+    jobs.push(zvDownload(m.path).then(function (b) { return m.kind === "video" ? zvVidFromBlob(b) : zvImgFromBlob(b); }).then(function (el) { res.media[m.id] = el; el.__zvTrim = +m.trimIn || 0; }, function (e) { zvLog("zv-media-fail", zvErr(e)); }));
+  });
+  await Promise.all(jobs.filter(Boolean));
+  return res;
+}
+/* put every video element at the right time for t (export: wait for the frame) */
+function zvSeekVideos(spec, t, res, wait) {
+  var at = zvSceneAt(spec, t), ps = [];
+  if (!at) return Promise.resolve();
+  [at.i, at.i - 1].forEach(function (i) {
+    var s = spec.scenes[i]; if (!s || !s.media || s.media.kind !== "video") return;
+    var v = res.media[s.media.id]; if (!v) return;
+    var lt = i === at.i ? at.lt : +s.dur;
+    var want = (+s.media.trimIn || 0) + lt; if (v.duration && want > v.duration - 0.05) want = s.media.loop ? want % v.duration : v.duration - 0.05;
+    if (Math.abs(v.currentTime - want) > (wait ? 0.001 : 0.25)) {
+      if (wait) ps.push(new Promise(function (r) { var done = false, f = function () { if (!done) { done = true; v.removeEventListener("seeked", f); r(); } }; v.addEventListener("seeked", f); setTimeout(f, 1500); v.currentTime = want; }));
+      else v.currentTime = want;
+    }
+  });
+  return Promise.all(ps);
+}
+
+/* ---------- audio mix (music + voice-over + clip sound), rendered offline ---------- */
+async function zvDecode(ac, blob) { var b = await blob.arrayBuffer(); return await new Promise(function (res, rej) { ac.decodeAudioData(b, res, rej); }); }
+async function zvMix(spec, sr) {
+  sr = sr || 48000; var dur = Math.max(0.5, zvTotal(spec)), n = Math.ceil(dur * sr);
+  var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!AC) return null;
+  var ac = new AC(2, n, sr), any = false, vo = null;
+  if (spec.vo && spec.vo.path) {
+    try {
+      var vb = await zvDecode(ac, await zvDownload(spec.vo.path)); var src = ac.createBufferSource(); src.buffer = vb; var g = ac.createGain(); g.gain.value = spec.vo.vol == null ? 1 : +spec.vo.vol;
+      src.connect(g); g.connect(ac.destination); var off = +spec.vo.offset || 0; src.start(Math.max(0, off), Math.max(0, -off)); any = true; vo = { t0: Math.max(0, off), t1: Math.max(0, off) + vb.duration - Math.max(0, -off) };
+    } catch (e) { zvLog("zv-vo-fail", zvErr(e)); }
+  }
+  if (spec.music && spec.music.path) {
+    try {
+      var mb = await zvDecode(ac, await zvDownload(spec.music.path)); var ms = ac.createBufferSource(); ms.buffer = mb; ms.loop = mb.duration < dur; var mg = ac.createGain(); var vol = spec.music.vol == null ? 0.8 : +spec.music.vol;
+      var fi = spec.music.fadeIn == null ? 0.2 : +spec.music.fadeIn, fo = spec.music.fadeOut == null ? 1.2 : +spec.music.fadeOut;
+      mg.gain.setValueAtTime(fi > 0 ? 0 : vol, 0); if (fi > 0) mg.gain.linearRampToValueAtTime(vol, fi);
+      if (vo && spec.duck) { var lo = vol * 0.3; mg.gain.setValueAtTime(vol, Math.max(fi, vo.t0 - 0.3)); mg.gain.linearRampToValueAtTime(lo, Math.max(fi, vo.t0)); mg.gain.setValueAtTime(lo, Math.min(dur, vo.t1)); mg.gain.linearRampToValueAtTime(vol, Math.min(dur, vo.t1 + 0.4)); }
+      mg.gain.setValueAtTime(vol, Math.max(0, dur - fo)); mg.gain.linearRampToValueAtTime(0, dur);
+      ms.connect(mg); mg.connect(ac.destination); ms.start(0, Math.max(0, +spec.music.offset || 0)); any = true;
+    } catch (e) { zvLog("zv-music-fail", zvErr(e)); }
+  }
+  if (spec.clipAudio) {
+    var acc = 0;
+    for (var i = 0; i < spec.scenes.length; i++) {
+      var s = spec.scenes[i], d = +s.dur || 0;
+      if (s.media && s.media.kind === "video" && s.media.path && (s.type === "media" || s.type === "split" || s.bg === "media") && !s.media.mute) {
+        try {
+          var cb = await zvDecode(ac, await zvDownload(s.media.path)); var cs = ac.createBufferSource(); cs.buffer = cb; var cg = ac.createGain(); cg.gain.value = s.media.vol == null ? 1 : +s.media.vol;
+          cs.connect(cg); cg.connect(ac.destination); cs.start(acc, +s.media.trimIn || 0, d); any = true;
+        } catch (e) { /* clip without sound */ }
+      }
+      acc += d;
+    }
+  }
+  if (!any) return null;
+  return await ac.startRendering();
+}
+function zvWav(ab) {
+  var ch = ab.numberOfChannels, sr = ab.sampleRate, n = ab.length, buf = new ArrayBuffer(44 + n * ch * 2), dv = new DataView(buf), o = 0;
+  var w = function (s) { for (var i = 0; i < s.length; i++) dv.setUint8(o++, s.charCodeAt(i)); };
+  w("RIFF"); dv.setUint32(o, 36 + n * ch * 2, true); o += 4; w("WAVE"); w("fmt "); dv.setUint32(o, 16, true); o += 4; dv.setUint16(o, 1, true); o += 2; dv.setUint16(o, ch, true); o += 2;
+  dv.setUint32(o, sr, true); o += 4; dv.setUint32(o, sr * ch * 2, true); o += 4; dv.setUint16(o, ch * 2, true); o += 2; dv.setUint16(o, 16, true); o += 2; w("data"); dv.setUint32(o, n * ch * 2, true); o += 4;
+  var chans = []; for (var c = 0; c < ch; c++) chans.push(ab.getChannelData(c));
+  for (var i = 0; i < n; i++) for (c = 0; c < ch; c++) { var v = zvClamp(chans[c][i], -1, 1); dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+/* ---------- export ---------- */
+var ZV_EXPORTS = {
+  mp4: { l: "MP4 video", d: "For Instagram, TikTok, Facebook, LinkedIn, WhatsApp.", ext: "mp4" },
+  webm: { l: "WebM video", d: "Smaller file for the web and slides.", ext: "webm" },
+  gif: { l: "GIF (silent, max 15 s)", d: "For emails, chats and presentations.", ext: "gif" },
+  png: { l: "PNG stills", d: "One picture per scene (thumbnails, carousel slides).", ext: "png" },
+  cover: { l: "Cover frame", d: "The frame at the playhead, as a PNG.", ext: "png" },
+  wav: { l: "Sound only (WAV)", d: "The music and voice mix.", ext: "wav" },
+  srt: { l: "Captions (SRT)", d: "Subtitle file for upload to the platform.", ext: "srt" }
+};
+function zvHasWC() { return typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined"; }
+async function zvPickCodec(kind, W, H, fps, bitrate) {
+  var list = kind === "mp4" ? ["avc1.640034", "avc1.640028", "avc1.4d0034", "avc1.42003e", "avc1.42001f"] : ["vp09.00.40.08", "vp09.00.10.08", "vp8"];
+  for (var i = 0; i < list.length; i++) {
+    var cfg = { codec: list[i], width: W, height: H, bitrate: bitrate, framerate: fps };
+    if (kind === "mp4") cfg.avc = { format: "avc" };
+    try { var r = await VideoEncoder.isConfigSupported(cfg); if (r && r.supported) return cfg; } catch (_) { /* try next */ }
+  }
+  return null;
+}
+async function zvPickAudio(kind, sr) {
+  var list = kind === "mp4" ? [["mp4a.40.2", "aac"], ["opus", "opus"]] : [["opus", "opus"]];
+  if (typeof AudioEncoder === "undefined") return null;
+  for (var i = 0; i < list.length; i++) { var cfg = { codec: list[i][0], sampleRate: sr, numberOfChannels: 2, bitrate: 160000 }; try { var r = await AudioEncoder.isConfigSupported(cfg); if (r && r.supported) return { cfg: cfg, mux: list[i][1] }; } catch (_) { /* next */ } }
+  return null;
+}
+/* render spec to an encoded file. onProg(0..1). cancel: {stop:true} */
+async function zvEncode(spec, kind, opt, onProg, cancel) {
+  var F = ZV_FMT[opt.format || spec.format] || ZV_FMT.story, scale = opt.scale || 1, W = Math.round(F.w * scale / 2) * 2, H = Math.round(F.h * scale / 2) * 2, fps = opt.fps || 30;
+  var dur = zvTotal(spec), frames = Math.max(1, Math.round(dur * fps));
+  var fspec = Object.assign({}, spec, { format: opt.format || spec.format });
+  var res = await zvLoadRes(fspec, opt.res);
+  var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var ctx = cv.getContext("2d", { alpha: false });
+  onProg(0.02, "Mixing the sound…");
+  var mix = opt.silent ? null : await zvMix(fspec, 48000);
+  if (!zvHasWC()) return await zvEncodeRealtime(fspec, cv, ctx, W, H, fps, mix, res, onProg, cancel);
+  var vcfg = await zvPickCodec(kind, W, H, fps, opt.bitrate || (W * H > 1500000 ? 9000000 : 5000000));
+  if (!vcfg) { if (kind === "mp4") throw new Error("This browser can't make MP4 files. Use Chrome or Edge on a computer, or export WebM."); throw new Error("This browser can't encode video. Use Chrome or Edge."); }
+  var acfg = mix ? await zvPickAudio(kind, 48000) : null;
+  var Lib = kind === "mp4" ? zvMp4Lib() : zvWebmLib();
+  var target = new Lib.ArrayBufferTarget();
+  var muxOpt = kind === "mp4"
+    ? { target: target, video: { codec: "avc", width: W, height: H, frameRate: fps }, fastStart: "in-memory", firstTimestampBehavior: "offset" }
+    : { target: target, video: { codec: vcfg.codec.indexOf("vp09") === 0 ? "V_VP9" : "V_VP8", width: W, height: H, frameRate: fps }, firstTimestampBehavior: "offset" };
+  if (acfg) muxOpt.audio = kind === "mp4" ? { codec: acfg.mux, sampleRate: 48000, numberOfChannels: 2 } : { codec: "A_OPUS", sampleRate: 48000, numberOfChannels: 2 };
+  var mux = new Lib.Muxer(muxOpt), encErr = null;
+  var venc = new VideoEncoder({ output: function (c, m) { mux.addVideoChunk(c, m); }, error: function (e) { encErr = e; } });
+  venc.configure(vcfg);
+  for (var i = 0; i < frames; i++) {
+    if (cancel && cancel.stop) { try { venc.close(); } catch (_) { /* closed */ } throw new Error("Export cancelled"); }
+    if (encErr) throw encErr;
+    var t = i / fps;
+    await zvSeekVideos(fspec, t, res, true);
+    zvDrawFrame(ctx, fspec, t, W, H, res);
+    var vf = new VideoFrame(cv, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps) });
+    venc.encode(vf, { keyFrame: i % (fps * 2) === 0 }); vf.close();
+    if (venc.encodeQueueSize > 8) await new Promise(function (r) { var c = function () { if (venc.encodeQueueSize <= 4) { venc.removeEventListener("dequeue", c); r(); } }; venc.addEventListener("dequeue", c); setTimeout(r, 2000); });
+    if (i % 5 === 0) { onProg(0.05 + 0.85 * (i / frames), "Rendering frame " + (i + 1) + " of " + frames); await new Promise(function (r) { setTimeout(r, 0); }); }
+  }
+  await venc.flush(); venc.close();
+  if (acfg && mix) {
+    onProg(0.92, "Encoding the sound…");
+    var aenc = new AudioEncoder({ output: function (c, m) { mux.addAudioChunk(c, m); }, error: function (e) { encErr = e; } });
+    aenc.configure(acfg.cfg);
+    var chunk = 4800, L = mix.length, l0 = mix.getChannelData(0), l1 = mix.numberOfChannels > 1 ? mix.getChannelData(1) : l0;
+    for (var o = 0; o < L; o += chunk) {
+      var n = Math.min(chunk, L - o), data = new Float32Array(n * 2); data.set(l0.subarray(o, o + n), 0); data.set(l1.subarray(o, o + n), n);
+      var ad = new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(o / 48000 * 1e6), data: data });
+      aenc.encode(ad); ad.close();
+    }
+    await aenc.flush(); aenc.close();
+  }
+  if (encErr) throw encErr;
+  mux.finalize();
+  onProg(1, "Done");
+  var out = new Blob([target.buffer], { type: kind === "mp4" ? "video/mp4" : "video/webm" });
+  out.zvAudio = acfg ? acfg.mux : (mix ? "dropped" : "none");
+  return out;
+}
+/* fallback for browsers without WebCodecs: record in real time */
+async function zvEncodeRealtime(spec, cv, ctx, W, H, fps, mix, res, onProg, cancel) {
+  if (typeof MediaRecorder === "undefined" || !cv.captureStream) throw new Error("This browser can't export video. Use Chrome or Edge on a computer.");
+  var stream = cv.captureStream(fps), ac = null, src = null;
+  if (mix) { ac = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: mix.sampleRate }); var dest = ac.createMediaStreamDestination(); src = ac.createBufferSource(); src.buffer = mix; src.connect(dest); dest.stream.getAudioTracks().forEach(function (tr) { stream.addTrack(tr); }); }
+  var mime = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9,opus", "video/webm"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0] || "";
+  var rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : {}), parts = [];
+  rec.ondataavailable = function (e) { if (e.data && e.data.size) parts.push(e.data); };
+  var dur = zvTotal(spec), stopped = new Promise(function (r) { rec.onstop = r; });
+  rec.start(250); if (src) src.start();
+  var t0 = performance.now();
+  await new Promise(function (resolve) {
+    var tick = function () {
+      var t = (performance.now() - t0) / 1000;
+      if (t >= dur || (cancel && cancel.stop)) { resolve(); return; }
+      zvSeekVideos(spec, t, res, false); zvDrawFrame(ctx, spec, t, W, H, res); onProg(t / dur, "Recording " + zvFmtT(t) + " of " + zvFmtT(dur));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  rec.stop(); await stopped; if (ac) ac.close();
+  if (cancel && cancel.stop) throw new Error("Export cancelled");
+  return new Blob(parts, { type: (mime || "video/webm").split(";")[0] });
+}
+async function zvGif(spec, opt, onProg, cancel) {
+  var F = ZV_FMT[opt.format || spec.format] || ZV_FMT.story, sc = 480 / Math.max(F.w, F.h) * (F.w > F.h ? 1.333 : 1), W = Math.round(F.w * sc / 2) * 2, H = Math.round(F.h * sc / 2) * 2, fps = 12;
+  var fspec = Object.assign({}, spec, { format: opt.format || spec.format }), dur = Math.min(15, zvTotal(spec)), frames = Math.round(dur * fps), res = await zvLoadRes(fspec, opt.res);
+  var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var ctx = cv.getContext("2d", { willReadFrequently: true });
+  var G = zvGifLib(), gif = G.GIFEncoder(), pal = null;
+  for (var i = 0; i < frames; i++) {
+    if (cancel && cancel.stop) throw new Error("Export cancelled");
+    var t = i / fps; await zvSeekVideos(fspec, t, res, true); zvDrawFrame(ctx, fspec, t, W, H, res);
+    var d = ctx.getImageData(0, 0, W, H).data;
+    var p = G.quantize(d, 256, { format: "rgb565" }); var idx = G.applyPalette(d, p, "rgb565");
+    gif.writeFrame(idx, W, H, { palette: p, delay: Math.round(1000 / fps) }); pal = p;
+    if (i % 3 === 0) { onProg(i / frames, "GIF frame " + (i + 1) + " of " + frames); await new Promise(function (r) { setTimeout(r, 0); }); }
+  }
+  gif.finish(); onProg(1, "Done");
+  return new Blob([gif.bytes()], { type: "image/gif" });
+}
+async function zvStill(spec, t, opt) {
+  var F = ZV_FMT[opt.format || spec.format] || ZV_FMT.story, fspec = Object.assign({}, spec, { format: opt.format || spec.format }), res = await zvLoadRes(fspec, opt.res);
+  var cv = document.createElement("canvas"); cv.width = F.w; cv.height = F.h; var ctx = cv.getContext("2d");
+  await zvSeekVideos(fspec, t, res, true); zvDrawFrame(ctx, fspec, t, F.w, F.h, res);
+  return await new Promise(function (r) { cv.toBlob(r, "image/png"); });
+}
+function zvSrt(spec) {
+  var f = function (s) { var ms = Math.round(s * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, ss = Math.floor(ms / 1000) % 60, r = ms % 1000; var p = function (n, l) { return String(n).padStart(l, "0"); }; return p(h, 2) + ":" + p(m, 2) + ":" + p(ss, 2) + "," + p(r, 3); };
+  return ((spec.captions && spec.captions.items) || []).map(function (c, i) { return (i + 1) + "\n" + f(c.t0) + " --> " + f(c.t1) + "\n" + c.text + "\n"; }).join("\n");
+}
+function zvParseSrt(txt) {
+  var out = [], ts = function (s) { var m = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(s); return m ? (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / Math.pow(10, m[4].length) : 0; };
+  String(txt || "").replace(/\r/g, "").split(/\n\s*\n/).forEach(function (blk) {
+    var lines = blk.trim().split("\n"); var li = lines.findIndex(function (l) { return /-->/.test(l); }); if (li < 0) return;
+    var pr = lines[li].split("-->"); var text = lines.slice(li + 1).join("\n").replace(/<[^>]+>/g, "").trim(); if (text) out.push({ t0: ts(pr[0]), t1: ts(pr[1]), text: text });
+  });
+  return out;
+}
+function zvFileName(spec, title, fmtKey, ext) { var f = ZV_FMT[fmtKey] || ZV_FMT[spec.format]; return "MINDz_" + zvSafeName(title || "Video").replace(/_+/g, "_") + "_" + (f ? f.w + "x" + f.h : "") + "_v1." + ext; }
+function zvSave(name, blob) { var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+
+/* ---------- UI: shared bits ---------- */
+var zvH = zsH;
+function ZvFld(p) { return zvH("label", { className: "zv-f" }, zvH("span", null, p.label), p.children); }
+function zvInput(val, on, o) { return zvH("input", Object.assign({ type: "text", value: val == null ? "" : val, onChange: function (e) { on(e.target.value); } }, o || {})); }
+function zvArea(val, on, o) { return zvH("textarea", Object.assign({ value: val == null ? "" : val, onChange: function (e) { on(e.target.value); } }, o || {})); }
+function zvSelect(val, on, opts) { return zvH("select", { value: val, onChange: function (e) { on(e.target.value); } }, opts.map(function (o) { return zvH("option", { key: o[0], value: o[0] }, o[1]); })); }
+function zvChips(val, on, opts) { return zvH("div", { className: "zv-chips" }, opts.map(function (o) { return zvH("button", { type: "button", key: o[0], className: "zv-chip" + (val === o[0] ? " on" : ""), onClick: function () { on(o[0]); } }, o[1]); })); }
+function ZvModal(p) {
+  la.useEffect(function () { var f = function (e) { if (e.key === "Escape" && p.onClose) p.onClose(); }; window.addEventListener("keydown", f); return function () { window.removeEventListener("keydown", f); }; }, []);
+  return zvH("div", { className: "zv-modal", onClick: function (e) { if (e.target === e.currentTarget && p.onClose) p.onClose(); } }, zvH("div", { className: "zv-dialog", role: "dialog", "aria-modal": "true", style: p.wide ? { maxWidth: 1000 } : null }, p.children));
+}
+/* file button that works in the phone app too (direct tap on a visible file field) */
+function ZvFileBtn(p) {
+  var apk = zvIsApk();
+  return zvH("label", { className: "btn btn-sm" + (p.primary ? " btn-primary" : ""), style: { position: "relative", overflow: "hidden", cursor: "pointer" } }, p.label,
+    zvH("input", { type: "file", accept: p.accept || undefined, multiple: apk ? undefined : (p.multi ? true : undefined), style: { position: "absolute", inset: 0, opacity: 0, cursor: "pointer", fontSize: 0 }, "aria-label": p.label,
+      onClick: function () { zvLog("zv-tap-files", p.label); },
+      onChange: function (e) { var f = Array.from(e.target.files || []); zvLog("zv-picked", f.length + " file(s)"); e.target.value = ""; if (f.length) p.onFiles(f); } }));
+}
+function zvUseBlobUrl(path) {
+  var s = la.useState(""), u = s[0], setU = s[1];
+  la.useEffect(function () { var live = true, made = ""; if (!path) return; zvDownload(path).then(function (b) { if (live) { made = URL.createObjectURL(b); setU(made); } }, function () {}); return function () { live = false; if (made) URL.revokeObjectURL(made); }; }, [path]);
+  return u;
+}
+function ZvThumb(p) {
+  var r = p.row, u = zvUseBlobUrl(r.kind === "image" || r.kind === "logo" || r.kind === "video" ? r.path : null);
+  if (r.kind === "image" || r.kind === "logo") return u ? zvH("img", { src: u, alt: r.name, loading: "lazy" }) : zvH("span", null, "…");
+  if (r.kind === "video") return u ? zvH("video", { src: u + "#t=0.5", muted: true, playsInline: true, preload: "metadata" }) : zvH("span", null, "…");
+  var lbl = { music: "♪", voice: "VO", sfx: "SFX", doc: (r.name.split(".").pop() || "FILE").slice(0, 4).toUpperCase() };
+  return zvH("span", { style: { fontSize: "1.6rem" } }, lbl[r.kind] || "FILE");
+}
+
+/* ---------- uploader: any material, auto-sorted by type ---------- */
+function ZvUploader(p) {
+  var s1 = la.useState(false), busy = s1[0], setBusy = s1[1], s2 = la.useState(""), msg = s2[0], setMsg = s2[1], s3 = la.useState(false), over = s3[0], setOver = s3[1];
+  var go = async function (files) {
+    setBusy(true); var ok = 0, errs = [];
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i], kind = p.kind || zvKindOfFile(f);
+      setMsg("Uploading " + (i + 1) + " of " + files.length + ": " + f.name);
+      try { var row = await zvUpload(p.ws, f, kind, p.meta ? p.meta(f) : null); ok++; if (p.onDone) p.onDone(row); } catch (e) { errs.push(zvErr(e)); }
+    }
+    await zvMediaFetch(p.ws); setBusy(false); setMsg("");
+    if (ok) p.toast.push("success", ok === 1 ? "Uploaded." : ok + " files uploaded.");
+    if (errs.length) p.toast.push("error", errs[0]);
+  };
+  return zvH("div", { className: "zv-drop" + (over ? " over" : ""), onDragOver: function (e) { e.preventDefault(); setOver(true); }, onDragLeave: function () { setOver(false); }, onDrop: function (e) { e.preventDefault(); setOver(false); if (!busy) go(Array.from(e.dataTransfer.files || [])); } },
+    zvH("p", { style: { margin: "0 0 8px" } }, busy ? msg : (p.hint || "Drop music, videos, photos, logos, fonts or any production file here. Up to 50 MB each.")),
+    busy ? zvH("div", { className: "zv-prog" }, zvH("i", { style: { width: "60%" } })) : zvH(ZvFileBtn, { label: p.label || "Upload files", accept: p.kind ? ZV_KINDS[p.kind].acc : undefined, multi: true, primary: true, onFiles: go }));
+}
+
+/* ---------- library ---------- */
+function ZvLibrary(p) {
+  var lib = zvUseMedia(p.ws), s1 = la.useState(p.kind || "all"), kind = s1[0], setKind = s1[1], s2 = la.useState(""), q = s2[0], setQ = s2[1], s3 = la.useState(null), edit = s3[0], setEdit = s3[1];
+  var rows = lib.rows.filter(function (r) { return (kind === "all" || r.kind === kind) && (!q || (r.name + " " + (r.tags || []).join(" ") + " " + (r.mood || "")).toLowerCase().indexOf(q.toLowerCase()) >= 0); });
+  var counts = {}; lib.rows.forEach(function (r) { counts[r.kind] = (counts[r.kind] || 0) + 1; });
+  return zvH("div", null,
+    zvH(ZvUploader, { ws: p.ws, toast: p.toast, kind: kind !== "all" ? kind : null, label: kind !== "all" ? "Upload " + ZV_KINDS[kind].l.toLowerCase() : "Upload files" }),
+    zvH("div", { className: "zv-row", style: { marginBottom: 10 } },
+      zvH("div", { className: "zv-tabs", style: { margin: 0 } }, [["all", "All (" + lib.rows.length + ")"]].concat(ZV_KIND_ORDER.map(function (k) { return [k, ZV_KINDS[k].l + (counts[k] ? " (" + counts[k] + ")" : "")]; })).map(function (o) { return zvH("button", { key: o[0], type: "button", className: kind === o[0] ? "on" : "", onClick: function () { setKind(o[0]); } }, o[1]); })),
+      zvH("input", { type: "search", placeholder: "Search name or tag", value: q, onChange: function (e) { setQ(e.target.value); }, style: { marginLeft: "auto", border: "1px solid var(--line)", borderRadius: 8, padding: "6px 10px", background: "var(--card)", color: "var(--ink)" } })),
+    !lib.loaded ? zvH("p", { className: "hint" }, "Loading the library…") : lib.err ? zvH("p", { className: "field-error" }, lib.err) : !rows.length ? zvH("p", { className: "hint" }, "Nothing here yet. Upload the first file above.") :
+      zvH("div", { className: "zv-lib" }, rows.map(function (r) {
+        return zvH("div", { className: "zv-item", key: r.id },
+          zvH("div", { className: "zv-th" }, zvH(ZvThumb, { row: r })),
+          zvH("div", { className: "zv-ib" }, zvH("b", { title: r.name }, r.name),
+            zvH("span", { className: "hint" }, ZV_KINDS[r.kind] ? ZV_KINDS[r.kind].l : r.kind, r.duration_s ? " · " + zvFmtT(r.duration_s) : "", r.width ? " · " + r.width + "×" + r.height : "", " · ", zvBytes(r.size_bytes)),
+            zvH("div", null, (r.tags || []).map(function (t) { return zvH("span", { className: "zv-tag", key: t }, t); })),
+            zvH("div", { className: "zv-row" },
+              p.onPick ? zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { p.onPick(r); } }, "Use") : null,
+              zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { setEdit(r); } }, "Details"),
+              zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { zvDownload(r.path).then(function (b) { zvSave(r.name + (r.path.match(/\.[^.\/]+$/) || [""])[0], b); }); } }, "Download"))));
+      })),
+    edit ? zvH(ZvMediaEdit, { row: edit, ws: p.ws, toast: p.toast, onClose: function () { setEdit(null); } }) : null);
+}
+function ZvMediaEdit(p) {
+  var r = p.row, s1 = la.useState({ name: r.name, tags: (r.tags || []).join(", "), mood: r.mood || "", licence: r.licence || "", source_url: r.source_url || "", bpm: r.bpm || "" }), f = s1[0], setF = s1[1], s2 = la.useState(false), busy = s2[0], setBusy = s2[1];
+  var set = function (k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; };
+  var save = async function () { setBusy(true); try { await zvMediaUpdate(r.id, { name: f.name.trim() || r.name, tags: f.tags.split(",").map(function (x) { return x.trim(); }).filter(Boolean), mood: f.mood || null, licence: f.licence || null, source_url: f.source_url || null, bpm: f.bpm ? +f.bpm : null }); await zvMediaFetch(p.ws); p.toast.push("success", "Saved."); p.onClose(); } catch (e) { p.toast.push("error", zvErr(e)); } setBusy(false); };
+  var del = async function () { if (!window.confirm("Remove " + r.name + " from the library for everyone?")) return; setBusy(true); try { await zvMediaDelete(r); await zvMediaFetch(p.ws); p.toast.push("success", "Removed."); p.onClose(); } catch (e) { p.toast.push("error", zvErr(e)); } setBusy(false); };
+  var audio = r.kind === "music" || r.kind === "voice" || r.kind === "sfx", u = zvUseBlobUrl(audio || r.kind === "video" ? r.path : null);
+  return zvH(ZvModal, { onClose: p.onClose },
+    zvH("h3", null, r.name),
+    audio && u ? zvH("audio", { src: u, controls: true, style: { width: "100%", marginBottom: 10 } }) : null,
+    r.kind === "video" && u ? zvH("video", { src: u, controls: true, playsInline: true, style: { width: "100%", maxHeight: 320, marginBottom: 10, background: "#000" } }) : null,
+    zvH(ZvFld, { label: "Name" }, zvInput(f.name, set("name"))),
+    zvH(ZvFld, { label: "Tags (comma separated)" }, zvInput(f.tags, set("tags"), { placeholder: "e.g. booth, pharma, Ramadan" })),
+    r.kind === "music" ? zvH("div", { className: "zv-two" }, zvH(ZvFld, { label: "Mood" }, zvSelect(f.mood, set("mood"), [["", "Choose"]].concat(ZV_MOODS.map(function (m) { return [m, m]; })))), zvH(ZvFld, { label: "Tempo (BPM)" }, zvInput(f.bpm, set("bpm"), { type: "number" }))) : null,
+    audio || r.kind === "video" || r.kind === "image" ? zvH(ZvFld, { label: "Licence (where is it from?)" }, zvSelect(f.licence, set("licence"), [["", "Not set"]].concat(ZV_LICENCES.map(function (m) { return [m, m]; })))) : null,
+    zvH(ZvFld, { label: "Source link (optional)" }, zvInput(f.source_url, set("source_url"), { placeholder: "https://" })),
+    zvH("div", { className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-primary", disabled: busy, onClick: save }, "Save"), zvH("button", { type: "button", className: "btn", onClick: p.onClose }, "Close"), zvH("button", { type: "button", className: "btn btn-danger", disabled: busy, onClick: del, style: { marginLeft: "auto" } }, "Remove")));
+}
+
+/* ---------- music ---------- */
+var zvAudioNow = null;
+function ZvTrack(p) {
+  var r = p.row, s1 = la.useState(false), playing = s1[0], setPlaying = s1[1];
+  var toggle = async function () {
+    if (playing && zvAudioNow) { zvAudioNow.pause(); setPlaying(false); return; }
+    try { var b = await zvDownload(r.path); if (zvAudioNow) { zvAudioNow.pause(); if (zvAudioNow.__stop) zvAudioNow.__stop(); } var a = new Audio(URL.createObjectURL(b)); a.__stop = function () { setPlaying(false); }; a.onended = function () { setPlaying(false); }; zvAudioNow = a; await a.play(); setPlaying(true); } catch (e) { p.toast.push("error", zvErr(e)); }
+  };
+  la.useEffect(function () { return function () { if (playing && zvAudioNow) zvAudioNow.pause(); }; }, [playing]);
+  return zvH("div", { className: "zv-track" },
+    zvH("button", { type: "button", className: "zv-play", onClick: toggle, "aria-label": playing ? "Pause" : "Play" }, playing ? "❚❚" : "▶"),
+    zvH("div", { style: { minWidth: 0 } }, zvH("b", { style: { display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, r.name),
+      zvH("span", { className: "hint", style: { fontSize: ".8rem" } }, [r.mood, r.bpm ? r.bpm + " BPM" : "", r.duration_s ? zvFmtT(r.duration_s) : "", r.licence || "Licence not set"].filter(Boolean).join(" · ")),
+      zvH("div", null, (r.tags || []).map(function (t) { return zvH("span", { className: "zv-tag", key: t }, t); }))),
+    zvH("div", { className: "zv-row" }, p.onPick ? zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { p.onPick(r); } }, "Use") : null, p.onEdit ? zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { p.onEdit(r); } }, "Details") : null));
+}
+function ZvMusic(p) {
+  var lib = zvUseMedia(p.ws), s1 = la.useState(""), mood = s1[0], setMood = s1[1], s2 = la.useState(null), edit = s2[0], setEdit = s2[1], s3 = la.useState(p.kind || "music"), kind = s3[0], setKind = s3[1];
+  var rows = lib.rows.filter(function (r) { return r.kind === kind && (!mood || r.mood === mood || (r.tags || []).indexOf(mood) >= 0); });
+  var moods = {}; lib.rows.forEach(function (r) { if (r.kind === kind && r.mood) moods[r.mood] = 1; });
+  return zvH("div", { className: "zv-music" },
+    zvH("div", { className: "zv-tabs", style: { margin: 0 } }, [["music", "Music"], ["sfx", "Sound effects"], ["voice", "Voice-overs"]].map(function (o) { return zvH("button", { key: o[0], type: "button", className: kind === o[0] ? "on" : "", onClick: function () { setKind(o[0]); setMood(""); } }, o[1]); })),
+    zvH(ZvUploader, { ws: p.ws, toast: p.toast, kind: kind, label: kind === "music" ? "Upload tracks" : kind === "sfx" ? "Upload sound effects" : "Upload voice-overs",
+      hint: kind === "music" ? "Upload MP3, WAV or M4A tracks the team is allowed to use. MINZy reads the tempo so cuts can land on the beat. Add the licence in Details." : "Upload MP3, WAV or M4A files. Up to 50 MB each.",
+      onDone: kind === "music" ? function (row) { setEdit(row); } : null }),
+    Object.keys(moods).length ? zvH("div", { className: "zv-chips" }, [["", "All moods"]].concat(Object.keys(moods).map(function (m) { return [m, m]; })).map(function (o) { return zvH("button", { type: "button", key: o[0], className: "zv-chip" + (mood === o[0] ? " on" : ""), onClick: function () { setMood(o[0]); } }, o[1]); })) : null,
+    !lib.loaded ? zvH("p", { className: "hint" }, "Loading…") : !rows.length ? zvH("p", { className: "hint" }, "No tracks yet. Upload the first one, or get modern tracks from the sources below.") :
+      rows.map(function (r) { return zvH(ZvTrack, { key: r.id, row: r, toast: p.toast, onPick: p.onPick, onEdit: function (x) { setEdit(x); } }); }),
+    kind === "music" && !p.onPick ? zvH("div", { className: "zv-panel", style: { marginTop: 8 } }, zvH("h4", null, "Where to get modern tracks"),
+      zvH("div", { className: "zv-src" }, ZV_MUSIC_SOURCES.map(function (s) { return zvH("div", { key: s[0] }, zvH("a", { href: s[1], target: "_blank", rel: "noopener noreferrer" }, s[0]), zvH("span", { className: "hint" }, " · " + s[2])); })),
+      zvH("p", { className: "hint", style: { marginTop: 8 } }, "Download the track, check its licence, then upload it here with the licence set. No copyrighted songs from Spotify, Anghami or YouTube videos.")) : null,
+    edit ? zvH(ZvMediaEdit, { row: edit, ws: p.ws, toast: p.toast, onClose: function () { setEdit(null); } }) : null);
+}
+
+/* ---------- picker modal (library + inline upload) ---------- */
+function ZvPicker(p) {
+  var lib = zvUseMedia(p.ws), s1 = la.useState([]), sel = s1[0], setSel = s1[1], s2 = la.useState(p.kinds[0]), kind = s2[0], setKind = s2[1];
+  var rows = lib.rows.filter(function (r) { return r.kind === kind; });
+  var isAudio = kind === "music" || kind === "voice" || kind === "sfx";
+  var pick = function (r) { if (!p.multi) { p.onPick([r]); return; } setSel(sel.indexOf(r.id) >= 0 ? sel.filter(function (x) { return x !== r.id; }) : sel.concat([r.id])); };
+  return zvH(ZvModal, { onClose: p.onClose, wide: true },
+    zvH("div", { className: "zv-row", style: { marginBottom: 8 } }, zvH("h3", { style: { margin: 0 } }, p.title || "Choose from the library"), zvH("button", { type: "button", className: "btn btn-sm", style: { marginLeft: "auto" }, onClick: p.onClose }, "Close")),
+    p.kinds.length > 1 ? zvH("div", { className: "zv-tabs" }, p.kinds.map(function (k) { return zvH("button", { key: k, type: "button", className: kind === k ? "on" : "", onClick: function () { setKind(k); } }, ZV_KINDS[k].l); })) : null,
+    zvH(ZvUploader, { ws: p.ws, toast: p.toast, kind: kind, label: "Upload new", onDone: function (row) { if (!p.multi) p.onPick([row]); else setSel(function (cur) { return cur.concat([row.id]); }); } }),
+    isAudio ? zvH("div", { className: "zv-music" }, rows.map(function (r) { return zvH(ZvTrack, { key: r.id, row: r, toast: p.toast, onPick: function (x) { p.onPick([x]); } }); }), !rows.length ? zvH("p", { className: "hint" }, "Nothing here yet.") : null) :
+      zvH("div", { className: "zv-lib" }, rows.map(function (r) {
+        var on = sel.indexOf(r.id) >= 0;
+        return zvH("button", { type: "button", key: r.id, className: "zv-item", style: { padding: 0, cursor: "pointer", outline: on ? "3px solid var(--brand)" : "none", textAlign: "left", color: "var(--ink)" }, onClick: function () { pick(r); } },
+          zvH("div", { className: "zv-th" }, zvH(ZvThumb, { row: r })), zvH("div", { className: "zv-ib" }, zvH("b", null, (on ? (sel.indexOf(r.id) + 1) + ". " : "") + r.name), zvH("span", { className: "hint" }, r.duration_s ? zvFmtT(r.duration_s) : r.width ? r.width + "×" + r.height : "")));
+      }), !rows.length ? zvH("p", { className: "hint" }, "Nothing here yet.") : null),
+    p.multi ? zvH("div", { className: "zv-row", style: { marginTop: 12 } }, zvH("button", { type: "button", className: "btn btn-primary", disabled: !sel.length, onClick: function () { p.onPick(sel.map(function (id) { return lib.rows.filter(function (r) { return r.id === id; })[0]; }).filter(Boolean)); } }, "Use " + sel.length + " selected")) : null);
+}
+function zvMediaRef(r) { return { id: r.id, path: r.path, kind: r.kind, name: r.name, dur: r.duration_s || null, trimIn: 0, fit: "cover" }; }
+
+/* ---------- editor ---------- */
+function zvClone(o) { return JSON.parse(JSON.stringify(o)); }
+function zvResKey(spec) { return (spec.scenes || []).map(function (s) { return s.media ? s.media.path : ""; }).join("|") + "#" + zvLogoKeys(spec).join(","); }
+function ZvEditor(p) {
+  var toast = p.toast;
+  var s1 = la.useState(null), proj = s1[0], setProj = s1[1];
+  var s2 = la.useState(null), spec = s2[0], setSpecRaw = s2[1];
+  var s3 = la.useState(0), sel = s3[0], setSel = s3[1];
+  var s4 = la.useState(0), t = s4[0], setT = s4[1];
+  var s5 = la.useState(false), playing = s5[0], setPlaying = s5[1];
+  var s6 = la.useState("scene"), tab = s6[0], setTab = s6[1];
+  var s7 = la.useState(""), saveMsg = s7[0], setSaveMsg = s7[1];
+  var s8 = la.useState(null), picker = s8[0], setPicker = s8[1];
+  var s9 = la.useState(false), showExport = s9[0], setShowExport = s9[1];
+  var s10 = la.useState(0), resVer = s10[0], setResVer = s10[1];
+  var s11 = la.useState(""), err = s11[0], setErr = s11[1];
+  var s12 = la.useState(true), canSave = s12[0], setCanSave = s12[1];
+  var cvRef = la.useRef(null), resRef = la.useRef({ media: {}, logos: {} }), hist = la.useRef({ past: [], future: [] }), tRef = la.useRef(0), playRef = la.useRef(false), saveTimer = la.useRef(null), audRef = la.useRef({}), specRef = la.useRef(null);
+  specRef.current = spec;
+  la.useEffect(function () {
+    var live = true;
+    zvProjGet(p.id).then(function (row) {
+      if (!live) return; var sp = row.spec && row.spec.scenes ? row.spec : zvNewSpec(ZV_TEMPLATES[ZV_TEMPLATES.length - 1], "story", "en"); setProj(row); setSpecRaw(sp);
+      if (!p.canEdit && ve.auth && ve.auth.getUser) ve.auth.getUser().then(function (u) { var id = u && u.data && u.data.user && u.data.user.id; if (live && id && id !== row.created_by) setCanSave(false); }, function () {});
+    }, function (e) { if (live) setErr(zvErr(e)); });
+    return function () { live = false; if (saveTimer.current) clearTimeout(saveTimer.current); };
+  }, [p.id]);
+  var canSaveRef = la.useRef(true); canSaveRef.current = canSave;
+  var save = function (sp, title) {
+    if (!canSaveRef.current) { setSaveMsg("View only"); return; }
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    setSaveMsg("Saving…");
+    saveTimer.current = setTimeout(function () {
+      zvProjSave(p.id, Object.assign({ spec: sp, format: sp.format }, title != null ? { title: title } : {})).then(function () { setSaveMsg("Saved"); }, function (e) { setSaveMsg("Not saved"); toast.push("error", zvErr(e)); });
+    }, 900);
+  };
+  var setSpec = function (fn, noHist) {
+    setSpecRaw(function (cur) { var next = typeof fn === "function" ? fn(zvClone(cur)) : fn; if (!noHist) { hist.current.past.push(cur); if (hist.current.past.length > 60) hist.current.past.shift(); hist.current.future = []; } save(next); return next; });
+  };
+  var undo = function () { var h = hist.current; if (!h.past.length) return; var prev = h.past.pop(); h.future.push(specRef.current); setSpecRaw(prev); save(prev); };
+  var redo = function () { var h = hist.current; if (!h.future.length) return; var nx = h.future.pop(); h.past.push(specRef.current); setSpecRaw(nx); save(nx); };
+  var upd = function (patch) { setSpec(function (sp) { Object.assign(sp.scenes[sel], patch); return sp; }); };
+  var updG = function (patch) { setSpec(function (sp) { return Object.assign(sp, patch); }); };
+  /* load fonts, logos and media whenever they change */
+  var rk = spec ? zvResKey(spec) : "";
+  la.useEffect(function () { if (!spec) return; var live = true; zvLoadRes(spec, resRef.current).then(function () { if (live) setResVer(function (v) { return v + 1; }); }); return function () { live = false; }; }, [rk]);
+  var F = spec ? ZV_FMT[spec.format] || ZV_FMT.story : ZV_FMT.story, pv = F.w > F.h ? 0.4 : 0.5, CW = Math.round(F.w * pv), CH = Math.round(F.h * pv), total = spec ? zvTotal(spec) : 0;
+  var draw = function (tt) {
+    var cv = cvRef.current, sp = specRef.current; if (!cv || !sp) return; var ctx = cv.getContext("2d");
+    ctx.setTransform(pv, 0, 0, pv, 0, 0); zvDrawFrame(ctx, sp, tt, F.w, F.h, resRef.current); if (sp.safe) zvSafeOverlay(ctx, F.w, F.h); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  };
+  la.useEffect(function () { if (!playing) { zvSeekVideos(spec || { scenes: [] }, t, resRef.current, true).then(function () { draw(tRef.current); }); } });
+  /* sound preview */
+  var musicPath = spec && spec.music ? spec.music.path : "", voPath = spec && spec.vo ? spec.vo.path : "";
+  la.useEffect(function () { var a = audRef.current, live = true; if (a.music) { a.music.pause(); a.music = null; } if (musicPath) zvDownload(musicPath).then(function (b) { if (live) { a.music = new Audio(URL.createObjectURL(b)); a.music.loop = true; } }); return function () { live = false; }; }, [musicPath]);
+  la.useEffect(function () { var a = audRef.current, live = true; if (a.vo) { a.vo.pause(); a.vo = null; } if (voPath) zvDownload(voPath).then(function (b) { if (live) a.vo = new Audio(URL.createObjectURL(b)); }); return function () { live = false; }; }, [voPath]);
+  var stopAll = function () { var a = audRef.current; if (a.music) a.music.pause(); if (a.vo) a.vo.pause(); Object.keys(resRef.current.media).forEach(function (k) { var v = resRef.current.media[k]; if (v.pause) v.pause(); }); };
+  la.useEffect(function () { return stopAll; }, []);
+  var play = function () {
+    if (!spec) return; var start = tRef.current >= total - 0.05 ? 0 : tRef.current, sp = specRef.current, a = audRef.current;
+    if (a.music && sp.music) { a.music.currentTime = (+sp.music.offset || 0) + start; a.music.volume = zvClamp(+sp.music.vol || 0.8, 0, 1); a.music.play().catch(function () {}); }
+    if (a.vo && sp.vo) { var vt = start - (+sp.vo.offset || 0); if (vt >= 0) { a.vo.currentTime = vt; a.vo.volume = zvClamp(sp.vo.vol == null ? 1 : +sp.vo.vol, 0, 1); a.vo.play().catch(function () {}); } }
+    playRef.current = true; setPlaying(true);
+    var t0 = performance.now() - start * 1000, lastUi = 0;
+    var tick = function (now) {
+      if (!playRef.current) return;
+      var sp2 = specRef.current, tt = (now - t0) / 1000, tot = zvTotal(sp2);
+      if (tt >= tot) { tRef.current = tot; setT(tot); pause(); return; }
+      tRef.current = tt;
+      var at = zvSceneAt(sp2, tt);
+      Object.keys(resRef.current.media).forEach(function (k) { var v = resRef.current.media[k]; if (!v.play) return; var cur = at && at.s.media && at.s.media.id === k; if (cur && v.paused) v.play().catch(function () {}); if (!cur && !v.paused) v.pause(); });
+      zvSeekVideos(sp2, tt, resRef.current, false);
+      if (a.vo && sp2.vo && a.vo.paused && tt >= (+sp2.vo.offset || 0) && tt < (+sp2.vo.offset || 0) + 0.2) { a.vo.currentTime = tt - (+sp2.vo.offset || 0); a.vo.play().catch(function () {}); }
+      if (a.music && sp2.music) { var vol = zvClamp(+sp2.music.vol || 0.8, 0, 1), voOn = a.vo && !a.vo.paused && sp2.duck; var fo = +sp2.music.fadeOut || 0; if (fo && tt > tot - fo) vol *= (tot - tt) / fo; a.music.volume = zvClamp(voOn ? vol * 0.3 : vol, 0, 1); }
+      draw(tt);
+      if (now - lastUi > 80) { lastUi = now; setT(tt); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  var pause = function () { playRef.current = false; setPlaying(false); stopAll(); setT(tRef.current); };
+  var seek = function (v) { tRef.current = v; setT(v); if (playRef.current) { pause(); } };
+  la.useEffect(function () {
+    var f = function (e) {
+      var tag = (e.target && e.target.tagName) || ""; if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+      if (e.code === "Space") { e.preventDefault(); if (playRef.current) pause(); else play(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+    };
+    window.addEventListener("keydown", f); return function () { window.removeEventListener("keydown", f); };
+  });
+  if (err) return zvH("div", null, zvH("p", { className: "field-error" }, err), zvH("a", { className: "btn btn-sm", href: "#/studio/video" }, "Back to the Video Hub"));
+  if (!spec || !proj) return zvH("p", { className: "hint" }, "Opening the video…");
+  var sc = spec.scenes[sel] || spec.scenes[0], ar = spec.lang === "ar";
+  var jump = function (i) { setSel(i); var acc = 0; for (var k = 0; k < i; k++) acc += +spec.scenes[k].dur || 0; seek(acc + Math.min(0.6, (+spec.scenes[i].dur || 1) * 0.5)); };
+  var addScene = function (type) { var ns = zvScene(type, ZV_SCENES[type].media ? {} : { title: ar ? "اكتب هنا" : "Write here" }); if (type === "logo") ns.line = "MINDz — the advertising Z mind"; if (type === "list") ns.items = [ar ? "أول نقطة" : "First point", ar ? "تاني نقطة" : "Second point"]; if (type === "stat") { ns.num = "100+"; ns.label = ar ? "الوصف" : "label"; ns.title = ""; } if (type === "cta") ns.btn = ar ? "ابعتلنا رسالة" : "Send us a message"; setSpec(function (sp) { sp.scenes.splice(sel + 1, 0, ns); return sp; }); setSel(sel + 1); };
+  var move = function (i, d) { var j = i + d; if (j < 0 || j >= spec.scenes.length) return; setSpec(function (sp) { var x = sp.scenes[i]; sp.scenes[i] = sp.scenes[j]; sp.scenes[j] = x; return sp; }); setSel(j); };
+  var dup = function (i) { setSpec(function (sp) { var c = zvClone(sp.scenes[i]); c.id = zvUid(); sp.scenes.splice(i + 1, 0, c); return sp; }); setSel(i + 1); };
+  var del = function (i) { if (spec.scenes.length < 2) return; setSpec(function (sp) { sp.scenes.splice(i, 1); return sp; }); setSel(Math.max(0, i - 1)); };
+  var beatFit = function () {
+    var m = spec.music; if (!m || !m.bpm) { toast.push("error", "Pick a music track with a tempo first (Sound tab)."); return; }
+    var beat = 60 / m.bpm; setSpec(function (sp) { sp.scenes.forEach(function (s) { var n = Math.max(2, Math.round((+s.dur || 1) / beat / 2) * 2); s.dur = +(n * beat).toFixed(3); }); if (m.beat0) sp.music.offset = +m.beat0; return sp; });
+    toast.push("success", "Every cut now lands on the beat (" + m.bpm + " BPM).");
+  };
+  var thumbBg = function (s) { var th = zvTheme(spec, s); return s.type === "media" || s.bg === "media" ? "#444" : th.bg; };
+  var acc = 0, strip = spec.scenes.map(function (s, i) { var x = acc; acc += +s.dur || 0; return { s: s, i: i, x: x }; });
+  /* ---- inspector ---- */
+  var sceneFields = function () {
+    var s = sc, typ = s.type, fld = [];
+    var txt = function (k, label, area, ph) { fld.push(zvH(ZvFld, { key: k, label: label }, (area ? zvArea : zvInput)(s[k], function (v) { var o = {}; o[k] = v; upd(o); }, { dir: "auto", placeholder: ph || "" }))); };
+    fld.push(zvH("div", { className: "zv-two", key: "td" }, zvH(ZvFld, { label: "Scene type" }, zvSelect(typ, function (v) { upd({ type: v }); }, ZV_SCENE_ORDER.map(function (k) { return [k, ZV_SCENES[k].l]; }))),
+      zvH(ZvFld, { label: "Seconds" }, zvH("input", { type: "number", min: 0.5, max: 60, step: 0.1, value: s.dur, onChange: function (e) { upd({ dur: zvClamp(+e.target.value || 1, 0.3, 120) }); } }))));
+    if (ZV_SCENES[typ] && ZV_SCENES[typ].hint) fld.push(zvH("p", { key: "hint", className: "hint", style: { marginTop: 0 } }, ZV_SCENES[typ].hint));
+    if (typ === "hook") { txt("kicker", "Small line above (optional)"); txt("title", "Headline", true); }
+    if (typ === "text") { txt("kicker", "Small line above (optional)"); txt("title", "Title", true); txt("sub", "Supporting line", true); }
+    if (typ === "media" || typ === "split" || s.bg === "media") {
+      fld.push(zvH("div", { key: "mp", className: "zv-f" }, zvH("span", null, "Photo or video"), zvH("div", { className: "zv-row" },
+        zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setPicker({ kinds: ["image", "video", "logo"], cb: function (rs) { upd({ media: zvMediaRef(rs[0]), dur: rs[0].kind === "video" && rs[0].duration_s ? Math.min(+rs[0].duration_s, 30) : s.dur }); } }); } }, s.media ? "Change" : "Choose"),
+        s.media ? zvH("span", { className: "hint" }, s.media.name) : null)));
+      if (s.media) {
+        fld.push(zvH(ZvFld, { key: "fit", label: "Framing" }, zvChips(s.media.fit || "cover", function (v) { upd({ media: Object.assign({}, s.media, { fit: v }) }); }, [["cover", "Fill the frame"], ["contain", "Show all"]])));
+        if (s.media.kind === "video") fld.push(zvH("div", { className: "zv-two", key: "vt" },
+          zvH(ZvFld, { label: "Start the clip at (s)" }, zvH("input", { type: "number", min: 0, step: 0.1, value: s.media.trimIn || 0, onChange: function (e) { upd({ media: Object.assign({}, s.media, { trimIn: Math.max(0, +e.target.value || 0) }) }); } })),
+          zvH(ZvFld, { label: "Clip sound" }, zvChips(s.media.mute ? "off" : "on", function (v) { upd({ media: Object.assign({}, s.media, { mute: v === "off" }) }); }, [["on", "On"], ["off", "Off"]]))));
+      }
+      if (typ !== "split") { txt("title", "Title on top (optional)", true); txt("sub", "Line under it (optional)"); }
+      else { txt("title", "Title", true); txt("sub", "Supporting line", true); }
+    }
+    if (typ === "list") { txt("title", "Title"); fld.push(zvH(ZvFld, { key: "items", label: "Points (one per line, up to 6)" }, zvArea((s.items || []).join("\n"), function (v) { upd({ items: v.split("\n").slice(0, 6) }); }, { dir: "auto" }))); }
+    if (typ === "stat") { txt("kicker", "Small line above (optional)"); txt("num", "Number (e.g. 120+, 35%, 4.5M)"); txt("label", "What it counts"); }
+    if (typ === "quote") { txt("title", "Quote", true); txt("author", "Who said it"); }
+    if (typ === "cta") { txt("title", "Headline", true); txt("btn", "Button text"); txt("handle", "Handle or link (optional)"); }
+    if (typ === "logo") { txt("line", "Line under the logo (optional)"); fld.push(zvH("p", { key: "lg", className: "hint" }, "The official MINDz logo file is placed automatically in the right colour for the background.")); }
+    fld.push(zvH(ZvFld, { key: "bg", label: "Background" }, zvH("div", { className: "zv-sws" },
+      [["theme", null]].concat(ZV_THEME_ORDER.map(function (k) { return [k, ZV_THEMES[k]]; })).map(function (o) { var th = o[1] || ZV_THEMES[spec.theme]; return zvH("button", { type: "button", key: o[0], title: o[1] ? o[1].l : "Same as the video", className: "zv-swb" + ((s.bg || "theme") === o[0] ? " on" : ""), style: { background: th.bg2 ? "linear-gradient(" + th.bg + "," + th.bg2 + ")" : th.bg, color: th.ink, fontSize: 10, fontWeight: 800 }, onClick: function () { upd({ bg: o[0] }); } }, o[1] ? "" : "Auto"); }),
+      typ !== "media" && typ !== "split" && typ !== "logo" ? zvH("button", { type: "button", className: "zv-swb" + (s.bg === "media" ? " on" : ""), title: "Photo or video background", style: { fontSize: 10, fontWeight: 800, background: "#555", color: "#fff" }, onClick: function () { upd({ bg: "media" }); } }, "Pic") : null)));
+    fld.push(zvH("div", { className: "zv-two", key: "an" }, zvH(ZvFld, { label: "Animation" }, zvSelect(s.anim || "rise", function (v) { upd({ anim: v }); }, Object.keys(ZV_ANIMS).map(function (k) { return [k, ZV_ANIMS[k]]; }))),
+      zvH(ZvFld, { label: "Transition in" }, zvSelect(s.trans || "cut", function (v) { upd({ trans: v }); }, Object.keys(ZV_TRANS).map(function (k) { return [k, ZV_TRANS[k]]; })))));
+    if (typ !== "logo" && typ !== "stat") fld.push(zvH("div", { className: "zv-two", key: "al" }, zvH(ZvFld, { label: "Text position" }, zvChips(s.align || "start", function (v) { upd({ align: v }); }, [["start", ar ? "Right" : "Left"], ["center", "Centre"]])),
+      typ !== "media" ? zvH(ZvFld, { label: "Dome rings" }, zvChips(s.decor ? "on" : "off", function (v) { upd({ decor: v === "on" }); }, [["off", "Off"], ["on", "On"]])) : zvH("span")));
+    return fld;
+  };
+  var videoFields = function () {
+    return [
+      zvH(ZvFld, { key: "f", label: "Size" }, zvChips(spec.format, function (v) { updG({ format: v }); }, ZV_FMT_ORDER.map(function (k) { return [k, ZV_FMT[k].s]; }))),
+      zvH(ZvFld, { key: "th", label: "Brand look" }, zvH("div", { className: "zv-sws" }, ZV_THEME_ORDER.map(function (k) { var th = ZV_THEMES[k]; return zvH("button", { type: "button", key: k, title: th.l, className: "zv-swb" + (spec.theme === k ? " on" : ""), style: { background: th.bg2 ? "linear-gradient(" + th.bg + "," + th.bg2 + ")" : th.bg }, onClick: function () { updG({ theme: k }); } }); }))),
+      zvH(ZvFld, { key: "ln", label: "Language" }, zvChips(spec.lang, function (v) { updG({ lang: v }); }, [["en", "English (Raleway)"], ["ar", "العربية (Cairo)"]])),
+      zvH(ZvFld, { key: "lg", label: "Logo" }, zvChips(spec.logoMode || "end", function (v) { updG({ logoMode: v }); }, [["end", "End card only"], ["corner", "Small corner logo"]])),
+      zvH(ZvFld, { key: "sf", label: "Safe-area guide (not exported)" }, zvChips(spec.safe ? "on" : "off", function (v) { updG({ safe: v === "on" }); }, [["on", "Show"], ["off", "Hide"]])),
+      zvH("div", { key: "rt", className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { setSpec(function (sp) { sp.scenes.forEach(function (s) { if (s.bg !== "media") s.bg = "theme"; }); return sp; }); } }, "Use the brand look on every scene"),
+        zvH("button", { type: "button", className: "btn btn-sm", onClick: beatFit }, "Cut to the beat")),
+      zvH("p", { key: "len", className: "hint" }, "Length " + zvFmtT(total) + " · " + spec.scenes.length + " scenes · 30 fps")
+    ];
+  };
+  var soundFields = function () {
+    var m = spec.music, v = spec.vo;
+    return [
+      zvH("div", { key: "m", className: "zv-f" }, zvH("span", null, "Music"), zvH("div", { className: "zv-row" },
+        zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setPicker({ kinds: ["music"], title: "Choose music", cb: function (rs) { var r = rs[0]; updG({ music: { id: r.id, path: r.path, name: r.name, bpm: r.bpm, beat0: r.beat0, vol: 0.8, fadeIn: 0.2, fadeOut: 1.2, offset: 0 } }); } }); } }, m ? "Change" : "Choose music"),
+        m ? zvH("span", { className: "hint" }, m.name + (m.bpm ? " · " + m.bpm + " BPM" : "")) : null, m ? zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { updG({ music: null }); } }, "Remove") : null)),
+      m ? zvH("div", { key: "mv", className: "zv-two" },
+        zvH(ZvFld, { label: "Music volume " + Math.round((m.vol == null ? 0.8 : m.vol) * 100) + "%" }, zvH("input", { type: "range", min: 0, max: 1, step: 0.05, value: m.vol == null ? 0.8 : m.vol, onChange: function (e) { updG({ music: Object.assign({}, m, { vol: +e.target.value }) }); } })),
+        zvH(ZvFld, { label: "Start the track at (s)" }, zvH("input", { type: "number", min: 0, step: 0.1, value: m.offset || 0, onChange: function (e) { updG({ music: Object.assign({}, m, { offset: Math.max(0, +e.target.value || 0) }) }); } }))) : null,
+      m ? zvH("div", { key: "mf", className: "zv-two" },
+        zvH(ZvFld, { label: "Fade in (s)" }, zvH("input", { type: "number", min: 0, max: 5, step: 0.1, value: m.fadeIn == null ? 0.2 : m.fadeIn, onChange: function (e) { updG({ music: Object.assign({}, m, { fadeIn: Math.max(0, +e.target.value || 0) }) }); } })),
+        zvH(ZvFld, { label: "Fade out (s)" }, zvH("input", { type: "number", min: 0, max: 8, step: 0.1, value: m.fadeOut == null ? 1.2 : m.fadeOut, onChange: function (e) { updG({ music: Object.assign({}, m, { fadeOut: Math.max(0, +e.target.value || 0) }) }); } }))) : null,
+      zvH("div", { key: "v", className: "zv-f" }, zvH("span", null, "Voice-over"), zvH("div", { className: "zv-row" },
+        zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setPicker({ kinds: ["voice"], title: "Choose a voice-over", cb: function (rs) { var r = rs[0]; updG({ vo: { id: r.id, path: r.path, name: r.name, vol: 1, offset: 0.3 } }); } }); } }, v ? "Change" : "Choose voice-over"),
+        zvH(ZvRecord, { ws: p.ws, toast: toast, onDone: function (r) { updG({ vo: { id: r.id, path: r.path, name: r.name, vol: 1, offset: 0.3 } }); } }),
+        v ? zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { updG({ vo: null }); } }, "Remove") : null), v ? zvH("span", { className: "hint" }, v.name) : null),
+      v ? zvH("div", { key: "vv", className: "zv-two" },
+        zvH(ZvFld, { label: "Voice volume " + Math.round((v.vol == null ? 1 : v.vol) * 100) + "%" }, zvH("input", { type: "range", min: 0, max: 1.5, step: 0.05, value: v.vol == null ? 1 : v.vol, onChange: function (e) { updG({ vo: Object.assign({}, v, { vol: +e.target.value }) }); } })),
+        zvH(ZvFld, { label: "Voice starts at (s)" }, zvH("input", { type: "number", step: 0.1, value: v.offset || 0, onChange: function (e) { updG({ vo: Object.assign({}, v, { offset: +e.target.value || 0 }) }); } }))) : null,
+      zvH(ZvFld, { key: "dk", label: "Lower the music under the voice" }, zvChips(spec.duck ? "on" : "off", function (x) { updG({ duck: x === "on" }); }, [["on", "On"], ["off", "Off"]])),
+      zvH(ZvFld, { key: "ca", label: "Sound from video clips" }, zvChips(spec.clipAudio ? "on" : "off", function (x) { updG({ clipAudio: x === "on" }); }, [["on", "Keep"], ["off", "Mute all"]])),
+      zvH("p", { key: "mh", className: "hint" }, "Need a new track? Open the Music tab of the Video Hub for modern sources, then upload it with its licence.")
+    ];
+  };
+  var capFields = function () {
+    var c = spec.captions || { style: "box", items: [] }, items = c.items || [];
+    var setItems = function (it) { updG({ captions: Object.assign({}, c, { items: it.slice().sort(function (a, b) { return a.t0 - b.t0; }) }) }); };
+    return [
+      zvH(ZvFld, { key: "st", label: "Caption style" }, zvChips(c.style || "box", function (v) { updG({ captions: Object.assign({}, c, { style: v }) }); }, [["box", "Black box"], ["plain", "Text with shadow"]])),
+      zvH("div", { key: "bt", className: "zv-row", style: { marginBottom: 8 } },
+        zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setItems(items.concat([{ t0: +t.toFixed(2), t1: +Math.min(total, t + 2).toFixed(2), text: ar ? "اكتب الكابشن" : "Caption text" }])); } }, "Add at playhead"),
+        zvH(ZvFileBtn, { label: "Import SRT", accept: ".srt,text/plain", onFiles: function (fs) { fs[0].text().then(function (tx) { var it = zvParseSrt(tx); if (!it.length) toast.push("error", "No captions found in that file."); else { setItems(it); toast.push("success", it.length + " captions imported."); } }); } }),
+        zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { var acc2 = 0, it = []; spec.scenes.forEach(function (s) { var tx = (s.sub || s.label || "").replace(/\*/g, ""); if (tx && s.type !== "logo") it.push({ t0: +(acc2 + 0.3).toFixed(2), t1: +(acc2 + (+s.dur || 1)).toFixed(2), text: tx }); acc2 += +s.dur || 0; }); setItems(it); } }, "From scene lines")),
+      items.length ? zvH("div", { key: "ls" }, items.map(function (x, i) {
+        return zvH("div", { key: i, className: "zv-panel", style: { padding: 8, marginBottom: 6 } },
+          zvH("div", { className: "zv-two" }, zvH("input", { type: "number", step: 0.1, value: x.t0, onChange: function (e) { var it = zvClone(items); it[i].t0 = +e.target.value || 0; setItems(it); }, "aria-label": "Start" }),
+            zvH("input", { type: "number", step: 0.1, value: x.t1, onChange: function (e) { var it = zvClone(items); it[i].t1 = +e.target.value || 0; setItems(it); }, "aria-label": "End" })),
+          zvH("div", { className: "zv-row", style: { marginTop: 6 } }, zvH("input", { type: "text", dir: "auto", value: x.text, style: { flex: 1, border: "1px solid var(--line)", borderRadius: 8, padding: "6px 8px", background: "var(--card)", color: "var(--ink)" }, onChange: function (e) { var it = zvClone(items); it[i].text = e.target.value; setItems(it); } }),
+            zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { setItems(items.filter(function (_, k) { return k !== i; })); } }, "✕")));
+      })) : zvH("p", { key: "none", className: "hint" }, "No captions yet. Captions sit in the safe area and export with the video and as an SRT file.")
+    ];
+  };
+  var insp = tab === "scene" ? sceneFields() : tab === "video" ? videoFields() : tab === "sound" ? soundFields() : capFields();
+  return zvH("div", { className: "zv" },
+    zvH("div", { className: "zv-row", style: { marginBottom: 12 } },
+      zvH("a", { className: "btn btn-sm", href: "#/studio/video" }, "← Video Hub"),
+      zvH("input", { type: "text", value: proj.title, "aria-label": "Video title", style: { flex: "1 1 240px", fontSize: "1.1rem", fontWeight: 700, border: "1px solid var(--line)", borderRadius: 8, padding: "6px 10px", background: "var(--card)", color: "var(--ink)" }, onChange: function (e) { var ti = e.target.value; setProj(Object.assign({}, proj, { title: ti })); save(spec, ti); } }),
+      zvH("span", { className: "hint", style: { minWidth: 60 } }, saveMsg),
+      zvH("button", { type: "button", className: "btn btn-sm", onClick: undo, title: "Undo (Ctrl+Z)", disabled: !hist.current.past.length }, "Undo"),
+      zvH("button", { type: "button", className: "btn btn-sm", onClick: redo, title: "Redo (Ctrl+Shift+Z)", disabled: !hist.current.future.length }, "Redo"),
+      zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { zvProjCreate(p.ws, proj.title + " copy", spec).then(function (r) { window.location.hash = "#/studio/video/" + r.id; }, function (e) { toast.push("error", zvErr(e)); }); } }, "Duplicate"),
+      zvH("button", { type: "button", className: "btn btn-primary", onClick: function () { pause(); setShowExport(true); } }, "Export")),
+    !canSave ? zvH("div", { className: "zv-note" }, "This video was made by a teammate, so your changes here are not saved. Use Duplicate to make your own copy.") : null,
+    zvH("div", { className: "zv-ed" },
+      zvH("div", { className: "zv-panel" }, zvH("h4", null, "Scenes"),
+        zvH("div", { className: "zv-scenes" }, spec.scenes.map(function (s, i) {
+          return zvH("div", { key: s.id, className: "zv-scene" + (i === sel ? " on" : ""), role: "button", tabIndex: 0, onClick: function () { jump(i); } },
+            zvH("span", { className: "zv-sw", style: { background: thumbBg(s) } }),
+            zvH("span", { className: "zv-sn" }, zvH("b", null, (i + 1) + ". " + (String(s.title || s.num || s.line || s.btn || (s.media && s.media.name) || ZV_SCENES[s.type].l).replace(/\*/g, "").split("\n")[0])), zvH("small", null, ZV_SCENES[s.type].l + " · " + (+s.dur).toFixed(1) + " s")),
+            i === sel ? zvH("span", { className: "zv-row", style: { gap: 2 } },
+              zvH("button", { type: "button", className: "btn btn-sm btn-quiet", title: "Move up", onClick: function (e) { e.stopPropagation(); move(i, -1); } }, "↑"),
+              zvH("button", { type: "button", className: "btn btn-sm btn-quiet", title: "Move down", onClick: function (e) { e.stopPropagation(); move(i, 1); } }, "↓"),
+              zvH("button", { type: "button", className: "btn btn-sm btn-quiet", title: "Duplicate", onClick: function (e) { e.stopPropagation(); dup(i); } }, "⧉"),
+              zvH("button", { type: "button", className: "btn btn-sm btn-quiet", title: "Delete", onClick: function (e) { e.stopPropagation(); del(i); } }, "✕")) : null);
+        })),
+        zvH(ZvFld, { label: "Add a scene after this one" }, zvSelect("", function (v) { if (v) addScene(v); }, [["", "Choose a scene type"]].concat(ZV_SCENE_ORDER.map(function (k) { return [k, ZV_SCENES[k].l]; })))),
+        zvH("button", { type: "button", className: "btn btn-sm btn-block", onClick: function () { setPicker({ kinds: ["image", "video"], multi: true, title: "Add photos or clips as scenes", cb: function (rs) { setSpec(function (sp) { var at = sel + 1; rs.forEach(function (r, k) { sp.scenes.splice(at + k, 0, zvScene("media", { media: zvMediaRef(r), dur: r.kind === "video" && r.duration_s ? Math.min(+r.duration_s, 15) : (sp.music && sp.music.bpm ? +(4 * 60 / sp.music.bpm).toFixed(3) : 1.8), anim: r.kind === "video" ? "none" : "zoom", trans: "fade", title: "" })); }); return sp; }); } }); } }, "+ Photos / clips as scenes")),
+      zvH("div", { className: "zv-stage" },
+        zvH("div", { className: "zv-canvaswrap" }, zvH("canvas", { ref: cvRef, width: CW, height: CH, style: { width: Math.min(CW, F.w > F.h ? 760 : 380), aspectRatio: F.w + "/" + F.h }, "data-res": resVer, onClick: function () { if (playRef.current) pause(); else play(); } })),
+        zvH("div", { className: "zv-transport" },
+          zvH("button", { type: "button", className: "zv-play", onClick: function () { if (playRef.current) pause(); else play(); }, "aria-label": playing ? "Pause" : "Play" }, playing ? "❚❚" : "▶"),
+          zvH("input", { type: "range", min: 0, max: total, step: 0.01, value: t, onChange: function (e) { seek(+e.target.value); }, "aria-label": "Playhead" }),
+          zvH("span", { className: "zv-time" }, zvFmtT(t) + " / " + zvFmtT(total))),
+        zvH("div", { className: "zv-strip" }, strip.map(function (x) {
+          var th = zvTheme(spec, x.s);
+          return zvH("button", { type: "button", key: x.s.id, title: ZV_SCENES[x.s.type].l, style: { width: (100 * (+x.s.dur || 0) / Math.max(0.1, total)) + "%", background: x.s.type === "media" || x.s.bg === "media" ? "#555" : th.bg2 || th.bg, color: x.s.type === "media" ? "#fff" : th.ink, outline: x.i === sel ? "3px solid var(--brand)" : "none", outlineOffset: -3 }, onClick: function () { jump(x.i); } }, x.i + 1);
+        }), zvH("span", { className: "zv-ph", style: { left: (100 * t / Math.max(0.1, total)) + "%" } })),
+        zvH("p", { className: "hint", style: { margin: 0 } }, "Space plays and pauses. Wrap words in *stars* to highlight them in the brand accent.")),
+      zvH("div", { className: "zv-panel" },
+        zvH("div", { className: "zv-tabs", style: { marginTop: 0 } }, [["scene", "Scene " + (sel + 1)], ["video", "Video"], ["sound", "Sound"], ["caps", "Captions"]].map(function (o) { return zvH("button", { key: o[0], type: "button", className: tab === o[0] ? "on" : "", onClick: function () { setTab(o[0]); } }, o[1]); })),
+        insp)),
+    picker ? zvH(ZvPicker, { ws: p.ws, toast: toast, kinds: picker.kinds, multi: picker.multi, title: picker.title, onClose: function () { setPicker(null); }, onPick: function (rs) { var cb = picker.cb; setPicker(null); if (rs && rs.length) cb(rs); } }) : null,
+    showExport ? zvH(ZvExport, { ws: p.ws, spec: spec, title: proj.title, t: t, toast: toast, onClose: function () { setShowExport(false); } }) : null);
+}
+
+/* ---------- voice recording (mic) ---------- */
+function ZvRecord(p) {
+  var s1 = la.useState(null), rec = s1[0], setRec = s1[1], s2 = la.useState(0), secs = s2[0], setSecs = s2[1];
+  if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices) return null;
+  var start = async function () {
+    try {
+      var st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      var mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0] || "";
+      var r = new MediaRecorder(st, mime ? { mimeType: mime } : {}), parts = [], t0 = Date.now(), iv = setInterval(function () { setSecs(Math.round((Date.now() - t0) / 1000)); }, 500);
+      r.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
+      r.onstop = async function () {
+        clearInterval(iv); st.getTracks().forEach(function (x) { x.stop(); }); setRec(null); setSecs(0);
+        var type = (mime || "audio/webm").split(";")[0], f = new File(parts, "Voice-over " + new Date().toLocaleString("en-GB").replace(/[/:, ]+/g, "-") + (type === "audio/mp4" ? ".m4a" : ".webm"), { type: type });
+        try { var row = await zvUpload(p.ws, f, "voice"); await zvMediaFetch(p.ws); p.toast.push("success", "Voice-over saved to the library."); p.onDone(row); } catch (e) { p.toast.push("error", zvErr(e)); }
+      };
+      r.start(); setRec(r);
+    } catch (e) { p.toast.push("error", "Microphone not available: " + zvErr(e)); }
+  };
+  return rec ? zvH("button", { type: "button", className: "btn btn-sm btn-danger", onClick: function () { rec.stop(); } }, "■ Stop (" + secs + " s)") : zvH("button", { type: "button", className: "btn btn-sm", onClick: start }, "● Record");
+}
+
+/* ---------- export dialog: proofread gate, then sizes and file types ---------- */
+function ZvExport(p) {
+  var texts = zvTexts(p.spec);
+  var s1 = la.useState(!texts.length), checked = s1[0], setChecked = s1[1];
+  var s2 = la.useState([p.spec.format]), sizes = s2[0], setSizes = s2[1];
+  var s3 = la.useState(["mp4"]), kinds = s3[0], setKinds = s3[1];
+  var s4 = la.useState("1080"), q = s4[0], setQ = s4[1];
+  var s5 = la.useState(false), keep = s5[0], setKeep = s5[1];
+  var s6 = la.useState(null), run = s6[0], setRun = s6[1];
+  var cancel = la.useRef({ stop: false });
+  var tog = function (arr, set, k) { set(arr.indexOf(k) >= 0 ? arr.filter(function (x) { return x !== k; }) : arr.concat([k])); };
+  var wc = zvHasWC();
+  var start = async function () {
+    cancel.current = { stop: false };
+    var jobs = [], res = { media: {}, logos: {} };
+    sizes.forEach(function (f) { kinds.forEach(function (k) { if (k === "wav" || k === "srt") { if (f === sizes[0]) jobs.push({ f: f, k: k }); } else jobs.push({ f: f, k: k }); }); });
+    var log = jobs.map(function (j) { return { l: (ZV_FMT[j.f] ? ZV_FMT[j.f].s + " · " : "") + ZV_EXPORTS[j.k].l, st: "Waiting", p: 0 }; });
+    setRun({ log: log, busy: true });
+    var setLog = function (i, patch) { Object.assign(log[i], patch); setRun({ log: log.slice(), busy: true }); };
+    for (var i = 0; i < jobs.length; i++) {
+      var j = jobs[i], opt = { format: j.f, scale: q === "720" ? 720 / 1080 : 1, res: res };
+      try {
+        var blob = null, name = zvFileName(p.spec, p.title, j.f, ZV_EXPORTS[j.k].ext);
+        var prog = function (x, m) { setLog(i, { p: x, st: m }); };
+        if (j.k === "mp4" || j.k === "webm") blob = await zvEncode(p.spec, j.k, opt, prog, cancel.current);
+        else if (j.k === "gif") blob = await zvGif(p.spec, opt, prog, cancel.current);
+        else if (j.k === "cover") blob = await zvStill(p.spec, p.t || 0, opt);
+        else if (j.k === "wav") { prog(0.3, "Mixing…"); var mx = await zvMix(p.spec, 48000); if (!mx) throw new Error("This video has no sound yet."); blob = zvWav(mx); }
+        else if (j.k === "srt") { var sr = zvSrt(p.spec); if (!sr) throw new Error("No captions to export."); blob = new Blob([sr], { type: "application/x-subrip" }); }
+        else if (j.k === "png") {
+          var acc = 0; for (var k = 0; k < p.spec.scenes.length; k++) { var sc = p.spec.scenes[k], tt = acc + Math.min(+sc.dur - 0.05, Math.max(0.9, +sc.dur * 0.6)); acc += +sc.dur || 0; var b = await zvStill(p.spec, tt, opt); zvSave(name.replace(/_v1\.png$/, "_scene" + (k + 1) + "_v1.png"), b); prog((k + 1) / p.spec.scenes.length, "Scene " + (k + 1)); }
+          setLog(i, { p: 1, st: "Downloaded " + p.spec.scenes.length + " pictures" }); continue;
+        }
+        zvSave(name, blob);
+        var note = "Downloaded · " + zvBytes(blob.size);
+        if (j.k === "mp4" && blob.zvAudio === "opus") note += " · sound saved as Opus: if a platform refuses the file, export again from Chrome on Windows or Mac";
+        if (blob.zvAudio === "dropped") note += " · this browser could not add the sound";
+        if (keep && (j.k === "mp4" || j.k === "webm") && blob.size < 52428800) { try { await zvUpload(p.ws, new File([blob], name, { type: blob.type }), "video", { tags: ["export"] }); note += " · saved to the library"; } catch (e) { note += " · not saved to library: " + zvErr(e); } }
+        setLog(i, { p: 1, st: note });
+      } catch (e) { setLog(i, { st: "Failed: " + zvErr(e), p: 0 }); if (cancel.current.stop) break; }
+    }
+    if (keep) zvMediaFetch(p.ws);
+    setRun({ log: log.slice(), busy: false });
+  };
+  return zvH(ZvModal, { onClose: run && run.busy ? null : p.onClose },
+    zvH("h3", null, "Export “" + p.title + "”"),
+    !run ? zvH("div", null,
+      texts.length ? zvH("div", null, zvH("p", { style: { marginTop: 0 } }, zvH("b", null, "Proofread first."), " Read every word that appears on screen, in both languages, before it goes anywhere."),
+        zvH("ul", { className: "zv-proof" }, texts.map(function (x, i) { return zvH("li", { key: i, dir: "auto" }, zvH("span", { className: "hint", style: { marginInlineEnd: 8 } }, x.where), x.text); })),
+        zvH("label", { className: "zv-row", style: { marginBottom: 12 } }, zvH("input", { type: "checkbox", checked: checked, onChange: function (e) { setChecked(e.target.checked); } }), "I read every word and the spelling is right.")) : null,
+      zvH(ZvFld, { label: "Sizes" }, zvH("div", { className: "zv-chips" }, ZV_FMT_ORDER.map(function (k) { return zvH("button", { type: "button", key: k, className: "zv-chip" + (sizes.indexOf(k) >= 0 ? " on" : ""), onClick: function () { tog(sizes, setSizes, k); } }, ZV_FMT[k].l); }))),
+      zvH(ZvFld, { label: "Files" }, zvH("div", { className: "zv-chips" }, Object.keys(ZV_EXPORTS).map(function (k) { return zvH("button", { type: "button", key: k, title: ZV_EXPORTS[k].d, className: "zv-chip" + (kinds.indexOf(k) >= 0 ? " on" : ""), onClick: function () { tog(kinds, setKinds, k); } }, ZV_EXPORTS[k].l); }))),
+      zvH("div", { className: "zv-two" }, zvH(ZvFld, { label: "Quality" }, zvChips(q, setQ, [["1080", "Full HD (1080)"], ["720", "Lighter (720)"]])),
+        zvH(ZvFld, { label: "Also keep in the library" }, zvChips(keep ? "on" : "off", function (v) { setKeep(v === "on"); }, [["off", "No"], ["on", "Yes (under 50 MB)"]]))),
+      !wc ? zvH("div", { className: "zv-note" }, "This browser exports in real time (as long as the video). For faster MP4 export use Chrome or Edge on a computer.") : null,
+      zvH("div", { className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-primary", disabled: !checked || !sizes.length || !kinds.length, onClick: start }, "Export " + (sizes.length * kinds.length) + " file" + (sizes.length * kinds.length === 1 ? "" : "s")), zvH("button", { type: "button", className: "btn", onClick: p.onClose }, "Cancel"))) :
+      zvH("div", null, run.log.map(function (x, i) { return zvH("div", { key: i, style: { marginBottom: 10 } }, zvH("div", { className: "zv-row" }, zvH("b", null, x.l), zvH("span", { className: "hint", style: { marginLeft: "auto" } }, x.st)), zvH("div", { className: "zv-prog" }, zvH("i", { style: { width: Math.round(100 * (x.p || 0)) + "%" } }))); }),
+        zvH("div", { className: "zv-row" }, run.busy ? zvH("button", { type: "button", className: "btn", onClick: function () { cancel.current.stop = true; } }, "Stop") : zvH("button", { type: "button", className: "btn btn-primary", onClick: p.onClose }, "Done"),
+          zvH("span", { className: "hint" }, run.busy ? "Keep this tab open while it renders." : "Files are in your Downloads folder."))));
+}
+
+/* ---------- AI production requests (made with OpenMontage by Claude, delivered back here) ---------- */
+function ZvAI(p) {
+  var s1 = la.useState(null), rows = s1[0], setRows = s1[1], s2 = la.useState({ title: "", brief: "", format: "story", len: "30", lang: "ar", refs: [] }), f = s2[0], setF = s2[1], s3 = la.useState(false), busy = s3[0], setBusy = s3[1], s4 = la.useState(false), pick = s4[0], setPick = s4[1];
+  var load = function () { ve.from("zs_vprojects").select("id,title,status,brief,format,created_at,updated_at").eq("workspace_id", p.ws).eq("kind", "ai_request").order("created_at", { ascending: false }).limit(40).then(function (r) { setRows(r.error ? [] : r.data || []); }); };
+  la.useEffect(load, [p.ws]);
+  var set = function (k) { return function (v) { var n = Object.assign({}, f); n[k] = v; setF(n); }; };
+  var send = async function () {
+    if (!f.title.trim() || !f.brief.trim()) { p.toast.push("error", "Add a title and the brief."); return; }
+    setBusy(true);
+    try { await zvProjCreate(p.ws, f.title.trim(), { format: f.format }, "ai_request", { text: f.brief.trim(), seconds: +f.len || 30, lang: f.lang, refs: f.refs.map(function (r) { return { id: r.id, name: r.name, path: r.path, kind: r.kind }; }) }); p.toast.push("success", "Request saved. You'll see its status here."); setF({ title: "", brief: "", format: f.format, len: f.len, lang: f.lang, refs: [] }); load(); } catch (e) { p.toast.push("error", zvErr(e)); }
+    setBusy(false);
+  };
+  var stLbl = { requested: "Requested", in_progress: "In production", review: "Ready to review", done: "Delivered", draft: "Draft" };
+  return zvH("div", null,
+    zvH("div", { className: "zv-note" }, "For videos that need AI footage, stock video research or a full edit from a brief. Requests wait here until someone asks Claude in Claude Duet to produce them with the MINDz Studio engine (OpenMontage). Claude checks them against the brand rules and asks first about anything that costs money, like AI video credits or paid voices."),
+    zvH("div", { className: "zv-panel", style: { marginBottom: 14 } },
+      zvH(ZvFld, { label: "Title" }, zvInput(f.title, set("title"), { placeholder: "e.g. Ramadan booth teaser for Servier" })),
+      zvH(ZvFld, { label: "Brief: goal, audience, message, must-have shots, tone" }, zvArea(f.brief, set("brief"), { dir: "auto", rows: 5 })),
+      zvH("div", { className: "zv-two" }, zvH(ZvFld, { label: "Size" }, zvSelect(f.format, set("format"), ZV_FMT_ORDER.map(function (k) { return [k, ZV_FMT[k].l]; }))), zvH(ZvFld, { label: "Length (seconds)" }, zvInput(f.len, set("len"), { type: "number" }))),
+      zvH(ZvFld, { label: "Language" }, zvChips(f.lang, set("lang"), [["ar", "Egyptian Arabic"], ["en", "English"], ["both", "Both"]])),
+      zvH("div", { className: "zv-row", style: { marginBottom: 10 } }, zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { setPick(true); } }, "Attach references from the library"), f.refs.length ? zvH("span", { className: "hint" }, f.refs.map(function (r) { return r.name; }).join(", ")) : null),
+      zvH("button", { type: "button", className: "btn btn-primary", disabled: busy, onClick: send }, "Send request")),
+    zvH("h3", null, "Requests"),
+    rows === null ? zvH("p", { className: "hint" }, "Loading…") : !rows.length ? zvH("p", { className: "hint" }, "No requests yet.") :
+      zvH("div", { className: "zv-plist" }, rows.map(function (r) { return zvH("div", { key: r.id, className: "zv-pcard" }, zvH("b", null, r.title), zvH("span", { className: "zv-meta" }, (stLbl[r.status] || r.status) + " · " + (ZV_FMT[r.format] ? ZV_FMT[r.format].s : "") + " · " + new Date(r.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })), r.brief && r.brief.text ? zvH("span", { className: "hint", dir: "auto", style: { fontSize: ".82rem" } }, r.brief.text.slice(0, 160) + (r.brief.text.length > 160 ? "…" : "")) : null); })),
+    pick ? zvH(ZvPicker, { ws: p.ws, toast: p.toast, kinds: ["image", "video", "music", "logo", "doc"], multi: true, title: "Attach references", onClose: function () { setPick(false); }, onPick: function (rs) { setPick(false); setF(Object.assign({}, f, { refs: rs })); } }) : null);
+}
+
+/* ---------- hub: create / library / music / AI requests ---------- */
+function ZvTplThumb(p) {
+  var ref = la.useRef(null);
+  la.useEffect(function () {
+    var live = true, spec = zvNewSpec(p.tpl, p.fmt, p.lang), F = ZV_FMT[p.fmt];
+    if (p.tpl.slideshow || p.tpl.clip) spec.scenes = [zvScene("hook", { title: p.lang === "ar" ? (p.tpl.clip ? "عدّل *فيديو*" : "صورك على *الإيقاع*") : (p.tpl.clip ? "Edit a *clip*" : "Photos on *the beat*") })].concat(spec.scenes);
+    zvLoadRes(spec).then(function (res) {
+      var cv = ref.current; if (!live || !cv) return; var ctx = cv.getContext("2d"), cw = cv.width, ch = cv.height, sc = Math.max(cw / F.w, ch / F.h);
+      ctx.fillStyle = "#1c1c1e"; ctx.fillRect(0, 0, cw, ch);
+      ctx.save(); ctx.translate((cw - F.w * sc) / 2, (ch - F.h * sc) / 2); ctx.scale(sc, sc); ctx.beginPath(); ctx.rect(0, 0, F.w, F.h); ctx.clip();
+      zvDrawFrame(ctx, spec, Math.min(1.2, +spec.scenes[0].dur - 0.1), F.w, F.h, res); ctx.restore();
+    });
+    return function () { live = false; };
+  }, [p.tpl.key, p.fmt, p.lang]);
+  return zvH("canvas", { ref: ref, width: 320, height: 200, style: { width: "100%", height: "auto", display: "block" } });
+}
+function ZvCreate(p) {
+  var s1 = la.useState("en"), lang = s1[0], setLang = s1[1], s2 = la.useState("story"), fmt = s2[0], setFmt = s2[1], s3 = la.useState(null), list = s3[0], setList = s3[1], s4 = la.useState(null), pick = s4[0], setPick = s4[1], s5 = la.useState(false), busy = s5[0], setBusy = s5[1];
+  var load = function () { zvProjList(p.ws).then(function (r) { setList(r.filter(function (x) { return x.kind !== "ai_request"; })); }, function () { setList([]); }); };
+  la.useEffect(load, [p.ws]);
+  var make = async function (tpl, media) {
+    setBusy(true);
+    try {
+      var spec = zvNewSpec(tpl, fmt, lang);
+      if (tpl.slideshow) { var beat = 1.6; spec.scenes = media.map(function (r) { return zvScene("media", { media: zvMediaRef(r), dur: r.kind === "video" && r.duration_s ? Math.min(+r.duration_s, 6) : beat, anim: r.kind === "video" ? "none" : "zoom", trans: "fade", title: "" }); }).concat(spec.scenes); }
+      if (tpl.clip && media && media[0]) { var r0 = media[0]; spec.scenes[0].media = zvMediaRef(r0); spec.scenes[0].dur = r0.duration_s ? Math.min(+r0.duration_s, 90) : 10; }
+      var row = await zvProjCreate(p.ws, tpl.l + " · " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" }), spec);
+      window.location.hash = "#/studio/video/" + row.id;
+    } catch (e) { p.toast.push("error", zvErr(e)); setBusy(false); }
+  };
+  var choose = function (tpl) { if (tpl.slideshow) setPick({ tpl: tpl, kinds: ["image", "video"], multi: true, title: "Pick the photos and clips, in order" }); else if (tpl.clip) setPick({ tpl: tpl, kinds: ["video"], multi: false, title: "Pick the clip to edit" }); else make(tpl); };
+  return zvH("div", null,
+    zvH("section", { className: "zv-hero" },
+      zvH("div", null, zvH("h2", null, "Make MINDz videos in ", zvH("span", { className: "zv-y" }, "minutes"), ", on brand every time."),
+        zvH("p", null, "Pick a template, drop in photos, clips and a modern track, and export every size you need. Colours, fonts and the official logo are locked to the MINDz guidelines.")),
+      zvH("div", { className: "zv-hero-art", "aria-hidden": "true" }, zvH("span", { style: { width: 54, height: 96 } }), zvH("span", { style: { width: 76, height: 96, background: "#DFD9C8" } }), zvH("span", { style: { width: 96, height: 96, background: "#fff" } }))),
+    zvH("div", { className: "zv-row", style: { marginBottom: 12 } },
+      zvH("span", { className: "hint" }, "Language"), zvChips(lang, setLang, [["en", "English"], ["ar", "العربية"]]),
+      zvH("span", { className: "hint", style: { marginLeft: 12 } }, "Size"), zvChips(fmt, setFmt, ZV_FMT_ORDER.map(function (k) { return [k, ZV_FMT[k].s]; }))),
+    zvH("div", { className: "zv-tgrid" }, ZV_TEMPLATES.map(function (tpl) {
+      return zvH("button", { type: "button", key: tpl.key, className: "zv-tcard", disabled: busy, onClick: function () { choose(tpl); } },
+        zvH(ZvTplThumb, { tpl: tpl, fmt: fmt, lang: lang }), zvH("b", null, tpl.l), zvH("small", null, tpl.d));
+    })),
+    zvH("h3", null, "Team videos"),
+    list === null ? zvH("p", { className: "hint" }, "Loading…") : !list.length ? zvH("p", { className: "hint" }, "No videos yet. Pick a template above to make the first one.") :
+      zvH("div", { className: "zv-plist" }, list.map(function (r) {
+        return zvH("div", { key: r.id, className: "zv-pcard" }, zvH("b", null, r.title), zvH("span", { className: "zv-meta" }, (ZV_FMT[r.format] ? ZV_FMT[r.format].s : "") + " · edited " + new Date(r.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })),
+          zvH("div", { className: "zv-row" }, zvH("a", { className: "btn btn-sm btn-primary", href: "#/studio/video/" + r.id }, "Open"),
+            zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { if (window.confirm("Delete “" + r.title + "”?")) zvProjDelete(r.id).then(load, function (e) { p.toast.push("error", zvErr(e)); }); } }, "Delete")));
+      })),
+    pick ? zvH(ZvPicker, { ws: p.ws, toast: p.toast, kinds: pick.kinds, multi: pick.multi, title: pick.title, onClose: function () { setPick(null); }, onPick: function (rs) { var tp = pick.tpl; setPick(null); make(tp, rs); } }) : null);
+}
+function ZvHub(p) {
+  la.useEffect(function () { zvStyle(); zvFonts(); }, []);
+  var id = p.id || "";
+  var isProj = /^[0-9a-f-]{36}$/.test(id);
+  var tabs = [["", "Create"], ["lib", "Library"], ["music", "Music"], ["ai", "AI requests"]];
+  var body = isProj ? zvH(ZvEditor, { key: id, id: id, ws: p.ws, toast: p.toast, canEdit: p.canEdit }) :
+    id === "lib" ? zvH(ZvLibrary, { ws: p.ws, toast: p.toast }) : id === "music" ? zvH(ZvMusic, { ws: p.ws, toast: p.toast }) : id === "ai" ? zvH(ZvAI, { ws: p.ws, toast: p.toast }) : zvH(ZvCreate, { ws: p.ws, toast: p.toast });
+  if (isProj) return zvH("div", { className: "zv" }, body);
+  return zvH("div", { className: "zv" },
+    zvH("div", { className: "page-head" }, zvH(Zu, { title: "Video Hub", pose: "wave" }, zvH("p", { className: "hint", style: { margin: 0 } }, "MINZy Studio · video production and editing")),
+      zvH("div", { className: "sop-headbtn" }, zvH("a", { className: "btn btn-sm", href: "#/studio" }, "← MINZy Studio"))),
+    zvH("div", { className: "zv-tabs" }, tabs.map(function (t) { return zvH("a", { key: t[0], href: "#/studio/video" + (t[0] ? "/" + t[0] : ""), className: id === t[0] ? "on" : "" }, t[1]); })),
+    body);
+}
+
+/* vendored, MIT licence: mp4-muxer 5.2.2, webm-muxer 5.1.4 (Vanilagy), gifenc 1.0.3 (Matt DesLauriers) */
+var zvMp4Lib=(function(){var c=null;return function(){if(!c){c=(function(){var module=void 0;"use strict";var Mp4Muxer=(()=>{var we=Object.defineProperty,at=Object.getOwnPropertyDescriptor,nt=Object.getOwnPropertyNames,ot=Object.prototype.hasOwnProperty,ht=(e,t)=>{for(var r in t)we(e,r,{get:t[r],enumerable:!0})},lt=(e,t,r,s)=>{if(t&&typeof t=="object"||typeof t=="function")for(let a of nt(t))!ot.call(e,a)&&a!==r&&we(e,a,{get:()=>t[a],enumerable:!(s=at(t,a))||s.enumerable});return e},ft=e=>lt(we({},"__esModule",{value:!0}),e),ve=(e,t,r)=>{if(!t.has(e))throw TypeError("Cannot "+r)},i=(e,t,r)=>(ve(e,t,"read from private field"),r?r.call(e):t.get(e)),d=(e,t,r)=>{if(t.has(e))throw TypeError("Cannot add the same private member more than once");t instanceof WeakSet?t.add(e):t.set(e,r)},S=(e,t,r,s)=>(ve(e,t,"write to private field"),s?s.call(e,r):t.set(e,r),r),ut=(e,t,r,s)=>({set _(a){S(e,t,a,r)},get _(){return i(e,t,s)}}),m=(e,t,r)=>(ve(e,t,"access private method"),r),Re={};ht(Re,{ArrayBufferTarget:()=>qe,FileSystemWritableFileStreamTarget:()=>Xe,Muxer:()=>vi,StreamTarget:()=>Te});var p=new Uint8Array(8),A=new DataView(p.buffer),C=e=>[(e%256+256)%256],w=e=>(A.setUint16(0,e,!1),[p[0],p[1]]),dt=e=>(A.setInt16(0,e,!1),[p[0],p[1]]),Pe=e=>(A.setUint32(0,e,!1),[p[1],p[2],p[3]]),o=e=>(A.setUint32(0,e,!1),[p[0],p[1],p[2],p[3]]),mt=e=>(A.setInt32(0,e,!1),[p[0],p[1],p[2],p[3]]),x=e=>(A.setUint32(0,Math.floor(e/2**32),!1),A.setUint32(4,e,!1),[p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]]),ge=e=>(A.setInt16(0,2**8*e,!1),[p[0],p[1]]),O=e=>(A.setInt32(0,2**16*e,!1),[p[0],p[1],p[2],p[3]]),ye=e=>(A.setInt32(0,2**30*e,!1),[p[0],p[1],p[2],p[3]]),z=(e,t=!1)=>{let r=Array(e.length).fill(null).map((s,a)=>e.charCodeAt(a));return t&&r.push(0),r},re=e=>e&&e[e.length-1],Ce=e=>{let t;for(let r of e)(!t||r.presentationTimestamp>t.presentationTimestamp)&&(t=r);return t},M=(e,t,r=!0)=>{let s=e*t;return r?Math.round(s):s},Le=e=>{let t=e*(Math.PI/180),r=Math.cos(t),s=Math.sin(t);return[r,s,0,-s,r,0,0,0,1]},Ve=Le(0),je=e=>[O(e[0]),O(e[1]),ye(e[2]),O(e[3]),O(e[4]),ye(e[5]),O(e[6]),O(e[7]),ye(e[8])],X=e=>!e||typeof e!="object"?e:Array.isArray(e)?e.map(X):Object.fromEntries(Object.entries(e).map(([t,r])=>[t,X(r)])),V=e=>e>=0&&e<2**32,y=(e,t,r)=>({type:e,contents:t&&new Uint8Array(t.flat(10)),children:r}),v=(e,t,r,s,a)=>y(e,[C(t),Pe(r),s!=null?s:[]],a),pt=e=>{let t=512;return e.fragmented?y("ftyp",[z("iso5"),o(t),z("iso5"),z("iso6"),z("mp41")]):y("ftyp",[z("isom"),o(t),z("isom"),e.holdsAvc?z("avc1"):[],z("mp41")])},Se=e=>({type:"mdat",largeSize:e}),ct=e=>({type:"free",size:e}),se=(e,t,r=!1)=>y("moov",null,[wt(t,e),...e.map(s=>vt(s,t)),r?Gt(e):null]),wt=(e,t)=>{let r=M(Math.max(0,...t.filter(h=>h.samples.length>0).map(h=>{const l=Ce(h.samples);return l.presentationTimestamp+l.duration})),Ae),s=Math.max(...t.map(h=>h.id))+1,a=!V(e)||!V(r),n=a?x:o;return v("mvhd",+a,0,[n(e),n(e),o(Ae),n(r),O(1),ge(1),Array(10).fill(0),je(Ve),Array(24).fill(0),o(s)])},vt=(e,t)=>y("trak",null,[gt(e,t),yt(e,t)]),gt=(e,t)=>{let r=Ce(e.samples),s=M(r?r.presentationTimestamp+r.duration:0,Ae),a=!V(t)||!V(s),n=a?x:o,h;return e.info.type==="video"?h=typeof e.info.rotation=="number"?Le(e.info.rotation):e.info.rotation:h=Ve,v("tkhd",+a,3,[n(t),n(t),o(e.id),o(0),n(s),Array(8).fill(0),w(0),w(0),ge(e.info.type==="audio"?1:0),w(0),je(h),O(e.info.type==="video"?e.info.width:0),O(e.info.type==="video"?e.info.height:0)])},yt=(e,t)=>y("mdia",null,[Ct(e,t),St(e.info.type==="video"?"vide":"soun"),Tt(e)]),Ct=(e,t)=>{let r=Ce(e.samples),s=M(r?r.presentationTimestamp+r.duration:0,e.timescale),a=!V(t)||!V(s),n=a?x:o;return v("mdhd",+a,0,[n(t),n(t),o(e.timescale),n(s),w(21956),w(0)])},St=e=>v("hdlr",0,0,[z("mhlr"),z(e),o(0),o(0),o(0),z("mp4-muxer-hdlr",!0)]),Tt=e=>y("minf",null,[e.info.type==="video"?bt():_t(),kt(),At(e)]),bt=()=>v("vmhd",0,1,[w(0),w(0),w(0),w(0)]),_t=()=>v("smhd",0,0,[w(0),w(0)]),kt=()=>y("dinf",null,[Et()]),Et=()=>v("dref",0,0,[o(1)],[zt()]),zt=()=>v("url ",0,1),At=e=>{const t=e.compositionTimeOffsetTable.length>1||e.compositionTimeOffsetTable.some(r=>r.sampleCompositionTimeOffset!==0);return y("stbl",null,[Ot(e),Vt(e),jt(e),$t(e),Ht(e),qt(e),t?Xt(e):null])},Ot=e=>v("stsd",0,0,[o(1)],[e.info.type==="video"?Mt(si[e.info.codec],e):Rt(ni[e.info.codec],e)]),Mt=(e,t)=>y(e,[Array(6).fill(0),w(1),w(0),w(0),Array(12).fill(0),w(t.info.width),w(t.info.height),o(4718592),o(4718592),o(0),w(1),Array(32).fill(0),w(24),dt(65535)],[ai[t.info.codec](t),t.info.decoderConfig.colorSpace?Ut(t):null]),Bt={bt709:1,bt470bg:5,smpte170m:6},It={bt709:1,smpte170m:6,"iec61966-2-1":13},Dt={rgb:0,bt709:1,bt470bg:5,smpte170m:6},Ut=e=>y("colr",[z("nclx"),w(Bt[e.info.decoderConfig.colorSpace.primaries]),w(It[e.info.decoderConfig.colorSpace.transfer]),w(Dt[e.info.decoderConfig.colorSpace.matrix]),C((e.info.decoderConfig.colorSpace.fullRange?1:0)<<7)]),xt=e=>e.info.decoderConfig&&y("avcC",[...new Uint8Array(e.info.decoderConfig.description)]),Wt=e=>e.info.decoderConfig&&y("hvcC",[...new Uint8Array(e.info.decoderConfig.description)]),Ft=e=>{if(!e.info.decoderConfig)return null;let t=e.info.decoderConfig;if(!t.colorSpace)throw new Error("'colorSpace' is required in the decoder config for VP9.");let r=t.codec.split("."),s=Number(r[1]),a=Number(r[2]),l=(Number(r[3])<<4)+(0<<1)+Number(t.colorSpace.fullRange);return v("vpcC",1,0,[C(s),C(a),C(l),C(2),C(2),C(2),w(0)])},Nt=()=>{let r=(1<<7)+1;return y("av1C",[r,0,0,0])},Rt=(e,t)=>y(e,[Array(6).fill(0),w(1),w(0),w(0),o(0),w(t.info.numberOfChannels),w(16),w(0),w(0),O(t.info.sampleRate)],[oi[t.info.codec](t)]),Pt=e=>{let t=new Uint8Array(e.info.decoderConfig.description);return v("esds",0,0,[o(58753152),C(32+t.byteLength),w(1),C(0),o(75530368),C(18+t.byteLength),C(64),C(21),Pe(0),o(130071),o(130071),o(92307584),C(t.byteLength),...t,o(109084800),C(1),C(2)])},Lt=e=>{var a;let t=3840,r=0;const s=(a=e.info.decoderConfig)==null?void 0:a.description;if(s){if(s.byteLength<18)throw new TypeError("Invalid decoder description provided for Opus; must be at least 18 bytes long.");const n=ArrayBuffer.isView(s)?new DataView(s.buffer,s.byteOffset,s.byteLength):new DataView(s);t=n.getUint16(10,!0),r=n.getInt16(14,!0)}return y("dOps",[C(0),C(e.info.numberOfChannels),w(t),o(e.info.sampleRate),ge(r),C(0)])},Vt=e=>v("stts",0,0,[o(e.timeToSampleTable.length),e.timeToSampleTable.map(t=>[o(t.sampleCount),o(t.sampleDelta)])]),jt=e=>{if(e.samples.every(r=>r.type==="key"))return null;let t=[...e.samples.entries()].filter(([,r])=>r.type==="key");return v("stss",0,0,[o(t.length),t.map(([r])=>o(r+1))])},$t=e=>v("stsc",0,0,[o(e.compactlyCodedChunkTable.length),e.compactlyCodedChunkTable.map(t=>[o(t.firstChunk),o(t.samplesPerChunk),o(1)])]),Ht=e=>v("stsz",0,0,[o(0),o(e.samples.length),e.samples.map(t=>o(t.size))]),qt=e=>e.finalizedChunks.length>0&&re(e.finalizedChunks).offset>=2**32?v("co64",0,0,[o(e.finalizedChunks.length),e.finalizedChunks.map(t=>x(t.offset))]):v("stco",0,0,[o(e.finalizedChunks.length),e.finalizedChunks.map(t=>o(t.offset))]),Xt=e=>v("ctts",0,0,[o(e.compositionTimeOffsetTable.length),e.compositionTimeOffsetTable.map(t=>[o(t.sampleCount),o(t.sampleCompositionTimeOffset)])]),Gt=e=>y("mvex",null,e.map(Zt)),Zt=e=>v("trex",0,0,[o(e.id),o(1),o(0),o(0),o(0)]),$e=(e,t)=>y("moof",null,[Kt(e),...t.map(Qt)]),Kt=e=>v("mfhd",0,0,[o(e)]),He=e=>{let t=0,r=0,s=0,a=0,n=e.type==="delta";return r|=+n,n?t|=1:t|=2,t<<24|r<<16|s<<8|a},Qt=e=>y("traf",null,[Jt(e),Yt(e),ei(e)]),Jt=e=>{var a;let t=0;t|=8,t|=16,t|=32,t|=131072;let r=(a=e.currentChunk.samples[1])!=null?a:e.currentChunk.samples[0],s={duration:r.timescaleUnitsToNextSample,size:r.size,flags:He(r)};return v("tfhd",0,t,[o(e.id),o(s.duration),o(s.size),o(s.flags)])},Yt=e=>v("tfdt",1,0,[x(M(e.currentChunk.startTimestamp,e.timescale))]),ei=e=>{let t=e.currentChunk.samples.map(U=>U.timescaleUnitsToNextSample),r=e.currentChunk.samples.map(U=>U.size),s=e.currentChunk.samples.map(He),a=e.currentChunk.samples.map(U=>M(U.presentationTimestamp-U.decodeTimestamp,e.timescale)),n=new Set(t),h=new Set(r),l=new Set(s),c=new Set(a),g=l.size===2&&s[0]!==s[1],E=n.size>1,ie=h.size>1,rt=!g&&l.size>1,st=c.size>1||[...c].some(U=>U!==0),L=0;return L|=1,L|=4*+g,L|=256*+E,L|=512*+ie,L|=1024*+rt,L|=2048*+st,v("trun",1,L,[o(e.currentChunk.samples.length),o(e.currentChunk.offset-e.currentChunk.moofOffset||0),g?o(s[0]):[],e.currentChunk.samples.map((U,ce)=>[E?o(t[ce]):[],ie?o(r[ce]):[],rt?o(s[ce]):[],st?mt(a[ce]):[]])])},ti=e=>y("mfra",null,[...e.map(ii),ri()]),ii=(e,t)=>v("tfra",1,0,[o(e.id),o(63),o(e.finalizedChunks.length),e.finalizedChunks.map(s=>[x(M(s.startTimestamp,e.timescale)),x(s.moofOffset),o(t+1),o(1),o(1)])]),ri=()=>v("mfro",0,0,[o(0)]),si={avc:"avc1",hevc:"hvc1",vp9:"vp09",av1:"av01"},ai={avc:xt,hevc:Wt,vp9:Ft,av1:Nt},ni={aac:"mp4a",opus:"Opus"},oi={aac:Pt,opus:Lt},hi=Symbol("isTarget"),ae=class{},qe=class extends ae{constructor(){super(...arguments),this.buffer=null}},Te=class extends ae{constructor(e){if(super(),this.options=e,typeof e!="object")throw new TypeError("StreamTarget requires an options object to be passed to its constructor.");if(e.onData){if(typeof e.onData!="function")throw new TypeError("options.onData, when provided, must be a function.");if(e.onData.length<2)throw new TypeError("options.onData, when provided, must be a function that takes in at least two arguments (data and position). Ignoring the position argument, which specifies the byte offset at which the data is to be written, can lead to broken outputs.")}if(e.chunked!==void 0&&typeof e.chunked!="boolean")throw new TypeError("options.chunked, when provided, must be a boolean.");if(e.chunkSize!==void 0&&(!Number.isInteger(e.chunkSize)||e.chunkSize<1024))throw new TypeError("options.chunkSize, when provided, must be an integer and not smaller than 1024.")}},Xe=class extends ae{constructor(e,t){if(super(),this.stream=e,this.options=t,!(e instanceof FileSystemWritableFileStream))throw new TypeError("FileSystemWritableFileStreamTarget requires a FileSystemWritableFileStream instance.");if(t!==void 0&&typeof t!="object")throw new TypeError("FileSystemWritableFileStreamTarget's options, when provided, must be an object.");if(t&&t.chunkSize!==void 0&&(!Number.isInteger(t.chunkSize)||t.chunkSize<=0))throw new TypeError("options.chunkSize, when provided, must be a positive integer")}},W,j,Ge=class{constructor(){this.pos=0,d(this,W,new Uint8Array(8)),d(this,j,new DataView(i(this,W).buffer)),this.offsets=new WeakMap}seek(e){this.pos=e}writeU32(e){i(this,j).setUint32(0,e,!1),this.write(i(this,W).subarray(0,4))}writeU64(e){i(this,j).setUint32(0,Math.floor(e/2**32),!1),i(this,j).setUint32(4,e,!1),this.write(i(this,W).subarray(0,8))}writeAscii(e){for(let t=0;t<e.length;t++)i(this,j).setUint8(t%8,e.charCodeAt(t)),t%8===7&&this.write(i(this,W));e.length%8!==0&&this.write(i(this,W).subarray(0,e.length%8))}writeBox(e){var t,r;if(this.offsets.set(e,this.pos),e.contents&&!e.children)this.writeBoxHeader(e,(t=e.size)!=null?t:e.contents.byteLength+8),this.write(e.contents);else{let s=this.pos;if(this.writeBoxHeader(e,0),e.contents&&this.write(e.contents),e.children)for(let h of e.children)h&&this.writeBox(h);let a=this.pos,n=(r=e.size)!=null?r:a-s;this.seek(s),this.writeBoxHeader(e,n),this.seek(a)}}writeBoxHeader(e,t){this.writeU32(e.largeSize?1:t),this.writeAscii(e.type),e.largeSize&&this.writeU64(t)}measureBoxHeader(e){return 8+(e.largeSize?8:0)}patchBox(e){let t=this.pos;this.seek(this.offsets.get(e)),this.writeBox(e),this.seek(t)}measureBox(e){if(e.contents&&!e.children)return this.measureBoxHeader(e)+e.contents.byteLength;{let t=this.measureBoxHeader(e);if(e.contents&&(t+=e.contents.byteLength),e.children)for(let r of e.children)r&&(t+=this.measureBox(r));return t}}};W=new WeakMap,j=new WeakMap;var ne,F,G,Z,oe,be,li=class extends Ge{constructor(e){super(),d(this,oe),d(this,ne,void 0),d(this,F,new ArrayBuffer(2**16)),d(this,G,new Uint8Array(i(this,F))),d(this,Z,0),S(this,ne,e)}write(e){m(this,oe,be).call(this,this.pos+e.byteLength),i(this,G).set(e,this.pos),this.pos+=e.byteLength,S(this,Z,Math.max(i(this,Z),this.pos))}finalize(){m(this,oe,be).call(this,this.pos),i(this,ne).buffer=i(this,F).slice(0,Math.max(i(this,Z),this.pos))}};ne=new WeakMap,F=new WeakMap,G=new WeakMap,Z=new WeakMap,oe=new WeakSet,be=function(e){let t=i(this,F).byteLength;for(;t<e;)t*=2;if(t===i(this,F).byteLength)return;let r=new ArrayBuffer(t),s=new Uint8Array(r);s.set(i(this,G),0),S(this,F,r),S(this,G,s)};var fi=2**24,ui=2,K,N,Q,I,_,he,_e,ke,Ze,Ee,Ke,J,le,ze=class extends Ge{constructor(e){var t,r,s,a;super(),d(this,he),d(this,ke),d(this,Ee),d(this,J),d(this,K,void 0),d(this,N,[]),d(this,Q,void 0),d(this,I,void 0),d(this,_,[]),S(this,K,e),S(this,Q,(r=(t=e.options)==null?void 0:t.chunked)!=null?r:!1),S(this,I,(a=(s=e.options)==null?void 0:s.chunkSize)!=null?a:fi)}write(e){i(this,N).push({data:e.slice(),start:this.pos}),this.pos+=e.byteLength}flush(){var r,s;if(i(this,N).length===0)return;let e=[],t=[...i(this,N)].sort((a,n)=>a.start-n.start);e.push({start:t[0].start,size:t[0].data.byteLength});for(let a=1;a<t.length;a++){let n=e[e.length-1],h=t[a];h.start<=n.start+n.size?n.size=Math.max(n.size,h.start+h.data.byteLength-n.start):e.push({start:h.start,size:h.data.byteLength})}for(let a of e){a.data=new Uint8Array(a.size);for(let n of i(this,N))a.start<=n.start&&n.start<a.start+a.size&&a.data.set(n.data,n.start-a.start);i(this,Q)?(m(this,he,_e).call(this,a.data,a.start),m(this,J,le).call(this)):(s=(r=i(this,K).options).onData)==null||s.call(r,a.data,a.start)}i(this,N).length=0}finalize(){i(this,Q)&&m(this,J,le).call(this,!0)}};K=new WeakMap,N=new WeakMap,Q=new WeakMap,I=new WeakMap,_=new WeakMap,he=new WeakSet,_e=function(e,t){let r=i(this,_).findIndex(l=>l.start<=t&&t<l.start+i(this,I));r===-1&&(r=m(this,Ee,Ke).call(this,t));let s=i(this,_)[r],a=t-s.start,n=e.subarray(0,Math.min(i(this,I)-a,e.byteLength));s.data.set(n,a);let h={start:a,end:a+n.byteLength};if(m(this,ke,Ze).call(this,s,h),s.written[0].start===0&&s.written[0].end===i(this,I)&&(s.shouldFlush=!0),i(this,_).length>ui){for(let l=0;l<i(this,_).length-1;l++)i(this,_)[l].shouldFlush=!0;m(this,J,le).call(this)}n.byteLength<e.byteLength&&m(this,he,_e).call(this,e.subarray(n.byteLength),t+n.byteLength)},ke=new WeakSet,Ze=function(e,t){let r=0,s=e.written.length-1,a=-1;for(;r<=s;){let n=Math.floor(r+(s-r+1)/2);e.written[n].start<=t.start?(r=n+1,a=n):s=n-1}for(e.written.splice(a+1,0,t),(a===-1||e.written[a].end<t.start)&&a++;a<e.written.length-1&&e.written[a].end>=e.written[a+1].start;)e.written[a].end=Math.max(e.written[a].end,e.written[a+1].end),e.written.splice(a+1,1)},Ee=new WeakSet,Ke=function(e){let r={start:Math.floor(e/i(this,I))*i(this,I),data:new Uint8Array(i(this,I)),written:[],shouldFlush:!1};return i(this,_).push(r),i(this,_).sort((s,a)=>s.start-a.start),i(this,_).indexOf(r)},J=new WeakSet,le=function(e=!1){var t,r;for(let s=0;s<i(this,_).length;s++){let a=i(this,_)[s];if(!(!a.shouldFlush&&!e)){for(let n of a.written)(r=(t=i(this,K).options).onData)==null||r.call(t,a.data.subarray(n.start,n.end),a.start+n.start);i(this,_).splice(s--,1)}}};var di=class extends ze{constructor(e){var t;super(new Te({onData:(r,s)=>e.stream.write({type:"write",data:r,position:s}),chunked:!0,chunkSize:(t=e.options)==null?void 0:t.chunkSize}))}},Ae=1e3,mi=["avc","hevc","vp9","av1"],pi=["aac","opus"],ci=2082844800,wi=["strict","offset","cross-track-offset"],f,u,fe,k,b,T,$,H,Oe,R,P,Y,Me,Qe,Be,Je,Ie,Ye,De,et,Ue,tt,ue,xe,B,D,We,it,ee,de,me,Fe,q,te,pe,Ne,vi=class{constructor(e){if(d(this,Me),d(this,Be),d(this,Ie),d(this,De),d(this,Ue),d(this,ue),d(this,B),d(this,We),d(this,ee),d(this,me),d(this,q),d(this,pe),d(this,f,void 0),d(this,u,void 0),d(this,fe,void 0),d(this,k,void 0),d(this,b,null),d(this,T,null),d(this,$,Math.floor(Date.now()/1e3)+ci),d(this,H,[]),d(this,Oe,1),d(this,R,[]),d(this,P,[]),d(this,Y,!1),m(this,Me,Qe).call(this,e),e.video=X(e.video),e.audio=X(e.audio),e.fastStart=X(e.fastStart),this.target=e.target,S(this,f,{firstTimestampBehavior:"strict",...e}),e.target instanceof qe)S(this,u,new li(e.target));else if(e.target instanceof Te)S(this,u,new ze(e.target));else if(e.target instanceof Xe)S(this,u,new di(e.target));else throw new Error(`Invalid target: ${e.target}`);m(this,De,et).call(this),m(this,Be,Je).call(this)}addVideoChunk(e,t,r,s){if(!(e instanceof EncodedVideoChunk))throw new TypeError("addVideoChunk's first argument (sample) must be of type EncodedVideoChunk.");if(t&&typeof t!="object")throw new TypeError("addVideoChunk's second argument (meta), when provided, must be an object.");if(r!==void 0&&(!Number.isFinite(r)||r<0))throw new TypeError("addVideoChunk's third argument (timestamp), when provided, must be a non-negative real number.");if(s!==void 0&&!Number.isFinite(s))throw new TypeError("addVideoChunk's fourth argument (compositionTimeOffset), when provided, must be a real number.");let a=new Uint8Array(e.byteLength);e.copyTo(a),this.addVideoChunkRaw(a,e.type,r!=null?r:e.timestamp,e.duration,t,s)}addVideoChunkRaw(e,t,r,s,a,n){if(!(e instanceof Uint8Array))throw new TypeError("addVideoChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addVideoChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(r)||r<0)throw new TypeError("addVideoChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(s)||s<0)throw new TypeError("addVideoChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addVideoChunkRaw's fifth argument (meta), when provided, must be an object.");if(n!==void 0&&!Number.isFinite(n))throw new TypeError("addVideoChunkRaw's sixth argument (compositionTimeOffset), when provided, must be a real number.");if(m(this,pe,Ne).call(this),!i(this,f).video)throw new Error("No video track declared.");if(typeof i(this,f).fastStart=="object"&&i(this,b).samples.length===i(this,f).fastStart.expectedVideoChunks)throw new Error(`Cannot add more video chunks than specified in 'fastStart' (${i(this,f).fastStart.expectedVideoChunks}).`);let h=m(this,ue,xe).call(this,i(this,b),e,t,r,s,a,n);if(i(this,f).fastStart==="fragmented"&&i(this,T)){for(;i(this,P).length>0&&i(this,P)[0].decodeTimestamp<=h.decodeTimestamp;){let l=i(this,P).shift();m(this,B,D).call(this,i(this,T),l)}h.decodeTimestamp<=i(this,T).lastDecodeTimestamp?m(this,B,D).call(this,i(this,b),h):i(this,R).push(h)}else m(this,B,D).call(this,i(this,b),h)}addAudioChunk(e,t,r){if(!(e instanceof EncodedAudioChunk))throw new TypeError("addAudioChunk's first argument (sample) must be of type EncodedAudioChunk.");if(t&&typeof t!="object")throw new TypeError("addAudioChunk's second argument (meta), when provided, must be an object.");if(r!==void 0&&(!Number.isFinite(r)||r<0))throw new TypeError("addAudioChunk's third argument (timestamp), when provided, must be a non-negative real number.");let s=new Uint8Array(e.byteLength);e.copyTo(s),this.addAudioChunkRaw(s,e.type,r!=null?r:e.timestamp,e.duration,t)}addAudioChunkRaw(e,t,r,s,a){if(!(e instanceof Uint8Array))throw new TypeError("addAudioChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addAudioChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(r)||r<0)throw new TypeError("addAudioChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(s)||s<0)throw new TypeError("addAudioChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addAudioChunkRaw's fifth argument (meta), when provided, must be an object.");if(m(this,pe,Ne).call(this),!i(this,f).audio)throw new Error("No audio track declared.");if(typeof i(this,f).fastStart=="object"&&i(this,T).samples.length===i(this,f).fastStart.expectedAudioChunks)throw new Error(`Cannot add more audio chunks than specified in 'fastStart' (${i(this,f).fastStart.expectedAudioChunks}).`);let n=m(this,ue,xe).call(this,i(this,T),e,t,r,s,a);if(i(this,f).fastStart==="fragmented"&&i(this,b)){for(;i(this,R).length>0&&i(this,R)[0].decodeTimestamp<=n.decodeTimestamp;){let h=i(this,R).shift();m(this,B,D).call(this,i(this,b),h)}n.decodeTimestamp<=i(this,b).lastDecodeTimestamp?m(this,B,D).call(this,i(this,T),n):i(this,P).push(n)}else m(this,B,D).call(this,i(this,T),n)}finalize(){if(i(this,Y))throw new Error("Cannot finalize a muxer more than once.");if(i(this,f).fastStart==="fragmented"){for(let t of i(this,R))m(this,B,D).call(this,i(this,b),t);for(let t of i(this,P))m(this,B,D).call(this,i(this,T),t);m(this,me,Fe).call(this,!1)}else i(this,b)&&m(this,ee,de).call(this,i(this,b)),i(this,T)&&m(this,ee,de).call(this,i(this,T));let e=[i(this,b),i(this,T)].filter(Boolean);if(i(this,f).fastStart==="in-memory"){let t;for(let s=0;s<2;s++){let a=se(e,i(this,$)),n=i(this,u).measureBox(a);t=i(this,u).measureBox(i(this,k));let h=i(this,u).pos+n+t;for(let l of i(this,H)){l.offset=h;for(let{data:c}of l.samples)h+=c.byteLength,t+=c.byteLength}if(h<2**32)break;t>=2**32&&(i(this,k).largeSize=!0)}let r=se(e,i(this,$));i(this,u).writeBox(r),i(this,k).size=t,i(this,u).writeBox(i(this,k));for(let s of i(this,H))for(let a of s.samples)i(this,u).write(a.data),a.data=null}else if(i(this,f).fastStart==="fragmented"){let t=i(this,u).pos,r=ti(e);i(this,u).writeBox(r);let s=i(this,u).pos-t;i(this,u).seek(i(this,u).pos-4),i(this,u).writeU32(s)}else{let t=i(this,u).offsets.get(i(this,k)),r=i(this,u).pos-t;i(this,k).size=r,i(this,k).largeSize=r>=2**32,i(this,u).patchBox(i(this,k));let s=se(e,i(this,$));if(typeof i(this,f).fastStart=="object"){i(this,u).seek(i(this,fe)),i(this,u).writeBox(s);let a=t-i(this,u).pos;i(this,u).writeBox(ct(a))}else i(this,u).writeBox(s)}m(this,q,te).call(this),i(this,u).finalize(),S(this,Y,!0)}};return f=new WeakMap,u=new WeakMap,fe=new WeakMap,k=new WeakMap,b=new WeakMap,T=new WeakMap,$=new WeakMap,H=new WeakMap,Oe=new WeakMap,R=new WeakMap,P=new WeakMap,Y=new WeakMap,Me=new WeakSet,Qe=function(e){if(typeof e!="object")throw new TypeError("The muxer requires an options object to be passed to its constructor.");if(!(e.target instanceof ae))throw new TypeError("The target must be provided and an instance of Target.");if(e.video){if(!mi.includes(e.video.codec))throw new TypeError(`Unsupported video codec: ${e.video.codec}`);if(!Number.isInteger(e.video.width)||e.video.width<=0)throw new TypeError(`Invalid video width: ${e.video.width}. Must be a positive integer.`);if(!Number.isInteger(e.video.height)||e.video.height<=0)throw new TypeError(`Invalid video height: ${e.video.height}. Must be a positive integer.`);const t=e.video.rotation;if(typeof t=="number"&&![0,90,180,270].includes(t))throw new TypeError(`Invalid video rotation: ${t}. Has to be 0, 90, 180 or 270.`);if(Array.isArray(t)&&(t.length!==9||t.some(r=>typeof r!="number")))throw new TypeError(`Invalid video transformation matrix: ${t.join()}`);if(e.video.frameRate!==void 0&&(!Number.isInteger(e.video.frameRate)||e.video.frameRate<=0))throw new TypeError(`Invalid video frame rate: ${e.video.frameRate}. Must be a positive integer.`)}if(e.audio){if(!pi.includes(e.audio.codec))throw new TypeError(`Unsupported audio codec: ${e.audio.codec}`);if(!Number.isInteger(e.audio.numberOfChannels)||e.audio.numberOfChannels<=0)throw new TypeError(`Invalid number of audio channels: ${e.audio.numberOfChannels}. Must be a positive integer.`);if(!Number.isInteger(e.audio.sampleRate)||e.audio.sampleRate<=0)throw new TypeError(`Invalid audio sample rate: ${e.audio.sampleRate}. Must be a positive integer.`)}if(e.firstTimestampBehavior&&!wi.includes(e.firstTimestampBehavior))throw new TypeError(`Invalid first timestamp behavior: ${e.firstTimestampBehavior}`);if(typeof e.fastStart=="object"){if(e.video){if(e.fastStart.expectedVideoChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedVideoChunks'.");if(!Number.isInteger(e.fastStart.expectedVideoChunks)||e.fastStart.expectedVideoChunks<0)throw new TypeError("'expectedVideoChunks' must be a non-negative integer.")}if(e.audio){if(e.fastStart.expectedAudioChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedAudioChunks'.");if(!Number.isInteger(e.fastStart.expectedAudioChunks)||e.fastStart.expectedAudioChunks<0)throw new TypeError("'expectedAudioChunks' must be a non-negative integer.")}}else if(![!1,"in-memory","fragmented"].includes(e.fastStart))throw new TypeError("'fastStart' option must be false, 'in-memory', 'fragmented' or an object.");if(e.minFragmentDuration!==void 0&&(!Number.isFinite(e.minFragmentDuration)||e.minFragmentDuration<0))throw new TypeError("'minFragmentDuration' must be a non-negative number.")},Be=new WeakSet,Je=function(){var e;if(i(this,u).writeBox(pt({holdsAvc:((e=i(this,f).video)==null?void 0:e.codec)==="avc",fragmented:i(this,f).fastStart==="fragmented"})),S(this,fe,i(this,u).pos),i(this,f).fastStart==="in-memory")S(this,k,Se(!1));else if(i(this,f).fastStart!=="fragmented"){if(typeof i(this,f).fastStart=="object"){let t=m(this,Ie,Ye).call(this);i(this,u).seek(i(this,u).pos+t)}S(this,k,Se(!0)),i(this,u).writeBox(i(this,k))}m(this,q,te).call(this)},Ie=new WeakSet,Ye=function(){if(typeof i(this,f).fastStart!="object")return;let e=0,t=[i(this,f).fastStart.expectedVideoChunks,i(this,f).fastStart.expectedAudioChunks];for(let r of t)r&&(e+=8*Math.ceil(.6666666666666666*r),e+=4*r,e+=12*Math.ceil(.6666666666666666*r),e+=4*r,e+=8*r);return e+=4096,e},De=new WeakSet,et=function(){var e,t;if(i(this,f).video&&S(this,b,{id:1,info:{type:"video",codec:i(this,f).video.codec,width:i(this,f).video.width,height:i(this,f).video.height,rotation:(e=i(this,f).video.rotation)!=null?e:0,decoderConfig:null},timescale:(t=i(this,f).video.frameRate)!=null?t:57600,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,f).audio&&(S(this,T,{id:i(this,f).video?2:1,info:{type:"audio",codec:i(this,f).audio.codec,numberOfChannels:i(this,f).audio.numberOfChannels,sampleRate:i(this,f).audio.sampleRate,decoderConfig:null},timescale:i(this,f).audio.sampleRate,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,f).audio.codec==="aac")){let r=m(this,Ue,tt).call(this,2,i(this,f).audio.sampleRate,i(this,f).audio.numberOfChannels);i(this,T).info.decoderConfig={codec:i(this,f).audio.codec,description:r,numberOfChannels:i(this,f).audio.numberOfChannels,sampleRate:i(this,f).audio.sampleRate}}},Ue=new WeakSet,tt=function(e,t,r){let a=[96e3,88200,64e3,48e3,44100,32e3,24e3,22050,16e3,12e3,11025,8e3,7350].indexOf(t),n=r,h="";h+=e.toString(2).padStart(5,"0"),h+=a.toString(2).padStart(4,"0"),a===15&&(h+=t.toString(2).padStart(24,"0")),h+=n.toString(2).padStart(4,"0");let l=Math.ceil(h.length/8)*8;h=h.padEnd(l,"0");let c=new Uint8Array(h.length/8);for(let g=0;g<h.length;g+=8)c[g/8]=parseInt(h.slice(g,g+8),2);return c},ue=new WeakSet,xe=function(e,t,r,s,a,n,h){let l=s/1e6,c=(s-(h!=null?h:0))/1e6,g=a/1e6,E=m(this,We,it).call(this,l,c,e);return l=E.presentationTimestamp,c=E.decodeTimestamp,n!=null&&n.decoderConfig&&(e.info.decoderConfig===null?e.info.decoderConfig=n.decoderConfig:Object.assign(e.info.decoderConfig,n.decoderConfig)),{presentationTimestamp:l,decodeTimestamp:c,duration:g,data:t,size:t.byteLength,type:r,timescaleUnitsToNextSample:M(g,e.timescale)}},B=new WeakSet,D=function(e,t){var a,n;i(this,f).fastStart!=="fragmented"&&e.samples.push(t);const r=M(t.presentationTimestamp-t.decodeTimestamp,e.timescale);if(e.lastTimescaleUnits!==null){let h=M(t.decodeTimestamp,e.timescale,!1),l=Math.round(h-e.lastTimescaleUnits);if(e.lastTimescaleUnits+=l,e.lastSample.timescaleUnitsToNextSample=l,i(this,f).fastStart!=="fragmented"){let c=re(e.timeToSampleTable);c.sampleCount===1?(c.sampleDelta=l,c.sampleCount++):c.sampleDelta===l?c.sampleCount++:(c.sampleCount--,e.timeToSampleTable.push({sampleCount:2,sampleDelta:l}));const g=re(e.compositionTimeOffsetTable);g.sampleCompositionTimeOffset===r?g.sampleCount++:e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:r})}}else e.lastTimescaleUnits=0,i(this,f).fastStart!=="fragmented"&&(e.timeToSampleTable.push({sampleCount:1,sampleDelta:M(t.duration,e.timescale)}),e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:r}));e.lastSample=t;let s=!1;if(!e.currentChunk)s=!0;else{let h=t.presentationTimestamp-e.currentChunk.startTimestamp;if(i(this,f).fastStart==="fragmented"){let l=(a=i(this,b))!=null?a:i(this,T);const c=(n=i(this,f).minFragmentDuration)!=null?n:1;e===l&&t.type==="key"&&h>=c&&(s=!0,m(this,me,Fe).call(this))}else s=h>=.5}s&&(e.currentChunk&&m(this,ee,de).call(this,e),e.currentChunk={startTimestamp:t.presentationTimestamp,samples:[]}),e.currentChunk.samples.push(t)},We=new WeakSet,it=function(e,t,r){var h,l,c,g;const s=i(this,f).firstTimestampBehavior==="strict",a=r.lastDecodeTimestamp===-1;if(s&&a&&t!==0)throw new Error(`The first chunk for your media track must have a timestamp of 0 (received DTS=${t}).Non-zero first timestamps are often caused by directly piping frames or audio data from a MediaStreamTrack into the encoder. Their timestamps are typically relative to the age of thedocument, which is probably what you want.
+
+If you want to offset all timestamps of a track such that the first one is zero, set firstTimestampBehavior: 'offset' in the options.
+`);if(i(this,f).firstTimestampBehavior==="offset"||i(this,f).firstTimestampBehavior==="cross-track-offset"){r.firstDecodeTimestamp===void 0&&(r.firstDecodeTimestamp=t);let E;i(this,f).firstTimestampBehavior==="offset"?E=r.firstDecodeTimestamp:E=Math.min((l=(h=i(this,b))==null?void 0:h.firstDecodeTimestamp)!=null?l:1/0,(g=(c=i(this,T))==null?void 0:c.firstDecodeTimestamp)!=null?g:1/0),t-=E,e-=E}if(t<r.lastDecodeTimestamp)throw new Error(`Timestamps must be monotonically increasing (DTS went from ${r.lastDecodeTimestamp*1e6} to ${t*1e6}).`);return r.lastDecodeTimestamp=t,{presentationTimestamp:e,decodeTimestamp:t}},ee=new WeakSet,de=function(e){if(i(this,f).fastStart==="fragmented")throw new Error("Can't finalize individual chunks if 'fastStart' is set to 'fragmented'.");if(e.currentChunk){if(e.finalizedChunks.push(e.currentChunk),i(this,H).push(e.currentChunk),(e.compactlyCodedChunkTable.length===0||re(e.compactlyCodedChunkTable).samplesPerChunk!==e.currentChunk.samples.length)&&e.compactlyCodedChunkTable.push({firstChunk:e.finalizedChunks.length,samplesPerChunk:e.currentChunk.samples.length}),i(this,f).fastStart==="in-memory"){e.currentChunk.offset=0;return}e.currentChunk.offset=i(this,u).pos;for(let t of e.currentChunk.samples)i(this,u).write(t.data),t.data=null;m(this,q,te).call(this)}},me=new WeakSet,Fe=function(e=!0){if(i(this,f).fastStart!=="fragmented")throw new Error("Can't finalize a fragment unless 'fastStart' is set to 'fragmented'.");let t=[i(this,b),i(this,T)].filter(l=>l&&l.currentChunk);if(t.length===0)return;let r=ut(this,Oe)._++;if(r===1){let l=se(t,i(this,$),!0);i(this,u).writeBox(l)}let s=i(this,u).pos,a=$e(r,t);i(this,u).writeBox(a);{let l=Se(!1),c=0;for(let E of t)for(let ie of E.currentChunk.samples)c+=ie.size;let g=i(this,u).measureBox(l)+c;g>=4294967296&&(l.largeSize=!0,g=i(this,u).measureBox(l)+c),l.size=g,i(this,u).writeBox(l)}for(let l of t){l.currentChunk.offset=i(this,u).pos,l.currentChunk.moofOffset=s;for(let c of l.currentChunk.samples)i(this,u).write(c.data),c.data=null}let n=i(this,u).pos;i(this,u).seek(i(this,u).offsets.get(a));let h=$e(r,t);i(this,u).writeBox(h),i(this,u).seek(n);for(let l of t)l.finalizedChunks.push(l.currentChunk),i(this,H).push(l.currentChunk),l.currentChunk=null;e&&m(this,q,te).call(this)},q=new WeakSet,te=function(){i(this,u)instanceof ze&&i(this,u).flush()},pe=new WeakSet,Ne=function(){if(i(this,Y))throw new Error("Cannot add new video or audio chunks after the file has been finalized.")},ft(Re)})();typeof module=="object"&&typeof module.exports=="object"&&Object.assign(module.exports,Mp4Muxer);
+;return Mp4Muxer;})();}return c;};})();
+var zvWebmLib=(function(){var c=null;return function(){if(!c){c=(function(){var module=void 0;"use strict";var WebMMuxer=(()=>{var Rt=Object.defineProperty,qe=Object.getOwnPropertyDescriptor,Ge=Object.getOwnPropertyNames,Ze=Object.prototype.hasOwnProperty,Qe=(t,i)=>{for(var s in i)Rt(t,s,{get:i[s],enumerable:!0})},Xe=(t,i,s,a)=>{if(i&&typeof i=="object"||typeof i=="function")for(let r of Ge(i))!Ze.call(t,r)&&r!==s&&Rt(t,r,{get:()=>i[r],enumerable:!(a=qe(i,r))||a.enumerable});return t},Je=t=>Xe(Rt({},"__esModule",{value:!0}),t),Pt=(t,i,s)=>{if(!i.has(t))throw TypeError("Cannot "+s)},e=(t,i,s)=>(Pt(t,i,"read from private field"),s?s.call(t):i.get(t)),n=(t,i,s)=>{if(i.has(t))throw TypeError("Cannot add the same private member more than once");i instanceof WeakSet?i.add(t):i.set(t,s)},l=(t,i,s,a)=>(Pt(t,i,"write to private field"),a?a.call(t,s):i.set(t,s),s),h=(t,i,s)=>(Pt(t,i,"access private method"),s),ge={};Qe(ge,{ArrayBufferTarget:()=>ve,FileSystemWritableFileStreamTarget:()=>ke,Muxer:()=>ui,StreamTarget:()=>Ot,SubtitleEncoder:()=>pi});var be=class{constructor(t){this.value=t}},Dt=class{constructor(t){this.value=t}},ye=t=>t<256?1:t<65536?2:t<1<<24?3:t<2**32?4:t<2**40?5:6,ti=t=>{if(t<127)return 1;if(t<16383)return 2;if(t<(1<<21)-1)return 3;if(t<(1<<28)-1)return 4;if(t<2**35-1)return 5;if(t<2**42-1)return 6;throw new Error("EBML VINT size not supported "+t)},F=(t,i,s)=>{let a=0;for(let r=i;r<s;r++){let d=Math.floor(r/8),c=t[d],w=7-(r&7),v=(c&1<<w)>>w;a<<=1,a|=v}return a},ei=(t,i,s,a)=>{for(let r=i;r<s;r++){let d=Math.floor(r/8),c=t[d],w=7-(r&7);c&=~(1<<w),c|=(a&1<<s-r-1)>>s-r-1<<w,t[d]=c}},ii=Symbol("isTarget"),yt=class{},ve=class extends yt{constructor(){super(...arguments),this.buffer=null}},Ot=class extends yt{constructor(t){if(super(),this.options=t,typeof t!="object")throw new TypeError("StreamTarget requires an options object to be passed to its constructor.");if(t.onData){if(typeof t.onData!="function")throw new TypeError("options.onData, when provided, must be a function.");if(t.onData.length<2)throw new TypeError("options.onData, when provided, must be a function that takes in at least two arguments (data and position). Ignoring the position argument, which specifies the byte offset at which the data is to be written, can lead to broken outputs.")}if(t.onHeader&&typeof t.onHeader!="function")throw new TypeError("options.onHeader, when provided, must be a function.");if(t.onCluster&&typeof t.onCluster!="function")throw new TypeError("options.onCluster, when provided, must be a function.");if(t.chunked!==void 0&&typeof t.chunked!="boolean")throw new TypeError("options.chunked, when provided, must be a boolean.");if(t.chunkSize!==void 0&&(!Number.isInteger(t.chunkSize)||t.chunkSize<1024))throw new TypeError("options.chunkSize, when provided, must be an integer and not smaller than 1024.")}},ke=class extends yt{constructor(t,i){if(super(),this.stream=t,this.options=i,!(t instanceof FileSystemWritableFileStream))throw new TypeError("FileSystemWritableFileStreamTarget requires a FileSystemWritableFileStream instance.");if(i!==void 0&&typeof i!="object")throw new TypeError("FileSystemWritableFileStreamTarget's options, when provided, must be an object.");if(i&&i.chunkSize!==void 0&&(!Number.isInteger(i.chunkSize)||i.chunkSize<=0))throw new TypeError("options.chunkSize, when provided, must be a positive integer")}},E,u,Ht,_e,$t,Te,jt,Ee,vt,Kt,Yt,Se,Me=class{constructor(){n(this,Ht),n(this,$t),n(this,jt),n(this,vt),n(this,Yt),this.pos=0,n(this,E,new Uint8Array(8)),n(this,u,new DataView(e(this,E).buffer)),this.offsets=new WeakMap,this.dataOffsets=new WeakMap}seek(t){this.pos=t}writeEBMLVarInt(t,i=ti(t)){let s=0;switch(i){case 1:e(this,u).setUint8(s++,128|t);break;case 2:e(this,u).setUint8(s++,64|t>>8),e(this,u).setUint8(s++,t);break;case 3:e(this,u).setUint8(s++,32|t>>16),e(this,u).setUint8(s++,t>>8),e(this,u).setUint8(s++,t);break;case 4:e(this,u).setUint8(s++,16|t>>24),e(this,u).setUint8(s++,t>>16),e(this,u).setUint8(s++,t>>8),e(this,u).setUint8(s++,t);break;case 5:e(this,u).setUint8(s++,8|t/2**32&7),e(this,u).setUint8(s++,t>>24),e(this,u).setUint8(s++,t>>16),e(this,u).setUint8(s++,t>>8),e(this,u).setUint8(s++,t);break;case 6:e(this,u).setUint8(s++,4|t/2**40&3),e(this,u).setUint8(s++,t/2**32|0),e(this,u).setUint8(s++,t>>24),e(this,u).setUint8(s++,t>>16),e(this,u).setUint8(s++,t>>8),e(this,u).setUint8(s++,t);break;default:throw new Error("Bad EBML VINT size "+i)}this.write(e(this,E).subarray(0,s))}writeEBML(t){var i,s;if(t!==null)if(t instanceof Uint8Array)this.write(t);else if(Array.isArray(t))for(let a of t)this.writeEBML(a);else if(this.offsets.set(t,this.pos),h(this,vt,Kt).call(this,t.id),Array.isArray(t.data)){let a=this.pos,r=t.size===-1?1:(i=t.size)!=null?i:4;t.size===-1?h(this,Ht,_e).call(this,255):this.seek(this.pos+r);let d=this.pos;if(this.dataOffsets.set(t,d),this.writeEBML(t.data),t.size!==-1){let c=this.pos-d,w=this.pos;this.seek(a),this.writeEBMLVarInt(c,r),this.seek(w)}}else if(typeof t.data=="number"){let a=(s=t.size)!=null?s:ye(t.data);this.writeEBMLVarInt(a),h(this,vt,Kt).call(this,t.data,a)}else typeof t.data=="string"?(this.writeEBMLVarInt(t.data.length),h(this,Yt,Se).call(this,t.data)):t.data instanceof Uint8Array?(this.writeEBMLVarInt(t.data.byteLength,t.size),this.write(t.data)):t.data instanceof be?(this.writeEBMLVarInt(4),h(this,$t,Te).call(this,t.data.value)):t.data instanceof Dt&&(this.writeEBMLVarInt(8),h(this,jt,Ee).call(this,t.data.value))}};E=new WeakMap,u=new WeakMap,Ht=new WeakSet,_e=function(t){e(this,u).setUint8(0,t),this.write(e(this,E).subarray(0,1))},$t=new WeakSet,Te=function(t){e(this,u).setFloat32(0,t,!1),this.write(e(this,E).subarray(0,4))},jt=new WeakSet,Ee=function(t){e(this,u).setFloat64(0,t,!1),this.write(e(this,E))},vt=new WeakSet,Kt=function(t,i=ye(t)){let s=0;switch(i){case 6:e(this,u).setUint8(s++,t/1099511627776|0);case 5:e(this,u).setUint8(s++,t/4294967296|0);case 4:e(this,u).setUint8(s++,t>>24);case 3:e(this,u).setUint8(s++,t>>16);case 2:e(this,u).setUint8(s++,t>>8);case 1:e(this,u).setUint8(s++,t);break;default:throw new Error("Bad UINT size "+i)}this.write(e(this,E).subarray(0,s))},Yt=new WeakSet,Se=function(t){this.write(new Uint8Array(t.split("").map(i=>i.charCodeAt(0))))};var kt,W,Q,_t,qt,si=class extends Me{constructor(t){super(),n(this,_t),n(this,kt,void 0),n(this,W,new ArrayBuffer(2**16)),n(this,Q,new Uint8Array(e(this,W))),l(this,kt,t)}write(t){h(this,_t,qt).call(this,this.pos+t.byteLength),e(this,Q).set(t,this.pos),this.pos+=t.byteLength}finalize(){h(this,_t,qt).call(this,this.pos),e(this,kt).buffer=e(this,W).slice(0,this.pos)}};kt=new WeakMap,W=new WeakMap,Q=new WeakMap,_t=new WeakSet,qt=function(t){let i=e(this,W).byteLength;for(;i<t;)i*=2;if(i===e(this,W).byteLength)return;let s=new ArrayBuffer(i),a=new Uint8Array(s);a.set(e(this,Q),0),l(this,W,s),l(this,Q,a)};var V,m,g,I,X=class extends Me{constructor(t){super(),this.target=t,n(this,V,!1),n(this,m,void 0),n(this,g,void 0),n(this,I,void 0)}write(t){if(!e(this,V))return;let i=this.pos;if(i<e(this,g)){if(i+t.byteLength<=e(this,g))return;t=t.subarray(e(this,g)-i),i=0}let s=i+t.byteLength-e(this,g),a=e(this,m).byteLength;for(;a<s;)a*=2;if(a!==e(this,m).byteLength){let r=new Uint8Array(a);r.set(e(this,m),0),l(this,m,r)}e(this,m).set(t,i-e(this,g)),l(this,I,Math.max(e(this,I),i+t.byteLength))}startTrackingWrites(){l(this,V,!0),l(this,m,new Uint8Array(2**10)),l(this,g,this.pos),l(this,I,this.pos)}getTrackedWrites(){if(!e(this,V))throw new Error("Can't get tracked writes since nothing was tracked.");let i={data:e(this,m).subarray(0,e(this,I)-e(this,g)),start:e(this,g),end:e(this,I)};return l(this,m,void 0),l(this,V,!1),i}};V=new WeakMap,m=new WeakMap,g=new WeakMap,I=new WeakMap;var ri=2**24,ai=2,U,N,J,tt,k,p,Tt,Gt,Zt,Ce,Qt,We,et,Et,Xt=class extends X{constructor(t,i){var s,a,r,d;super(t),n(this,Tt),n(this,Zt),n(this,Qt),n(this,et),n(this,U,[]),n(this,N,0),n(this,J,void 0),n(this,tt,void 0),n(this,k,void 0),n(this,p,[]),l(this,J,i),l(this,tt,(a=(s=t.options)==null?void 0:s.chunked)!=null?a:!1),l(this,k,(d=(r=t.options)==null?void 0:r.chunkSize)!=null?d:ri)}write(t){super.write(t),e(this,U).push({data:t.slice(),start:this.pos}),this.pos+=t.byteLength}flush(){var s,a;if(e(this,U).length===0)return;let t=[],i=[...e(this,U)].sort((r,d)=>r.start-d.start);t.push({start:i[0].start,size:i[0].data.byteLength});for(let r=1;r<i.length;r++){let d=t[t.length-1],c=i[r];c.start<=d.start+d.size?d.size=Math.max(d.size,c.start+c.data.byteLength-d.start):t.push({start:c.start,size:c.data.byteLength})}for(let r of t){r.data=new Uint8Array(r.size);for(let d of e(this,U))r.start<=d.start&&d.start<r.start+r.size&&r.data.set(d.data,d.start-r.start);if(e(this,tt))h(this,Tt,Gt).call(this,r.data,r.start),h(this,et,Et).call(this);else{if(e(this,J)&&r.start<e(this,N))throw new Error("Internal error: Monotonicity violation.");(a=(s=this.target.options).onData)==null||a.call(s,r.data,r.start),l(this,N,r.start+r.data.byteLength)}}e(this,U).length=0}finalize(){e(this,tt)&&h(this,et,Et).call(this,!0)}};U=new WeakMap,N=new WeakMap,J=new WeakMap,tt=new WeakMap,k=new WeakMap,p=new WeakMap,Tt=new WeakSet,Gt=function(t,i){let s=e(this,p).findIndex(w=>w.start<=i&&i<w.start+e(this,k));s===-1&&(s=h(this,Qt,We).call(this,i));let a=e(this,p)[s],r=i-a.start,d=t.subarray(0,Math.min(e(this,k)-r,t.byteLength));a.data.set(d,r);let c={start:r,end:r+d.byteLength};if(h(this,Zt,Ce).call(this,a,c),a.written[0].start===0&&a.written[0].end===e(this,k)&&(a.shouldFlush=!0),e(this,p).length>ai){for(let w=0;w<e(this,p).length-1;w++)e(this,p)[w].shouldFlush=!0;h(this,et,Et).call(this)}d.byteLength<t.byteLength&&h(this,Tt,Gt).call(this,t.subarray(d.byteLength),i+d.byteLength)},Zt=new WeakSet,Ce=function(t,i){let s=0,a=t.written.length-1,r=-1;for(;s<=a;){let d=Math.floor(s+(a-s+1)/2);t.written[d].start<=i.start?(s=d+1,r=d):a=d-1}for(t.written.splice(r+1,0,i),(r===-1||t.written[r].end<i.start)&&r++;r<t.written.length-1&&t.written[r].end>=t.written[r+1].start;)t.written[r].end=Math.max(t.written[r].end,t.written[r+1].end),t.written.splice(r+1,1)},Qt=new WeakSet,We=function(t){let s={start:Math.floor(t/e(this,k))*e(this,k),data:new Uint8Array(e(this,k)),written:[],shouldFlush:!1};return e(this,p).push(s),e(this,p).sort((a,r)=>a.start-r.start),e(this,p).indexOf(s)},et=new WeakSet,Et=function(t=!1){var i,s;for(let a=0;a<e(this,p).length;a++){let r=e(this,p)[a];if(!(!r.shouldFlush&&!t)){for(let d of r.written){if(e(this,J)&&r.start+d.start<e(this,N))throw new Error("Internal error: Monotonicity violation.");(s=(i=this.target.options).onData)==null||s.call(i,r.data.subarray(d.start,d.end),r.start+d.start),l(this,N,r.start+d.end)}e(this,p).splice(a--,1)}}};var ni=class extends Xt{constructor(t,i){var s;super(new Ot({onData:(a,r)=>t.stream.write({type:"write",data:a,position:r}),chunked:!0,chunkSize:(s=t.options)==null?void 0:s.chunkSize}),i)}},x=1,it=2,St=3,hi=1,oi=2,di=17,li=2**15,st=2**13,Ie="https://github.com/Vanilagy/webm-muxer",Ue=6,Ae=5,fi=["strict","offset","permissive"],f,o,rt,at,_,R,P,A,D,S,O,H,b,nt,$,M,C,B,ht,ot,j,K,Mt,dt,lt,Jt,Be,te,ze,ee,Le,ie,Fe,se,Ve,re,Ne,ae,xe,Ct,ne,Wt,he,oe,Re,z,Y,L,q,de,Pe,le,De,ft,It,ut,Ut,fe,Oe,y,T,G,ct,wt,At,ue,He,Bt,ce,pt,zt,ui=class{constructor(t){n(this,Jt),n(this,te),n(this,ee),n(this,ie),n(this,se),n(this,re),n(this,ae),n(this,Ct),n(this,Wt),n(this,oe),n(this,z),n(this,L),n(this,de),n(this,le),n(this,ft),n(this,ut),n(this,fe),n(this,y),n(this,G),n(this,wt),n(this,ue),n(this,Bt),n(this,pt),n(this,f,void 0),n(this,o,void 0),n(this,rt,void 0),n(this,at,void 0),n(this,_,void 0),n(this,R,void 0),n(this,P,void 0),n(this,A,void 0),n(this,D,void 0),n(this,S,void 0),n(this,O,void 0),n(this,H,void 0),n(this,b,void 0),n(this,nt,void 0),n(this,$,0),n(this,M,[]),n(this,C,[]),n(this,B,[]),n(this,ht,void 0),n(this,ot,void 0),n(this,j,-1),n(this,K,-1),n(this,Mt,-1),n(this,dt,void 0),n(this,lt,!1),h(this,Jt,Be).call(this,t),l(this,f,{type:"webm",firstTimestampBehavior:"strict",...t}),this.target=t.target;let i=!!e(this,f).streaming;if(t.target instanceof ve)l(this,o,new si(t.target));else if(t.target instanceof Ot)l(this,o,new Xt(t.target,i));else if(t.target instanceof ke)l(this,o,new ni(t.target,i));else throw new Error(`Invalid target: ${t.target}`);h(this,te,ze).call(this)}addVideoChunk(t,i,s){if(!(t instanceof EncodedVideoChunk))throw new TypeError("addVideoChunk's first argument (chunk) must be of type EncodedVideoChunk.");if(i&&typeof i!="object")throw new TypeError("addVideoChunk's second argument (meta), when provided, must be an object.");if(s!==void 0&&(!Number.isFinite(s)||s<0))throw new TypeError("addVideoChunk's third argument (timestamp), when provided, must be a non-negative real number.");let a=new Uint8Array(t.byteLength);t.copyTo(a),this.addVideoChunkRaw(a,t.type,s!=null?s:t.timestamp,i)}addVideoChunkRaw(t,i,s,a){if(!(t instanceof Uint8Array))throw new TypeError("addVideoChunkRaw's first argument (data) must be an instance of Uint8Array.");if(i!=="key"&&i!=="delta")throw new TypeError("addVideoChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(s)||s<0)throw new TypeError("addVideoChunkRaw's third argument (timestamp) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addVideoChunkRaw's fourth argument (meta), when provided, must be an object.");if(h(this,pt,zt).call(this),!e(this,f).video)throw new Error("No video track declared.");e(this,ht)===void 0&&l(this,ht,s),a&&h(this,de,Pe).call(this,a);let r=h(this,ut,Ut).call(this,t,i,s,x);for(e(this,f).video.codec==="V_VP9"&&h(this,le,De).call(this,r),l(this,j,r.timestamp);e(this,C).length>0&&e(this,C)[0].timestamp<=r.timestamp;){let d=e(this,C).shift();h(this,y,T).call(this,d,!1)}!e(this,f).audio||r.timestamp<=e(this,K)?h(this,y,T).call(this,r,!0):e(this,M).push(r),h(this,ft,It).call(this),h(this,z,Y).call(this)}addAudioChunk(t,i,s){if(!(t instanceof EncodedAudioChunk))throw new TypeError("addAudioChunk's first argument (chunk) must be of type EncodedAudioChunk.");if(i&&typeof i!="object")throw new TypeError("addAudioChunk's second argument (meta), when provided, must be an object.");if(s!==void 0&&(!Number.isFinite(s)||s<0))throw new TypeError("addAudioChunk's third argument (timestamp), when provided, must be a non-negative real number.");let a=new Uint8Array(t.byteLength);t.copyTo(a),this.addAudioChunkRaw(a,t.type,s!=null?s:t.timestamp,i)}addAudioChunkRaw(t,i,s,a){if(!(t instanceof Uint8Array))throw new TypeError("addAudioChunkRaw's first argument (data) must be an instance of Uint8Array.");if(i!=="key"&&i!=="delta")throw new TypeError("addAudioChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(s)||s<0)throw new TypeError("addAudioChunkRaw's third argument (timestamp) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addAudioChunkRaw's fourth argument (meta), when provided, must be an object.");if(h(this,pt,zt).call(this),!e(this,f).audio)throw new Error("No audio track declared.");e(this,ot)===void 0&&l(this,ot,s),a!=null&&a.decoderConfig&&(e(this,f).streaming?l(this,S,h(this,G,ct).call(this,a.decoderConfig.description)):h(this,wt,At).call(this,e(this,S),a.decoderConfig.description));let r=h(this,ut,Ut).call(this,t,i,s,it);for(l(this,K,r.timestamp);e(this,M).length>0&&e(this,M)[0].timestamp<=r.timestamp;){let d=e(this,M).shift();h(this,y,T).call(this,d,!0)}!e(this,f).video||r.timestamp<=e(this,j)?h(this,y,T).call(this,r,!e(this,f).video):e(this,C).push(r),h(this,ft,It).call(this),h(this,z,Y).call(this)}addSubtitleChunk(t,i,s){if(typeof t!="object"||!t)throw new TypeError("addSubtitleChunk's first argument (chunk) must be an object.");if(!(t.body instanceof Uint8Array))throw new TypeError("body must be an instance of Uint8Array.");if(!Number.isFinite(t.timestamp)||t.timestamp<0)throw new TypeError("timestamp must be a non-negative real number.");if(!Number.isFinite(t.duration)||t.duration<0)throw new TypeError("duration must be a non-negative real number.");if(t.additions&&!(t.additions instanceof Uint8Array))throw new TypeError("additions, when present, must be an instance of Uint8Array.");if(typeof i!="object")throw new TypeError("addSubtitleChunk's second argument (meta) must be an object.");if(h(this,pt,zt).call(this),!e(this,f).subtitles)throw new Error("No subtitle track declared.");i!=null&&i.decoderConfig&&(e(this,f).streaming?l(this,O,h(this,G,ct).call(this,i.decoderConfig.description)):h(this,wt,At).call(this,e(this,O),i.decoderConfig.description));let a=h(this,ut,Ut).call(this,t.body,"key",s!=null?s:t.timestamp,St,t.duration,t.additions);l(this,Mt,a.timestamp),e(this,B).push(a),h(this,ft,It).call(this),h(this,z,Y).call(this)}finalize(){if(e(this,lt))throw new Error("Cannot finalize a muxer more than once.");for(;e(this,M).length>0;)h(this,y,T).call(this,e(this,M).shift(),!0);for(;e(this,C).length>0;)h(this,y,T).call(this,e(this,C).shift(),!0);for(;e(this,B).length>0&&e(this,B)[0].timestamp<=e(this,$);)h(this,y,T).call(this,e(this,B).shift(),!1);if(e(this,b)&&h(this,Bt,ce).call(this),e(this,o).writeEBML(e(this,H)),!e(this,f).streaming){let t=e(this,o).pos,i=e(this,o).pos-e(this,L,q);e(this,o).seek(e(this,o).offsets.get(e(this,rt))+4),e(this,o).writeEBMLVarInt(i,Ue),e(this,P).data=new Dt(e(this,$)),e(this,o).seek(e(this,o).offsets.get(e(this,P))),e(this,o).writeEBML(e(this,P)),e(this,_).data[0].data[1].data=e(this,o).offsets.get(e(this,H))-e(this,L,q),e(this,_).data[1].data[1].data=e(this,o).offsets.get(e(this,at))-e(this,L,q),e(this,_).data[2].data[1].data=e(this,o).offsets.get(e(this,R))-e(this,L,q),e(this,o).seek(e(this,o).offsets.get(e(this,_))),e(this,o).writeEBML(e(this,_)),e(this,o).seek(t)}h(this,z,Y).call(this),e(this,o).finalize(),l(this,lt,!0)}};f=new WeakMap,o=new WeakMap,rt=new WeakMap,at=new WeakMap,_=new WeakMap,R=new WeakMap,P=new WeakMap,A=new WeakMap,D=new WeakMap,S=new WeakMap,O=new WeakMap,H=new WeakMap,b=new WeakMap,nt=new WeakMap,$=new WeakMap,M=new WeakMap,C=new WeakMap,B=new WeakMap,ht=new WeakMap,ot=new WeakMap,j=new WeakMap,K=new WeakMap,Mt=new WeakMap,dt=new WeakMap,lt=new WeakMap,Jt=new WeakSet,Be=function(t){if(typeof t!="object")throw new TypeError("The muxer requires an options object to be passed to its constructor.");if(!(t.target instanceof yt))throw new TypeError("The target must be provided and an instance of Target.");if(t.video){if(typeof t.video.codec!="string")throw new TypeError(`Invalid video codec: ${t.video.codec}. Must be a string.`);if(!Number.isInteger(t.video.width)||t.video.width<=0)throw new TypeError(`Invalid video width: ${t.video.width}. Must be a positive integer.`);if(!Number.isInteger(t.video.height)||t.video.height<=0)throw new TypeError(`Invalid video height: ${t.video.height}. Must be a positive integer.`);if(t.video.frameRate!==void 0&&(!Number.isFinite(t.video.frameRate)||t.video.frameRate<=0))throw new TypeError(`Invalid video frame rate: ${t.video.frameRate}. Must be a positive number.`);if(t.video.alpha!==void 0&&typeof t.video.alpha!="boolean")throw new TypeError(`Invalid video alpha: ${t.video.alpha}. Must be a boolean.`)}if(t.audio){if(typeof t.audio.codec!="string")throw new TypeError(`Invalid audio codec: ${t.audio.codec}. Must be a string.`);if(!Number.isInteger(t.audio.numberOfChannels)||t.audio.numberOfChannels<=0)throw new TypeError(`Invalid number of audio channels: ${t.audio.numberOfChannels}. Must be a positive integer.`);if(!Number.isInteger(t.audio.sampleRate)||t.audio.sampleRate<=0)throw new TypeError(`Invalid audio sample rate: ${t.audio.sampleRate}. Must be a positive integer.`);if(t.audio.bitDepth!==void 0&&(!Number.isInteger(t.audio.bitDepth)||t.audio.bitDepth<=0))throw new TypeError(`Invalid audio bit depth: ${t.audio.bitDepth}. Must be a positive integer.`)}if(t.subtitles&&typeof t.subtitles.codec!="string")throw new TypeError(`Invalid subtitles codec: ${t.subtitles.codec}. Must be a string.`);if(t.type!==void 0&&!["webm","matroska"].includes(t.type))throw new TypeError(`Invalid type: ${t.type}. Must be 'webm' or 'matroska'.`);if(t.firstTimestampBehavior&&!fi.includes(t.firstTimestampBehavior))throw new TypeError(`Invalid first timestamp behavior: ${t.firstTimestampBehavior}`);if(t.streaming!==void 0&&typeof t.streaming!="boolean")throw new TypeError(`Invalid streaming option: ${t.streaming}. Must be a boolean.`)},te=new WeakSet,ze=function(){e(this,o)instanceof X&&e(this,o).target.options.onHeader&&e(this,o).startTrackingWrites(),h(this,ee,Le).call(this),e(this,f).streaming||h(this,re,Ne).call(this),h(this,ae,xe).call(this),h(this,ie,Fe).call(this),h(this,se,Ve).call(this),e(this,f).streaming||(h(this,Ct,ne).call(this),h(this,Wt,he).call(this)),h(this,oe,Re).call(this),h(this,z,Y).call(this)},ee=new WeakSet,Le=function(){var i;let t={id:440786851,data:[{id:17030,data:1},{id:17143,data:1},{id:17138,data:4},{id:17139,data:8},{id:17026,data:(i=e(this,f).type)!=null?i:"webm"},{id:17031,data:2},{id:17029,data:2}]};e(this,o).writeEBML(t)},ie=new WeakSet,Fe=function(){l(this,D,{id:236,size:4,data:new Uint8Array(st)}),l(this,S,{id:236,size:4,data:new Uint8Array(st)}),l(this,O,{id:236,size:4,data:new Uint8Array(st)})},se=new WeakSet,Ve=function(){l(this,A,{id:21936,data:[{id:21937,data:2},{id:21946,data:2},{id:21947,data:2},{id:21945,data:0}]})},re=new WeakSet,Ne=function(){const t=new Uint8Array([28,83,187,107]),i=new Uint8Array([21,73,169,102]),s=new Uint8Array([22,84,174,107]);l(this,_,{id:290298740,data:[{id:19899,data:[{id:21419,data:t},{id:21420,size:5,data:0}]},{id:19899,data:[{id:21419,data:i},{id:21420,size:5,data:0}]},{id:19899,data:[{id:21419,data:s},{id:21420,size:5,data:0}]}]})},ae=new WeakSet,xe=function(){let t={id:17545,data:new Dt(0)};l(this,P,t);let i={id:357149030,data:[{id:2807729,data:1e6},{id:19840,data:Ie},{id:22337,data:Ie},e(this,f).streaming?null:t]};l(this,at,i)},Ct=new WeakSet,ne=function(){let t={id:374648427,data:[]};l(this,R,t),e(this,f).video&&t.data.push({id:174,data:[{id:215,data:x},{id:29637,data:x},{id:131,data:hi},{id:134,data:e(this,f).video.codec},e(this,D),e(this,f).video.frameRate?{id:2352003,data:1e9/e(this,f).video.frameRate}:null,{id:224,data:[{id:176,data:e(this,f).video.width},{id:186,data:e(this,f).video.height},e(this,f).video.alpha?{id:21440,data:1}:null,e(this,A)]}]}),e(this,f).audio&&(l(this,S,e(this,f).streaming?e(this,S)||null:{id:236,size:4,data:new Uint8Array(st)}),t.data.push({id:174,data:[{id:215,data:it},{id:29637,data:it},{id:131,data:oi},{id:134,data:e(this,f).audio.codec},e(this,S),{id:225,data:[{id:181,data:new be(e(this,f).audio.sampleRate)},{id:159,data:e(this,f).audio.numberOfChannels},e(this,f).audio.bitDepth?{id:25188,data:e(this,f).audio.bitDepth}:null]}]})),e(this,f).subtitles&&t.data.push({id:174,data:[{id:215,data:St},{id:29637,data:St},{id:131,data:di},{id:134,data:e(this,f).subtitles.codec},e(this,O)]})},Wt=new WeakSet,he=function(){let t={id:408125543,size:e(this,f).streaming?-1:Ue,data:[e(this,f).streaming?null:e(this,_),e(this,at),e(this,R)]};if(l(this,rt,t),e(this,o).writeEBML(t),e(this,o)instanceof X&&e(this,o).target.options.onHeader){let{data:i,start:s}=e(this,o).getTrackedWrites();e(this,o).target.options.onHeader(i,s)}},oe=new WeakSet,Re=function(){l(this,H,{id:475249515,data:[]})},z=new WeakSet,Y=function(){e(this,o)instanceof Xt&&e(this,o).flush()},L=new WeakSet,q=function(){return e(this,o).dataOffsets.get(e(this,rt))},de=new WeakSet,Pe=function(t){if(t.decoderConfig){if(t.decoderConfig.colorSpace){let i=t.decoderConfig.colorSpace;if(l(this,dt,i),e(this,A).data=[{id:21937,data:{rgb:1,bt709:1,bt470bg:5,smpte170m:6}[i.matrix]},{id:21946,data:{bt709:1,smpte170m:6,"iec61966-2-1":13}[i.transfer]},{id:21947,data:{bt709:1,bt470bg:5,smpte170m:6}[i.primaries]},{id:21945,data:[1,2][Number(i.fullRange)]}],!e(this,f).streaming){let s=e(this,o).pos;e(this,o).seek(e(this,o).offsets.get(e(this,A))),e(this,o).writeEBML(e(this,A)),e(this,o).seek(s)}}t.decoderConfig.description&&(e(this,f).streaming?l(this,D,h(this,G,ct).call(this,t.decoderConfig.description)):h(this,wt,At).call(this,e(this,D),t.decoderConfig.description))}},le=new WeakSet,De=function(t){if(t.type!=="key"||!e(this,dt))return;let i=0;if(F(t.data,0,2)!==2)return;i+=2;let s=(F(t.data,i+1,i+2)<<1)+F(t.data,i+0,i+1);i+=2,s===3&&i++;let a=F(t.data,i+0,i+1);if(i++,a)return;let r=F(t.data,i+0,i+1);if(i++,r!==0)return;i+=2;let d=F(t.data,i+0,i+24);if(i+=24,d!==4817730)return;s>=2&&i++;let c={rgb:7,bt709:2,bt470bg:1,smpte170m:3}[e(this,dt).matrix];ei(t.data,i+0,i+3,c)},ft=new WeakSet,It=function(){let t=Math.min(e(this,f).video?e(this,j):1/0,e(this,f).audio?e(this,K):1/0),i=e(this,B);for(;i.length>0&&i[0].timestamp<=t;)h(this,y,T).call(this,i.shift(),!e(this,f).video&&!e(this,f).audio)},ut=new WeakSet,Ut=function(t,i,s,a,r,d){let c=h(this,fe,Oe).call(this,s,a);return{data:t,additions:d,type:i,timestamp:c,duration:r,trackNumber:a}},fe=new WeakSet,Oe=function(t,i){let s=i===x?e(this,j):i===it?e(this,K):e(this,Mt);if(i!==St){let a=i===x?e(this,ht):e(this,ot);if(e(this,f).firstTimestampBehavior==="strict"&&s===-1&&t!==0)throw new Error(`The first chunk for your media track must have a timestamp of 0 (received ${t}). Non-zero first timestamps are often caused by directly piping frames or audio data from a MediaStreamTrack into the encoder. Their timestamps are typically relative to the age of the document, which is probably what you want.
+
+If you want to offset all timestamps of a track such that the first one is zero, set firstTimestampBehavior: 'offset' in the options.
+If you want to allow non-zero first timestamps, set firstTimestampBehavior: 'permissive'.
+`);e(this,f).firstTimestampBehavior==="offset"&&(t-=a)}if(t<s)throw new Error(`Timestamps must be monotonically increasing (went from ${s} to ${t}).`);if(t<0)throw new Error(`Timestamps must be non-negative (received ${t}).`);return t},y=new WeakSet,T=function(t,i){e(this,f).streaming&&!e(this,R)&&(h(this,Ct,ne).call(this),h(this,Wt,he).call(this));let s=Math.floor(t.timestamp/1e3),a=s-e(this,nt),r=i&&t.type==="key"&&a>=1e3,d=a>=li;if((!e(this,b)||r||d)&&(h(this,ue,He).call(this,s),a=0),a<0)return;let c=new Uint8Array(4),w=new DataView(c.buffer);if(w.setUint8(0,128|t.trackNumber),w.setInt16(1,a,!1),t.duration===void 0&&!t.additions){w.setUint8(3,+(t.type==="key")<<7);let v={id:163,data:[c,t.data]};e(this,o).writeEBML(v)}else{let v=Math.floor(t.duration/1e3),bt={id:160,data:[{id:161,data:[c,t.data]},t.duration!==void 0?{id:155,data:v}:null,t.additions?{id:30113,data:t.additions}:null]};e(this,o).writeEBML(bt)}l(this,$,Math.max(e(this,$),s))},G=new WeakSet,ct=function(t){return{id:25506,size:4,data:new Uint8Array(t)}},wt=new WeakSet,At=function(t,i){let s=e(this,o).pos;e(this,o).seek(e(this,o).offsets.get(t));let a=6+i.byteLength,r=st-a;if(r<0){let d=i.byteLength+r;i instanceof ArrayBuffer?i=i.slice(0,d):i=i.buffer.slice(0,d),r=0}t=[h(this,G,ct).call(this,i),{id:236,size:4,data:new Uint8Array(r)}],e(this,o).writeEBML(t),e(this,o).seek(s)},ue=new WeakSet,He=function(t){e(this,b)&&h(this,Bt,ce).call(this),e(this,o)instanceof X&&e(this,o).target.options.onCluster&&e(this,o).startTrackingWrites(),l(this,b,{id:524531317,size:e(this,f).streaming?-1:Ae,data:[{id:231,data:t}]}),e(this,o).writeEBML(e(this,b)),l(this,nt,t);let i=e(this,o).offsets.get(e(this,b))-e(this,L,q);e(this,H).data.push({id:187,data:[{id:179,data:t},e(this,f).video?{id:183,data:[{id:247,data:x},{id:241,data:i}]}:null,e(this,f).audio?{id:183,data:[{id:247,data:it},{id:241,data:i}]}:null]})},Bt=new WeakSet,ce=function(){if(!e(this,f).streaming){let t=e(this,o).pos-e(this,o).dataOffsets.get(e(this,b)),i=e(this,o).pos;e(this,o).seek(e(this,o).offsets.get(e(this,b))+4),e(this,o).writeEBMLVarInt(t,Ae),e(this,o).seek(i)}if(e(this,o)instanceof X&&e(this,o).target.options.onCluster){let{data:t,start:i}=e(this,o).getTrackedWrites();e(this,o).target.options.onCluster(t,i,e(this,nt))}},pt=new WeakSet,zt=function(){if(e(this,lt))throw new Error("Cannot add new video or audio chunks after the file has been finalized.")};var mt=/(?:(.+?)\n)?((?:\d{2}:)?\d{2}:\d{2}.\d{3})\s+-->\s+((?:\d{2}:)?\d{2}:\d{2}.\d{3})/g,ci=/^WEBVTT.*?\n{2}/,wi=/(?:(\d{2}):)?(\d{2}):(\d{2}).(\d{3})/,$e=/<(?:(\d{2}):)?(\d{2}):(\d{2}).(\d{3})>/g,we=new TextEncoder,Z,Lt,Ft,Vt,Nt,gt,xt,pe,je,pi=class{constructor(t){n(this,gt),n(this,pe),n(this,Z,void 0),n(this,Lt,void 0),n(this,Ft,!1),n(this,Vt,void 0),n(this,Nt,!1),l(this,Z,t)}configure(t){if(t.codec!=="webvtt")throw new Error("Codec must be 'webvtt'.");l(this,Lt,t)}encode(t){var s;if(!e(this,Lt))throw new Error("Encoder not configured.");t=t.replace(`\r
+`,`
+`).replace("\r",`
+`),mt.lastIndex=0;let i;if(!e(this,Ft)){if(!ci.test(t)){let r=new Error("WebVTT preamble incorrect.");throw e(this,Z).error(r),r}i=mt.exec(t);let a=t.slice(0,(s=i==null?void 0:i.index)!=null?s:t.length).trimEnd();if(!a){let r=new Error("No WebVTT preamble provided.");throw e(this,Z).error(r),r}l(this,Vt,we.encode(a)),l(this,Ft,!0),i&&(t=t.slice(i.index),mt.lastIndex=0)}for(;i=mt.exec(t);){let a=t.slice(0,i.index),r=i[1]||"",d=i.index+i[0].length,c=t.indexOf(`
+`,d)+1,w=t.slice(d,c).trim(),v=t.indexOf(`
+
+`,d);v===-1&&(v=t.length);let bt=h(this,gt,xt).call(this,i[2]),mi=h(this,gt,xt).call(this,i[3])-bt,me=t.slice(c,v),Ke=`${w}
+${r}
+${a}`;$e.lastIndex=0,me=me.replace($e,bi=>{let yi=h(this,gt,xt).call(this,bi.slice(1,-1))-bt;return`<${h(this,pe,je).call(this,yi)}>`}),t=t.slice(v).trimStart(),mt.lastIndex=0;let gi={body:we.encode(me),additions:Ke.trim()===""?void 0:we.encode(Ke),timestamp:bt*1e3,duration:mi*1e3},Ye={};e(this,Nt)||(Ye.decoderConfig={description:e(this,Vt)},l(this,Nt,!0)),e(this,Z).output(gi,Ye)}}};return Z=new WeakMap,Lt=new WeakMap,Ft=new WeakMap,Vt=new WeakMap,Nt=new WeakMap,gt=new WeakSet,xt=function(t){let i=wi.exec(t);if(!i)throw new Error("Expected match.");return 36e5*Number(i[1]||"0")+6e4*Number(i[2])+1e3*Number(i[3])+Number(i[4])},pe=new WeakSet,je=function(t){let i=Math.floor(t/36e5),s=Math.floor(t%(3600*1e3)/(60*1e3)),a=Math.floor(t%(60*1e3)/1e3),r=t%1e3;return i.toString().padStart(2,"0")+":"+s.toString().padStart(2,"0")+":"+a.toString().padStart(2,"0")+"."+r.toString().padStart(3,"0")},Je(ge)})();typeof module=="object"&&typeof module.exports=="object"&&Object.assign(module.exports,WebMMuxer);
+;return WebMMuxer;})();}return c;};})();
+var zvGifLib=(function(){var c=null;return function(){if(!c){c=(function(){var exports={};var __defProp=Object.defineProperty,__markAsModule=t=>__defProp(t,"__esModule",{value:!0}),__export=(t,e)=>{for(var c in e)__defProp(t,c,{get:e[c],enumerable:!0})};__markAsModule(exports),__export(exports,{GIFEncoder:()=>GIFEncoder,applyPalette:()=>applyPalette,default:()=>src_default,nearestColor:()=>nearestColor,nearestColorIndex:()=>nearestColorIndex,nearestColorIndexWithDistance:()=>nearestColorIndexWithDistance,prequantize:()=>prequantize,quantize:()=>quantize,snapColorsToPalette:()=>snapColorsToPalette});var constants_default={signature:"GIF",version:"89a",trailer:59,extensionIntroducer:33,applicationExtensionLabel:255,graphicControlExtensionLabel:249,imageSeparator:44,signatureSize:3,versionSize:3,globalColorTableFlagMask:128,colorResolutionMask:112,sortFlagMask:8,globalColorTableSizeMask:7,applicationIdentifierSize:8,applicationAuthCodeSize:3,disposalMethodMask:28,userInputFlagMask:2,transparentColorFlagMask:1,localColorTableFlagMask:128,interlaceFlagMask:64,idSortFlagMask:32,localColorTableSizeMask:7};function createStream(t=256){let e=0,c=new Uint8Array(t);return{get buffer(){return c.buffer},reset(){e=0},bytesView(){return c.subarray(0,e)},bytes(){return c.slice(0,e)},writeByte(r){n(e+1),c[e]=r,e++},writeBytes(r,o=0,i=r.length){n(e+i);for(let s=0;s<i;s++)c[e++]=r[s+o]},writeBytesView(r,o=0,i=r.byteLength){n(e+i),c.set(r.subarray(o,o+i),e),e+=i}};function n(r){var o=c.length;if(o>=r)return;var i=1024*1024;r=Math.max(r,o*(o<i?2:1.125)>>>0),o!=0&&(r=Math.max(r,256));const s=c;c=new Uint8Array(r),e>0&&c.set(s.subarray(0,e),0)}}var BITS=12,DEFAULT_HSIZE=5003,MASKS=[0,1,3,7,15,31,63,127,255,511,1023,2047,4095,8191,16383,32767,65535];function lzwEncode(t,e,c,n,r=createStream(512),o=new Uint8Array(256),i=new Int32Array(DEFAULT_HSIZE),s=new Int32Array(DEFAULT_HSIZE)){const g=i.length,f=Math.max(2,n);o.fill(0),s.fill(0),i.fill(-1);let a=0,l=0;const w=f+1,p=w;let d=!1,h=p,x=(1<<h)-1;const u=1<<w-1,I=u+1;let A=u+2,y=0,v=c[0],U=0;for(let B=g;B<65536;B*=2)++U;U=8-U,r.writeByte(f),_(u);const b=c.length;for(let B=1;B<b;B++)t:{const k=c[B],z=(k<<BITS)+v;let M=k<<U^v;if(i[M]===z){v=s[M];break t}const F=M===0?1:g-M;for(;i[M]>=0;)if(M-=F,M<0&&(M+=g),i[M]===z){v=s[M];break t}_(v),v=k,A<1<<BITS?(s[M]=A++,i[M]=z):(i.fill(-1),A=u+2,d=!0,_(u))}return _(v),_(I),r.writeByte(0),r.bytesView();function _(B){for(a&=MASKS[l],l>0?a|=B<<l:a=B,l+=h;l>=8;)o[y++]=a&255,y>=254&&(r.writeByte(y),r.writeBytesView(o,0,y),y=0),a>>=8,l-=8;if((A>x||d)&&(d?(h=p,x=(1<<h)-1,d=!1):(++h,x=h===BITS?1<<h:(1<<h)-1)),B==I){for(;l>0;)o[y++]=a&255,y>=254&&(r.writeByte(y),r.writeBytesView(o,0,y),y=0),a>>=8,l-=8;y>0&&(r.writeByte(y),r.writeBytesView(o,0,y),y=0)}}}var lzwEncode_default=lzwEncode;function rgb888_to_rgb565(t,e,c){return t<<8&63488|e<<2&992|c>>3}function rgba8888_to_rgba4444(t,e,c,n){return t>>4|e&240|(c&240)<<4|(n&240)<<8}function rgb888_to_rgb444(t,e,c){return t>>4<<8|e&240|c>>4}function clamp(t,e,c){return t<e?e:t>c?c:t}function sqr(t){return t*t}function find_nn(t,e,c){var n=0,r=1e100;const o=t[e],i=o.cnt,s=o.ac,g=o.rc,f=o.gc,a=o.bc;for(var l=o.fw;l!=0;l=t[l].fw){const p=t[l],d=p.cnt,h=i*d/(i+d);if(!(h>=r)){var w=0;c&&(w+=h*sqr(p.ac-s),w>=r)||(w+=h*sqr(p.rc-g),!(w>=r)&&(w+=h*sqr(p.gc-f),!(w>=r)&&(w+=h*sqr(p.bc-a),!(w>=r)&&(r=w,n=l))))}}o.err=r,o.nn=n}function create_bin(){return{ac:0,rc:0,gc:0,bc:0,cnt:0,nn:0,fw:0,bk:0,tm:0,mtm:0,err:0}}function create_bin_list(t,e){const c=e==="rgb444"?4096:65536,n=new Array(c),r=t.length;if(e==="rgba4444")for(let o=0;o<r;++o){const i=t[o],s=i>>24&255,g=i>>16&255,f=i>>8&255,a=i&255,l=rgba8888_to_rgba4444(a,f,g,s);let w=l in n?n[l]:n[l]=create_bin();w.rc+=a,w.gc+=f,w.bc+=g,w.ac+=s,w.cnt++}else if(e==="rgb444")for(let o=0;o<r;++o){const i=t[o],s=i>>16&255,g=i>>8&255,f=i&255,a=rgb888_to_rgb444(f,g,s);let l=a in n?n[a]:n[a]=create_bin();l.rc+=f,l.gc+=g,l.bc+=s,l.cnt++}else for(let o=0;o<r;++o){const i=t[o],s=i>>16&255,g=i>>8&255,f=i&255,a=rgb888_to_rgb565(f,g,s);let l=a in n?n[a]:n[a]=create_bin();l.rc+=f,l.gc+=g,l.bc+=s,l.cnt++}return n}function quantize(t,e,c={}){const{format:n="rgb565",clearAlpha:r=!0,clearAlphaColor:o=0,clearAlphaThreshold:i=0,oneBitAlpha:s=!1}=c;if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");const g=new Uint32Array(t.buffer);let f=c.useSqrt!==!1;const a=n==="rgba4444",l=create_bin_list(g,n),w=l.length,p=w-1,d=new Uint32Array(w+1);for(var h=0,u=0;u<w;++u){const C=l[u];if(C!=null){var x=1/C.cnt;a&&(C.ac*=x),C.rc*=x,C.gc*=x,C.bc*=x,l[h++]=C}}sqr(e)/h<.022&&(f=!1);for(var u=0;u<h-1;++u)l[u].fw=u+1,l[u+1].bk=u,f&&(l[u].cnt=Math.sqrt(l[u].cnt));f&&(l[u].cnt=Math.sqrt(l[u].cnt));var I,A,y;for(u=0;u<h;++u){find_nn(l,u,!1);var v=l[u].err;for(A=++d[0];A>1&&(y=A>>1,!(l[I=d[y]].err<=v));A=y)d[A]=I;d[A]=u}var U=h-e;for(u=0;u<U;){for(var b;;){var _=d[1];if(b=l[_],b.tm>=b.mtm&&l[b.nn].mtm<=b.tm)break;b.mtm==p?_=d[1]=d[d[0]--]:(find_nn(l,_,!1),b.tm=u);var v=l[_].err;for(A=1;(y=A+A)<=d[0]&&(y<d[0]&&l[d[y]].err>l[d[y+1]].err&&y++,!(v<=l[I=d[y]].err));A=y)d[A]=I;d[A]=_}var B=l[b.nn],k=b.cnt,z=B.cnt,x=1/(k+z);a&&(b.ac=x*(k*b.ac+z*B.ac)),b.rc=x*(k*b.rc+z*B.rc),b.gc=x*(k*b.gc+z*B.gc),b.bc=x*(k*b.bc+z*B.bc),b.cnt+=B.cnt,b.mtm=++u,l[B.bk].fw=B.fw,l[B.fw].bk=B.bk,B.mtm=p}let M=[];var F=0;for(u=0;;++F){let T=clamp(Math.round(l[u].rc),0,255),C=clamp(Math.round(l[u].gc),0,255),S=clamp(Math.round(l[u].bc),0,255),E=255;a&&(E=clamp(Math.round(l[u].ac),0,255),s&&(E=E<=(typeof s=="number"?s:127)?0:255),r&&E<=i&&(T=C=S=o,E=0));const q=a?[T,C,S,E]:[T,C,S];if(existsInPalette(M,q)||M.push(q),(u=l[u].fw)==0)break}return M}function existsInPalette(t,e){for(let c=0;c<t.length;c++){const n=t[c];let r=n[0]===e[0]&&n[1]===e[1]&&n[2]===e[2],o=n.length>=4&&e.length>=4?n[3]===e[3]:!0;if(r&&o)return!0}return!1}function euclideanDistanceSquared(t,e){var c=0,n;for(n=0;n<t.length;n++){const r=t[n]-e[n];c+=r*r}return c}function roundStep(t,e){return e>1?Math.round(t/e)*e:t}function prequantize(t,{roundRGB:e=5,roundAlpha:c=10,oneBitAlpha:n=null}={}){const r=new Uint32Array(t.buffer);for(let o=0;o<r.length;o++){const i=r[o];let s=i>>24&255,g=i>>16&255,f=i>>8&255,a=i&255;s=roundStep(s,c),n&&(s=s<=(typeof n=="number"?n:127)?0:255),a=roundStep(a,e),f=roundStep(f,e),g=roundStep(g,e),r[o]=s<<24|g<<16|f<<8|a<<0}}function applyPalette(t,e,c="rgb565"){if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");if(e.length>256)throw new Error("applyPalette() only works with 256 colors or less");const n=new Uint32Array(t.buffer),r=n.length,o=c==="rgb444"?4096:65536,i=new Uint8Array(r),s=new Array(o),g=c==="rgba4444";if(c==="rgba4444")for(let f=0;f<r;f++){const a=n[f],l=a>>24&255,w=a>>16&255,p=a>>8&255,d=a&255,h=rgba8888_to_rgba4444(d,p,w,l),x=h in s?s[h]:s[h]=nearestColorIndexRGBA(d,p,w,l,e);i[f]=x}else{const f=c==="rgb444"?rgb888_to_rgb444:rgb888_to_rgb565;for(let a=0;a<r;a++){const l=n[a],w=l>>16&255,p=l>>8&255,d=l&255,h=f(d,p,w),x=h in s?s[h]:s[h]=nearestColorIndexRGB(d,p,w,e);i[a]=x}}return i}function nearestColorIndexRGBA(t,e,c,n,r){let o=0,i=1e100;for(let s=0;s<r.length;s++){const g=r[s],f=g[3];let a=sqr2(f-n);if(a>i)continue;const l=g[0];if(a+=sqr2(l-t),a>i)continue;const w=g[1];if(a+=sqr2(w-e),a>i)continue;const p=g[2];a+=sqr2(p-c),!(a>i)&&(i=a,o=s)}return o}function nearestColorIndexRGB(t,e,c,n){let r=0,o=1e100;for(let i=0;i<n.length;i++){const s=n[i],g=s[0];let f=sqr2(g-t);if(f>o)continue;const a=s[1];if(f+=sqr2(a-e),f>o)continue;const l=s[2];f+=sqr2(l-c),!(f>o)&&(o=f,r=i)}return r}function snapColorsToPalette(t,e,c=5){if(!t.length||!e.length)return;const n=t.map(i=>i.slice(0,3)),r=c*c,o=t[0].length;for(let i=0;i<e.length;i++){let s=e[i];s.length<o?s=[s[0],s[1],s[2],255]:s.length>o?s=s.slice(0,3):s=s.slice();const g=nearestColorIndexWithDistance(n,s.slice(0,3),euclideanDistanceSquared),f=g[0],a=g[1];a>0&&a<=r&&(t[f]=s)}}function sqr2(t){return t*t}function nearestColorIndex(t,e,c=euclideanDistanceSquared){let n=1/0,r=-1;for(let o=0;o<t.length;o++){const i=t[o],s=c(e,i);s<n&&(n=s,r=o)}return r}function nearestColorIndexWithDistance(t,e,c=euclideanDistanceSquared){let n=1/0,r=-1;for(let o=0;o<t.length;o++){const i=t[o],s=c(e,i);s<n&&(n=s,r=o)}return[r,n]}function nearestColor(t,e,c=euclideanDistanceSquared){return t[nearestColorIndex(t,e,c)]}function GIFEncoder(t={}){const{initialCapacity:e=4096,auto:c=!0}=t,n=createStream(e),r=5003,o=new Uint8Array(256),i=new Int32Array(r),s=new Int32Array(r);let g=!1;return{reset(){n.reset(),g=!1},finish(){n.writeByte(constants_default.trailer)},bytes(){return n.bytes()},bytesView(){return n.bytesView()},get buffer(){return n.buffer},get stream(){return n},writeHeader:f,writeFrame(a,l,w,p={}){const{transparent:d=!1,transparentIndex:h=0,delay:x=0,palette:u=null,repeat:I=0,colorDepth:A=8,dispose:y=-1}=p;let v=!1;if(c?g||(v=!0,f(),g=!0):v=!!p.first,l=Math.max(0,Math.floor(l)),w=Math.max(0,Math.floor(w)),v){if(!u)throw new Error("First frame must include a { palette } option");encodeLogicalScreenDescriptor(n,l,w,u,A),encodeColorTable(n,u),I>=0&&encodeNetscapeExt(n,I)}const U=Math.round(x/10);encodeGraphicControlExt(n,y,U,d,h);const b=!!u&&!v;encodeImageDescriptor(n,l,w,b?u:null),b&&encodeColorTable(n,u),encodePixels(n,a,l,w,A,o,i,s)}};function f(){writeUTFBytes(n,"GIF89a")}}function encodeGraphicControlExt(t,e,c,n,r){t.writeByte(33),t.writeByte(249),t.writeByte(4),r<0&&(r=0,n=!1);var o,i;n?(o=1,i=2):(o=0,i=0),e>=0&&(i=e&7),i<<=2,t.writeByte(0|i|0|o),writeUInt16(t,c),t.writeByte(r||0),t.writeByte(0)}function encodeLogicalScreenDescriptor(t,e,c,n,r=8){const s=colorTableSize(n.length)-1,g=128|r-1<<4|0|s,f=0,a=0;writeUInt16(t,e),writeUInt16(t,c),t.writeBytes([g,f,a])}function encodeNetscapeExt(t,e){t.writeByte(33),t.writeByte(255),t.writeByte(11),writeUTFBytes(t,"NETSCAPE2.0"),t.writeByte(3),t.writeByte(1),writeUInt16(t,e),t.writeByte(0)}function encodeColorTable(t,e){const c=1<<colorTableSize(e.length);for(let n=0;n<c;n++){let r=[0,0,0];n<e.length&&(r=e[n]),t.writeByte(r[0]),t.writeByte(r[1]),t.writeByte(r[2])}}function encodeImageDescriptor(t,e,c,n){if(t.writeByte(44),writeUInt16(t,0),writeUInt16(t,0),writeUInt16(t,e),writeUInt16(t,c),n){const i=colorTableSize(n.length)-1;t.writeByte(128|i)}else t.writeByte(0)}function encodePixels(t,e,c,n,r=8,o,i,s){lzwEncode_default(c,n,e,r,t,o,i,s)}function writeUInt16(t,e){t.writeByte(e&255),t.writeByte(e>>8&255)}function writeUTFBytes(t,e){for(var c=0;c<e.length;c++)t.writeByte(e.charCodeAt(c))}function colorTableSize(t){return Math.max(Math.ceil(Math.log2(t)),1)}var src_default=GIFEncoder;
+;return exports;})();}return c;};})();
+
+function ZvBanner() {
+  la.useEffect(function () { zvStyle(); }, []);
+  return zsH("a", { href: "#/studio/video", className: "zv-hero", style: { textDecoration: "none", display: "grid" }, "data-testid": "zv-banner" },
+    zsH("div", null, zsH("h2", null, "New: the ", zsH("span", { className: "zv-y" }, "Video Hub")),
+      zsH("p", null, "Make and edit MINDz videos on brand: templates, your photos and clips, modern music, captions, and export in every size.")),
+    zsH("div", { className: "zv-hero-art", "aria-hidden": "true" }, zsH("span", { style: { width: 54, height: 96 } }), zsH("span", { style: { width: 76, height: 96, background: "#DFD9C8" } }), zsH("span", { style: { width: 96, height: 96, background: "#fff" } })));
+}
+/*ZVIDEO_END*/
+
 /*ZSTUDIO_END*/
 
 /* ---------- white 3D mockup templates: every prop is cut out, painted white and ready for new branding ---------- */
