@@ -5132,11 +5132,12 @@ var ZV_SCENES = {
   stat: { l: "Big number", d: 2.8 },
   quote: { l: "Quote", d: 4 },
   cta: { l: "Call to action", d: 3 },
-  logo: { l: "Logo end card", d: 2.6 }
+  logo: { l: "Logo end card", d: 2.6 },
+  crew: { l: "Crew reel scene", d: 11.74, hint: "Part of a Crew Reel: step tracker, title and captions over a crew clip." }
 };
-var ZV_SCENE_ORDER = ["hook", "text", "media", "split", "list", "stat", "quote", "cta", "logo"];
+var ZV_SCENE_ORDER = ["hook", "text", "media", "split", "list", "stat", "quote", "cta", "logo", "crew"];
 var ZV_ANIMS = { rise: "Rise", fade: "Fade", slide: "Slide in", zoom: "Zoom", pop: "Pop", type: "Typewriter", none: "None" };
-var ZV_TRANS = { cut: "Cut", fade: "Fade", slide: "Push", wipe: "Wipe", zoom: "Zoom" };
+var ZV_TRANS = { cut: "Cut", fade: "Fade", slide: "Push", wipe: "Wipe", zoom: "Zoom", mosaic: "Mosaic" };
 var ZV_KINDS = {
   music: { l: "Music", acc: "audio/*" }, voice: { l: "Voice-over", acc: "audio/*" }, sfx: { l: "Sound effects", acc: "audio/*" },
   video: { l: "Video clips", acc: "video/*" }, image: { l: "Photos & graphics", acc: "image/*" }, logo: { l: "Client logos", acc: "image/*" },
@@ -5237,6 +5238,9 @@ function zvTexts(spec) {
     var n = "Scene " + (i + 1);
     ["kicker", "title", "sub", "num", "label", "author", "btn", "handle", "line"].forEach(function (k) { if (s[k] && String(s[k]).trim()) out.push({ where: n, text: String(s[k]).replace(/\*/g, "") }); });
     (s.items || []).forEach(function (it) { if (it && String(it).trim()) out.push({ where: n, text: String(it).replace(/\*/g, "") }); });
+    (s.tag || []).forEach(function (it) { if (it && String(it).trim()) out.push({ where: n + " (top tag)", text: String(it) }); });
+    if (s.role === "step" && s.n === 1) (s.steps || []).forEach(function (it) { if (it && String(it).trim()) out.push({ where: "Tracker", text: String(it) }); });
+    if (s.role === "end") { out.push({ where: n, text: "STRATEGY · CREATIVE · PRODUCTION · EVENTS" }); out.push({ where: n, text: "facebook.com/MINDZagency · @mindzagency_ · mindz-agency.com · info@mindz-agency.com" }); }
   });
   ((spec.captions && spec.captions.items) || []).forEach(function (c) { if (c.text) out.push({ where: "Caption " + zvFmtT(c.t0), text: c.text }); });
   return out;
@@ -5770,6 +5774,7 @@ function zvMediaDraw(ctx, el, W, H, fit, kb, p) {
 function zvTheme(spec, s) { var k = s && s.bg && s.bg !== "theme" && s.bg !== "media" && ZV_THEMES[s.bg] ? s.bg : spec.theme; return ZV_THEMES[k] || ZV_THEMES.black; }
 /* res: { media: {id: element}, logos: {key: img}, t0: scene start } */
 function zvDrawScene(ctx, spec, s, lt, W, H, res) {
+  if (s.type === "crew") { zvCrewDraw(ctx, spec, s, lt, W, H, res); return; }
   var ar = spec.lang === "ar", th = zvTheme(spec, s), B = zvBox(W, H), S = B.S, dur = +s.dur || 1, p = lt / 0.5;
   var md = s.media && res.media[s.media.id], useMedia = (s.type === "media" || s.bg === "media") && md;
   var textTh = th;
@@ -5886,13 +5891,15 @@ function zvDrawFrame(ctx, spec, t, W, H, res) {
     else if (tr === "slide") ctx.translate(W * (1 - q), 0);
     else if (tr === "wipe") { ctx.beginPath(); ctx.rect(0, 0, W * q, H); ctx.clip(); }
     else if (tr === "zoom") { ctx.globalAlpha = q; var sc = 1.15 - 0.15 * q; ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -H / 2); }
+    else if (tr === "mosaic") { var cols = 9, rws = Math.max(9, Math.round(cols * H / W)), tw2 = W / cols, th2 = H / rws; ctx.beginPath(); for (var rr = 0; rr < rws; rr++) for (var cc = 0; cc < cols; cc++) { var hs = Math.sin((cc + 1) * 12.9898 + (rr + 1) * 78.233 + at.i * 3.7) * 43758.5453; if (hs - Math.floor(hs) < q) ctx.rect(cc * tw2 - 0.5, rr * th2 - 0.5, tw2 + 1, th2 + 1); } ctx.clip(); }
     zvDrawScene(ctx, spec, s, at.lt, W, H, res); ctx.restore();
-  } else zvDrawScene(ctx, spec, s, at.i === 0 ? at.lt + 0.5 : at.lt, W, H, res);
+  } else zvDrawScene(ctx, spec, s, at.i === 0 && !spec.crew ? at.lt + 0.5 : at.lt, W, H, res);
   if (spec.logoMode === "corner" && s.type !== "logo") {
     var th = zvTheme(spec, s), lg = res.logos[(s.type === "media" && s.media) ? "yellow" : th.logo];
     if (lg) { var S = Math.min(W, H), lw = S * 0.16, lh = lw * lg.naturalHeight / lg.naturalWidth, B = zvBox(W, H); ctx.globalAlpha = 0.95; ctx.drawImage(lg, B.x, Math.max(S * 0.04, B.y - lh - S * 0.03), lw, lh); ctx.globalAlpha = 1; }
   }
   zvDrawCaption(ctx, spec, t, W, H);
+  if (spec.crew) zvCrewPost(ctx, spec, t, W, H);
 }
 function zvSafeOverlay(ctx, W, H) {
   var B = zvBox(W, H); ctx.save(); ctx.strokeStyle = "rgba(225,17,17,.9)"; ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeRect(B.x, B.y, B.w, B.h); ctx.restore();
@@ -5905,8 +5912,8 @@ async function zvLoadRes(spec, res) {
   await zvFonts();
   var jobs = zvLogoKeys(spec).map(function (k) { return res.logos[k] ? null : zvLogo(k).then(function (im) { res.logos[k] = im; }, function () {}); });
   (spec.scenes || []).forEach(function (s) {
-    var m = s.media; if (!m || !m.path || res.media[m.id]) return;
-    jobs.push(zvDownload(m.path).then(function (b) { return m.kind === "video" ? zvVidFromBlob(b) : zvImgFromBlob(b); }).then(function (el) { res.media[m.id] = el; el.__zvTrim = +m.trimIn || 0; }, function (e) { zvLog("zv-media-fail", zvErr(e)); }));
+    var m = s.media; if (!m || (!m.path && !m.url) || res.media[m.id]) return;
+    jobs.push((m.url ? zvFetchUrl(m.url) : zvDownload(m.path)).then(function (b) { return m.kind === "video" ? zvVidFromBlob(b) : zvImgFromBlob(b); }).then(function (el) { res.media[m.id] = el; el.__zvTrim = +m.trimIn || 0; }, function (e) { zvLog("zv-media-fail", zvErr(e)); }));
   });
   await Promise.all(jobs.filter(Boolean));
   return res;
@@ -6267,7 +6274,7 @@ function zvMediaRef(r) { return { id: r.id, path: r.path, kind: r.kind, name: r.
 
 /* ---------- editor ---------- */
 function zvClone(o) { return JSON.parse(JSON.stringify(o)); }
-function zvResKey(spec) { return (spec.scenes || []).map(function (s) { return s.media ? s.media.path : ""; }).join("|") + "#" + zvLogoKeys(spec).join(","); }
+function zvResKey(spec) { return (spec.scenes || []).map(function (s) { return s.media ? (s.media.path || s.media.url || "") : ""; }).join("|") + "#" + zvLogoKeys(spec).join(","); }
 function ZvEditor(p) {
   var toast = p.toast;
   var s1 = la.useState(null), proj = s1[0], setProj = s1[1];
@@ -6288,7 +6295,7 @@ function ZvEditor(p) {
   la.useEffect(function () {
     var live = true;
     zvProjGet(p.id).then(function (row) {
-      if (!live) return; var sp = row.spec && row.spec.scenes ? row.spec : zvNewSpec(ZV_TEMPLATES[ZV_TEMPLATES.length - 1], "story", "en"); setProj(row); setSpecRaw(sp);
+      if (!live) return; var sp = row.spec && row.spec.scenes ? row.spec : zvNewSpec(ZV_TEMPLATES[ZV_TEMPLATES.length - 1], "story", "en"); setProj(row); setSpecRaw(sp); if (sp.crew && sp.crew.mode === "script") setTab("script");
       if (!p.canEdit && ve.auth && ve.auth.getUser) ve.auth.getUser().then(function (u) { var id = u && u.data && u.data.user && u.data.user.id; if (live && id && id !== row.created_by) setCanSave(false); }, function () {});
     }, function (e) { if (live) setErr(zvErr(e)); });
     return function () { live = false; if (saveTimer.current) clearTimeout(saveTimer.current); };
@@ -6397,8 +6404,21 @@ function ZvEditor(p) {
     if (typ === "stat") { txt("kicker", "Small line above (optional)"); txt("num", "Number (e.g. 120+, 35%, 4.5M)"); txt("label", "What it counts"); }
     if (typ === "quote") { txt("title", "Quote", true); txt("author", "Who said it"); }
     if (typ === "cta") { txt("title", "Headline", true); txt("btn", "Button text"); txt("handle", "Handle or link (optional)"); }
+    if (typ === "crew") {
+      var rl = s.role || "step";
+      if (rl === "intro" || rl === "step") txt("kicker", rl === "intro" ? "Pill above the headline" : "Small label under the tracker");
+      if (rl === "end") txt("line", "Line under the logo"); else txt("title", rl === "intro" ? "Headline (one row per line, *stars* make a row yellow)" : "Title", true);
+      if (rl === "step") fld.push(zvH(ZvFld, { key: "cp", label: "Caption pages (one per line, up to 4)" }, zvArea((s.items || []).join("\n"), function (v) { upd({ items: v.split("\n").slice(0, 4) }); }, { dir: "auto", rows: 4 })));
+      if (rl === "step") fld.push(zvH(ZvFld, { key: "cpo", label: "Text captions on this scene" }, zvChips(s.cap !== false ? "on" : "off", function (v) { upd({ cap: v === "on" }); }, [["on", "Show"], ["off", "Hide"]])));
+      if (rl !== "end") {
+        fld.push(zvH("div", { key: "cl", className: "zv-f" }, zvH("span", null, "Clip behind the text"), zvH("div", { className: "zv-row" },
+          zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setPicker({ kinds: ["video"], title: "Choose a clip", cb: function (rs) { upd({ media: { id: zvUid(), path: rs[0].path, kind: "video", name: rs[0].name, trimIn: 0, fit: "cover", mute: true, loop: true } }); } }); } }, "Change clip"),
+          s.media ? zvH("span", { className: "hint" }, s.media.name) : null)));
+        if (s.media) fld.push(zvH(ZvFld, { key: "ct", label: "Start the clip at (s)" }, zvH("input", { type: "number", min: 0, step: 0.1, value: s.media.trimIn || 0, onChange: function (e) { upd({ media: Object.assign({}, s.media, { trimIn: Math.max(0, +e.target.value || 0) }) }); } })));
+      }
+    }
     if (typ === "logo") { txt("line", "Line under the logo (optional)"); fld.push(zvH("p", { key: "lg", className: "hint" }, "The official MINDz logo file is placed automatically in the right colour for the background.")); }
-    fld.push(zvH(ZvFld, { key: "bg", label: "Background" }, zvH("div", { className: "zv-sws" },
+    if (typ !== "crew") fld.push(zvH(ZvFld, { key: "bg", label: "Background" }, zvH("div", { className: "zv-sws" },
       [["theme", null]].concat(ZV_THEME_ORDER.map(function (k) { return [k, ZV_THEMES[k]]; })).map(function (o) { var th = o[1] || ZV_THEMES[spec.theme]; return zvH("button", { type: "button", key: o[0], title: o[1] ? o[1].l : "Same as the video", className: "zv-swb" + ((s.bg || "theme") === o[0] ? " on" : ""), style: { background: th.bg2 ? "linear-gradient(" + th.bg + "," + th.bg2 + ")" : th.bg, color: th.ink, fontSize: 10, fontWeight: 800 }, onClick: function () { upd({ bg: o[0] }); } }, o[1] ? "" : "Auto"); }),
       typ !== "media" && typ !== "split" && typ !== "logo" ? zvH("button", { type: "button", className: "zv-swb" + (s.bg === "media" ? " on" : ""), title: "Photo or video background", style: { fontSize: 10, fontWeight: 800, background: "#555", color: "#fff" }, onClick: function () { upd({ bg: "media" }); } }, "Pic") : null)));
     fld.push(zvH("div", { className: "zv-two", key: "an" }, zvH(ZvFld, { label: "Animation" }, zvSelect(s.anim || "rise", function (v) { upd({ anim: v }); }, Object.keys(ZV_ANIMS).map(function (k) { return [k, ZV_ANIMS[k]]; }))),
@@ -6461,7 +6481,8 @@ function ZvEditor(p) {
       })) : zvH("p", { key: "none", className: "hint" }, "No captions yet. Captions sit in the safe area and export with the video and as an SRT file.")
     ];
   };
-  var insp = tab === "scene" ? sceneFields() : tab === "video" ? videoFields() : tab === "sound" ? soundFields() : capFields();
+  var scriptFields = function () { return zvCrewScriptFields({ spec: spec, setSpec: setSpec, updG: updG, toast: toast, setPicker: setPicker, ws: p.ws }); };
+  var insp = tab === "script" && spec.crew ? scriptFields() : tab === "scene" ? sceneFields() : tab === "video" ? videoFields() : tab === "sound" ? soundFields() : capFields();
   return zvH("div", { className: "zv" },
     zvH("div", { className: "zv-row", style: { marginBottom: 12 } },
       zvH("a", { className: "btn btn-sm", href: "#/studio/video" }, "← Video Hub"),
@@ -6484,7 +6505,7 @@ function ZvEditor(p) {
               zvH("button", { type: "button", className: "btn btn-sm btn-quiet", title: "Duplicate", onClick: function (e) { e.stopPropagation(); dup(i); } }, "⧉"),
               zvH("button", { type: "button", className: "btn btn-sm btn-quiet", title: "Delete", onClick: function (e) { e.stopPropagation(); del(i); } }, "✕")) : null);
         })),
-        zvH(ZvFld, { label: "Add a scene after this one" }, zvSelect("", function (v) { if (v) addScene(v); }, [["", "Choose a scene type"]].concat(ZV_SCENE_ORDER.map(function (k) { return [k, ZV_SCENES[k].l]; })))),
+        zvH(ZvFld, { label: "Add a scene after this one" }, zvSelect("", function (v) { if (v) addScene(v); }, [["", "Choose a scene type"]].concat(ZV_SCENE_ORDER.filter(function (k) { return k !== "crew"; }).map(function (k) { return [k, ZV_SCENES[k].l]; })))),
         zvH("button", { type: "button", className: "btn btn-sm btn-block", onClick: function () { setPicker({ kinds: ["image", "video"], multi: true, title: "Add photos or clips as scenes", cb: function (rs) { setSpec(function (sp) { var at = sel + 1; rs.forEach(function (r, k) { sp.scenes.splice(at + k, 0, zvScene("media", { media: zvMediaRef(r), dur: r.kind === "video" && r.duration_s ? Math.min(+r.duration_s, 15) : (sp.music && sp.music.bpm ? +(4 * 60 / sp.music.bpm).toFixed(3) : 1.8), anim: r.kind === "video" ? "none" : "zoom", trans: "fade", title: "" })); }); return sp; }); } }); } }, "+ Photos / clips as scenes")),
       zvH("div", { className: "zv-stage" },
         zvH("div", { className: "zv-canvaswrap" }, zvH("canvas", { ref: cvRef, width: CW, height: CH, style: { width: Math.min(CW, F.w > F.h ? 760 : 380), aspectRatio: F.w + "/" + F.h }, "data-res": resVer, onClick: function () { if (playRef.current) pause(); else play(); } })),
@@ -6498,7 +6519,7 @@ function ZvEditor(p) {
         }), zvH("span", { className: "zv-ph", style: { left: (100 * t / Math.max(0.1, total)) + "%" } })),
         zvH("p", { className: "hint", style: { margin: 0 } }, "Space plays and pauses. Wrap words in *stars* to highlight them in the brand accent.")),
       zvH("div", { className: "zv-panel" },
-        zvH("div", { className: "zv-tabs", style: { marginTop: 0 } }, [["scene", "Scene " + (sel + 1)], ["video", "Video"], ["sound", "Sound"], ["caps", "Captions"]].map(function (o) { return zvH("button", { key: o[0], type: "button", className: tab === o[0] ? "on" : "", onClick: function () { setTab(o[0]); } }, o[1]); })),
+        zvH("div", { className: "zv-tabs", style: { marginTop: 0 } }, [["scene", "Scene " + (sel + 1)], ["video", "Video"], ["sound", "Sound"], ["caps", "Captions"]].concat(spec.crew ? [["script", "Script"]] : []).map(function (o) { return zvH("button", { key: o[0], type: "button", className: tab === o[0] ? "on" : "", onClick: function () { setTab(o[0]); } }, o[1]); })),
         insp)),
     showAuto ? zvH(ZvAuto, { ws: p.ws, spec: spec, toast: toast, onClose: function () { setShowAuto(false); }, pick: function (cb) { setPicker({ kinds: ["image", "video"], multi: true, title: "Choose photos and clips for the video", cb: cb }); },
       onBuilt: function (r) { setShowAuto(false); setSpec(function (sp) { Object.assign(sp, r.spec); return sp; }); setSel(0); seek(0);
@@ -6823,6 +6844,223 @@ function ZvAI(p) {
     pick ? zvH(ZvPicker, { ws: p.ws, toast: p.toast, kinds: ["image", "video", "music", "logo", "doc"], multi: true, title: "Attach references", onClose: function () { setPick(false); }, onPick: function (rs) { setPick(false); setF(Object.assign({}, f, { refs: rs })); } }) : null);
 }
 
+
+/* ===== Crew Reels (2026-12-12): pick a topic, get the 90-second crew reel; or get the script and record your own voice-over ===== */
+var ZV_CREW = [{"key":"event-setup","n":1,"name":{"ar":"تجهيز الايفينت","en":"Event set-up"},"tag":["EVENT SET-UP","FROM EMPTY HALL TO READY"],"hook":{"ar":["إزاي بنجهّز","ايفينت كامل","من القاعة الفاضية؟"],"en":["How do we set up","a full event","from an empty hall?"]},"hint":"interlocking","steps":[{"s":"المعاينة","k":"SITE SURVEY · MEASURE","ta":"معاينة القاعة","te":"SITE SURVEY","ca":["بنبدأ بمعاينة القاعة: بنقيس المساحة وبنراجع الكهربا.","وبنعلّم على الأرض مكان كل حاجة قبل ما نركّب."],"ce":["We start with a hall survey: we measure the space and check the power.","Then we mark the floor for everything before we build."]},{"s":"الهيكل","k":"STAGE FRAME · ASSEMBLY","ta":"هيكل الاستيدج","te":"STAGE FRAME","ca":["بنركّب هيكل الاستيدج الحديد حتة حتة.","وكل وصلة بتتشد وبتتراجع قبل ما نكمل."],"ce":["We assemble the steel stage frame piece by piece.","Every joint is tightened and checked before we move on."]},{"s":"السطح","k":"STAGE DECK · LEVELLING","ta":"سطح الاستيدج","te":"STAGE DECK","ca":["بنفرد ألواح السطح ونثبّتها.","وبنظبط الميزان عشان الاستيدج يبقى ثابت لأي حد يطلع عليه."],"ce":["We lay the deck boards and fix them in place.","Then we level it, so the stage is steady for anyone who steps on it."]},{"s":"البراندنج","k":"BRANDING · MOUNTING","ta":"البراندنج","te":"BRANDING","ca":["اللوحات المطبوعة بتتفرد وبتتركّب بإيد الفريق.","والمقاسات والألوان زي التصميم بالظبط."],"ce":["The printed panels are unrolled and mounted by our team.","Sizes and colours match the design exactly."]},{"s":"الاستقبال","k":"RECEPTION · REGISTRATION","ta":"الاستقبال","te":"RECEPTION","ca":["عند المدخل بنجهّز ديسك التسجيل والاستاندات والبادجات.","عشان الضيف يحس بالترحيب من أول خطوة."],"ce":["At the entrance we set up the registration desk, stands and badges.","So every guest feels welcomed from the first step."]},{"s":"التشغيل","k":"FINAL CHECK · READY","ta":"المراجعة الأخيرة","te":"FINAL CHECK","ca":["قبل الافتتاح بنلف القاعة كلها: الكراسي والترابيزات والإضاءة.","ولما كل حاجة تبقى تمام، القاعة تبقى جاهزة للضيوف."],"ce":["Before opening we walk the whole hall: chairs, tables and lighting.","When everything checks out, the hall is ready for guests."]}]},{"key":"light-sound","n":2,"name":{"ar":"الإضاءة والصوت","en":"Light and sound"},"tag":["LIGHT & SOUND","DESIGNING THE HALL EXPERIENCE"],"hook":{"ar":["إزاي بنوزّع","الإضاءة والصوت","في القاعة؟"],"en":["How do we plan","light and sound","for the hall?"]},"hint":"zille","steps":[{"s":"القاعة","k":"READ THE ROOM · MEASURE","ta":"قراءة القاعة","te":"READ THE ROOM","ca":["بنقيس ارتفاع السقف ومساحة القاعة.","وبنجرّب الصدى بالتصفيق، عشان نعرف الصوت هيتصرف إزاي."],"ce":["We measure the ceiling height and the size of the hall.","A clap test shows us how the sound behaves in the room."]},{"s":"الخطة","k":"LIGHT PLAN · LAYOUT","ta":"خطة الإضاءة","te":"LIGHT PLAN","ca":["بنرسم خطة الإضاءة على مسقط القاعة.","إضاءة للاستيدج وللحيطان وللجمهور، كل حاجة ليها مكانها."],"ce":["We draw the light plan on the hall layout.","Stage, walls and audience each get their own light, in the right place."]},{"s":"التركيب","k":"RIGGING · TRUSS","ta":"تعليق الإضاءة","te":"RIGGING","ca":["بنركّب التراس ونعلّق الإضاءة عليه.","وكل وصلة وكل كليب أمان بيتراجع قبل ما نكمل."],"ce":["We build the truss and hang the lights on it.","Every joint and safety clip is checked before we continue."]},{"s":"السماعات","k":"SPEAKERS · COVERAGE","ta":"توزيع السماعات","te":"SPEAKERS","ca":["بنوزّع السماعات عشان الصوت يوصل لكل كرسي.","من أول صف لآخر صف، بنفس الوضوح."],"ce":["We place the speakers so the sound reaches every seat.","From the first row to the last, with the same clarity."]},{"s":"الميكسر","k":"MIXER · MICS","ta":"الميكسر","te":"MIXER","ca":["بنوصّل الميكسر والمايكات ونجرّب كل واحد.","عشان صوت المتحدث يبقى واضح ومن غير صفير."],"ce":["We connect the mixer and mics and test each one.","So the speaker's voice is clear, with no feedback."]},{"s":"البروفة","k":"REHEARSAL · CUES","ta":"البروفة","te":"REHEARSAL","ca":["بنعمل بروفة كاملة للإضاءة والصوت قبل أول ضيف.","ولما الإضاءة والصوت يشتغلوا مع بعض، القاعة تبقى جاهزة."],"ce":["We run a full light and sound rehearsal before the first guest.","When both work together, the hall is ready."]}]},{"key":"giveaways-print","n":3,"name":{"ar":"الهدايا والطباعة","en":"Giveaways and printing"},"tag":["GIVEAWAYS & PRINT","FROM ARTWORK TO DELIVERY"],"hook":{"ar":["إزاي بنجهّز","الشنط والهدايا","والطباعة؟"],"en":["How do we prepare","bags, gifts and","printing?"]},"hint":"suno","steps":[{"s":"الخامات","k":"MATERIALS · SAMPLES","ta":"اختيار الخامات","te":"MATERIALS","ca":["بنبدأ باختيار الخامات: قماش الشنط، الورق، والألوان.","وبنقارن العينات بإيدينا قبل ما نقرر."],"ce":["We start by choosing materials: bag fabric, paper and colours.","We compare the samples by hand before we decide."]},{"s":"التصميم","k":"ARTWORK · PROOF","ta":"مراجعة التصميم","te":"ARTWORK","ca":["بنراجع التصميم على الشاشة وبنطبع نسخة تجريبية.","ونقارن الألوان بالعينة، عشان الطباعة تطلع زي الموافقة."],"ce":["We review the artwork on screen and print a test copy.","We match the colours to the sample, so the print comes out as approved."]},{"s":"الطباعة","k":"PRINTING · LARGE FORMAT","ta":"الطباعة","te":"PRINTING","ca":["بنطبع على ماكينات الطباعة الكبيرة.","وبنراجع أول مطبوعة قبل ما نطبع الباقي."],"ce":["We print on our large-format machines.","We check the first print before we run the rest."]},{"s":"التقطيع","k":"CUTTING · FINISHING","ta":"التشطيب","te":"FINISHING","ca":["المطبوعات بتتقطّع وبتتركّب على الألواح.","وكل حرف بيتشطّب بدقة عشان الشكل النهائي يبقى نضيف."],"ce":["The prints are cut and mounted on boards.","Every edge is finished with care, so the result looks clean."]},{"s":"التعبئة","k":"PACKING · QUALITY CHECK","ta":"تعبئة الهدايا","te":"PACKING","ca":["بنجهّز الشنط والهدايا ونعبّيها صف صف.","وكل قطعة بتتراجع بإيدين الفريق قبل التغليف."],"ce":["We prepare the bags and gifts and pack them row by row.","Our team checks every piece by hand before wrapping."]},{"s":"التسليم","k":"DELIVERY · ON SITE","ta":"التسليم","te":"DELIVERY","ca":["بنعدّ الكراتين ونحمّلها ونوصّلها للقاعة في ميعادها.","ونرتّبها في مكانها، جاهزة للضيوف."],"ce":["We count the boxes, load them and bring them to the hall on time.","Then we arrange them in place, ready for guests."]}]},{"key":"event-day","n":4,"name":{"ar":"يوم الايفينت","en":"Event day"},"tag":["EVENT DAY","PLAN · PREPARE · BE THERE"],"hook":{"ar":["إزاي بنرتّب الايفينت","وبنكون حاضرين","عشان كل حاجة تمام؟"],"en":["How do we run","an event and","stay present?"]},"hint":"interlocking","steps":[{"s":"الخطة","k":"PLAN · CHECKLIST","ta":"الخطة","te":"THE PLAN","ca":["قبل الايفينت بأيام بنقعد على خطة مكتوبة.","وكل حد في الفريق عارف دوره ومسؤوليته."],"ce":["Days before the event, we sit down with a written plan.","Everyone on the team knows their role and responsibility."]},{"s":"البروفة","k":"FULL REHEARSAL","ta":"البروفة الكاملة","te":"REHEARSAL","ca":["قبل اليوم الكبير بنعمل بروفة كاملة للقاعة.","بنجرّب المايكات والشاشات والتوقيتات."],"ce":["Before the big day we run a full rehearsal in the hall.","We test the mics, screens and timings."]},{"s":"الوصول","k":"EARLY ARRIVAL · POSITIONS","ta":"وصول بدري","te":"EARLY ARRIVAL","ca":["الفريق بيوصل القاعة قبل الافتتاح بساعات.","وكل واحد بياخد مكانه وبراديو في إيده."],"ce":["The team arrives at the hall hours before opening.","Everyone takes their position, radio in hand."]},{"s":"الاستقبال","k":"GUESTS · WELCOME","ta":"استقبال الضيوف","te":"WELCOME","ca":["مع أول ضيف، الاستقبال يكون شغال بالبادجات والتسجيل.","والضيف يتوجّه لمكانه من غير ما يسأل."],"ce":["With the first guest, reception is up and running with badges and registration.","Guests are guided to their place without having to ask."]},{"s":"المتابعة","k":"LIVE · ON POST","ta":"المتابعة","te":"ON POST","ca":["أثناء الايفينت الفريق موزّع على القاعة والكواليس.","وبنتابع بعض بالراديو عشان أي مشكلة تتحل في ثانيتها."],"ce":["During the event the team is spread across the hall and backstage.","We stay in touch by radio, so any problem is solved on the spot."]},{"s":"التسليم","k":"WRAP-UP · HANDOVER","ta":"الختام والتسليم","te":"WRAP-UP","ca":["بعد الايفينت بنفك ونلم كل حاجة بنظام.","ونراجع مع العميل ونسلّمه القاعة زي ما استلمناها."],"ce":["After the event we pack everything down in an orderly way.","We review with the client and hand back the hall as we received it."]}]},{"key":"booth-design","n":5,"name":{"ar":"تصميم البوث","en":"Booth design"},"tag":["BOOTH DESIGN","FROM SKETCH TO STAND"],"hook":{"ar":["إزاي بنصمّم","وبننفّذ البوث","بتاعك؟"],"en":["How do we design","and build your","booth?"]},"hint":"interlocking","steps":[{"s":"الفكرة","k":"CONCEPT · SKETCH","ta":"فكرة البوث","te":"CONCEPT","ca":["بنبدأ بالمساحة وهدف العميل، وبنرسم أول سكتش للبوث.","وبنختار الفكرة اللي تخلّي الزائر يقف ويدخل."],"ce":["We start with the space and the client's goal, then sketch the first booth.","We pick the idea that makes visitors stop and walk in."]},{"s":"المجسّم","k":"3D MODEL · REVIEW","ta":"مجسّم 3D","te":"3D MODEL","ca":["بنحوّل السكتش لمجسّم ثلاثي الأبعاد.","عشان العميل يشوف البوث قبل ما يتنفّذ."],"ce":["We turn the sketch into a 3D model.","So the client sees the booth before it is built."]},{"s":"التصنيع","k":"FABRICATION · WORKSHOP","ta":"التصنيع","te":"FABRICATION","ca":["الهيكل بيتقطّع وبيتجمّع في الورشة.","بخامات قوية وتشطيب نضيف."],"ce":["The frame is cut and assembled in our workshop.","Strong materials and a clean finish."]},{"s":"الجرافيك","k":"GRAPHICS · PRINT","ta":"الجرافيك","te":"GRAPHICS","ca":["الجرافيك بيتطبع وبيتركّب على الألواح.","والألوان والمقاسات زي التصميم بالظبط."],"ce":["The graphics are printed and mounted on the panels.","Colours and sizes match the design exactly."]},{"s":"التركيب","k":"ON SITE · INSTALL","ta":"التركيب","te":"INSTALL","ca":["الفريق بيركّب البوث في القاعة قبل المعرض.","والإضاءة والكهربا بتتراجع قبل الافتتاح."],"ce":["The team installs the booth in the hall before the exhibition.","Lighting and electrics are checked before opening."]},{"s":"الافتتاح","k":"READY · OPENING","ta":"جاهز للافتتاح","te":"OPENING","ca":["آخر لمسة: نضافة وإضاءة وكل حاجة في مكانها.","والبوث جاهز يستقبل الزوّار."],"ce":["One last touch: cleaning, lighting and everything in its place.","The booth is ready to welcome visitors."]}]},{"key":"branding","n":6,"name":{"ar":"بناء الهوية","en":"Branding"},"tag":["BRANDING","IDENTITY FROM SCRATCH"],"hook":{"ar":["إزاي بنبني","هوية براند","من الصفر؟"],"en":["How do we build","a brand identity","from scratch?"]},"hint":"zille","steps":[{"s":"الفهم","k":"BRIEF · LISTEN","ta":"نفهم البراند","te":"BRIEF","ca":["بنقعد مع العميل ونفهم نشاطه وجمهوره.","لأن الهوية الشاطرة بتبدأ بالسؤال الصح."],"ce":["We sit with the client to understand the business and the audience.","A smart identity starts with the right question."]},{"s":"البحث","k":"RESEARCH · MOODBOARD","ta":"البحث","te":"RESEARCH","ca":["بندرس السوق والمنافسين.","ونجمّع مودبورد للألوان والإحساس العام."],"ce":["We study the market and the competitors.","Then we build a moodboard of colours and overall feeling."]},{"s":"السكتش","k":"SKETCH · EXPLORE","ta":"السكتشات","te":"SKETCHES","ca":["بنرسم أفكار كتير بالإيد قبل الكمبيوتر.","وبنختار أقوى اتجاه نكمّل عليه."],"ce":["We draw many ideas by hand before touching the computer.","Then we pick the strongest direction to continue with."]},{"s":"التطوير","k":"DEVELOP · REFINE","ta":"التطوير","te":"DEVELOP","ca":["الفكرة بتتحوّل لتصميم متقن على الشاشة.","بنجرّب الألوان والخطوط ونضبطها."],"ce":["The idea becomes a polished design on screen.","We test colours and fonts and fine-tune them."]},{"s":"الدليل","k":"GUIDELINES · BRAND BOOK","ta":"دليل الهوية","te":"GUIDELINES","ca":["بنجمّع كل قواعد الهوية في دليل واضح.","عشان أي حد يستخدمها يحافظ على نفس الشكل."],"ce":["We gather all the identity rules in one clear guide.","So anyone who uses it keeps the same look."]},{"s":"التسليم","k":"HANDOVER · READY","ta":"التسليم","te":"HANDOVER","ca":["بنسلّم الهوية بكل ملفاتها جاهزة للاستخدام.","والعميل يبدأ يشتغل بيها من أول يوم."],"ce":["We hand over the identity with all its files, ready to use.","The client starts working with it from day one."]}]},{"key":"video-production","n":7,"name":{"ar":"إنتاج الفيديو","en":"Video production"},"tag":["VIDEO PRODUCTION","SHOOT DAY"],"hook":{"ar":["إزاي بنصوّر","فيديو إعلاني","من الفكرة للمونتاج؟"],"en":["How do we shoot","a commercial video","from idea to edit?"]},"hint":"suno","steps":[{"s":"السكريبت","k":"SCRIPT · STORYBOARD","ta":"السكريبت","te":"SCRIPT","ca":["بنكتب السكريبت ونرسم الستوري بورد لكل لقطة.","عشان يوم التصوير يبقى كل حاجة معروفة."],"ce":["We write the script and draw a storyboard for every shot.","So on shoot day everything is already clear."]},{"s":"اللوكيشن","k":"LOCATION · SET","ta":"اللوكيشن","te":"LOCATION","ca":["بنعاين مكان التصوير ونجهّزه.","ونرتّب الديكور والكراسي والخلفية."],"ce":["We scout the location and prepare it.","We arrange the set, the chairs and the background."]},{"s":"الإضاءة","k":"LIGHTING · SETUP","ta":"الإضاءة","te":"LIGHTING","ca":["بنظبط الإضاءة لكل لقطة.","عشان الصورة تطلع واضحة وعليها إحساس."],"ce":["We set the lighting for every shot.","So the picture comes out clear and carries a mood."]},{"s":"التصوير","k":"SHOOTING · CAMERA","ta":"التصوير","te":"SHOOTING","ca":["الكاميرا والمخرج والفريق على الموقع.","وبنصوّر كل لقطة أكتر من مرة لحد ما تتظبط."],"ce":["Camera, director and crew are on site.","We shoot every take more than once until it is right."]},{"s":"المراجعة","k":"REVIEW · MONITOR","ta":"المراجعة","te":"REVIEW","ca":["بنراجع اللقطات على الشاشة على طول.","عشان نتأكد من الصورة قبل ما نفك الموقع."],"ce":["We review the footage on the monitor right away.","To be sure of the picture before we pack up the set."]},{"s":"المونتاج","k":"EDITING · FINAL CUT","ta":"المونتاج","te":"EDITING","ca":["المونتاج بيحوّل اللقطات لقصة.","وبنضيف الألوان والصوت للنسخة النهائية."],"ce":["Editing turns the footage into a story.","We add colour and sound for the final version."]}]},{"key":"medical-marketing","n":8,"name":{"ar":"التسويق الطبي","en":"Medical marketing"},"tag":["MEDICAL MARKETING","SCIENCE MEETS CREATIVE"],"hook":{"ar":["إزاي بنعمل","محتوى طبي","دقيق وجذّاب؟"],"en":["How do we make","medical content","accurate and engaging?"]},"hint":"interlocking","steps":[{"s":"العلم","k":"SCIENCE · REVIEW","ta":"المراجعة العلمية","te":"SCIENCE","ca":["بنبدأ بقراءة المعلومة العلمية من مصدرها.","ونراجعها مع الدكتور المختص."],"ce":["We start by reading the scientific information from its source.","Then we review it with the specialist doctor."]},{"s":"الفكرة","k":"IDEA · MESSAGE","ta":"الفكرة","te":"IDEA","ca":["بنحوّل المعلومة لرسالة بسيطة وواضحة.","تفهمها بسرعة وتفضل في الدماغ."],"ce":["We turn the information into a simple, clear message.","One that is understood fast and stays in the mind."]},{"s":"الكتابة","k":"WRITING · TONE","ta":"الكتابة","te":"WRITING","ca":["بنكتب بلغة دقيقة ومفهومة لجمهورك.","سواء دكتور أو مريض."],"ce":["We write in precise language your audience understands.","Whether a doctor or a patient."]},{"s":"التصميم","k":"DESIGN · VISUALS","ta":"التصميم","te":"DESIGN","ca":["بنرسم إنفوجرافيك وتصميمات توضّح الفكرة.","من غير ما نضحّي بالدقة العلمية."],"ce":["We draw infographics and designs that explain the idea.","Without losing scientific accuracy."]},{"s":"الاعتماد","k":"APPROVAL · CHECK","ta":"الاعتماد","te":"APPROVAL","ca":["كل مادة بتتراجع قبل ما تخرج.","دقة المعلومة أهم حاجة عندنا."],"ce":["Every piece is reviewed before it goes out.","Accuracy comes first for us."]},{"s":"التسليم","k":"DELIVERY · READY","ta":"التسليم","te":"DELIVERY","ca":["المواد بتتسلّم جاهزة للمؤتمرات والعيادات.","ومطبوعة أو رقمية حسب احتياجك."],"ce":["Materials are delivered ready for conferences and clinics.","Printed or digital, as you need."]}]},{"key":"activations","n":9,"name":{"ar":"الأنشطة التفاعلية","en":"Activations"},"tag":["ACTIVATIONS","CONFERENCE ENGAGEMENT"],"hook":{"ar":["إزاي بنخلّي","البوث يجمّع","الزوّار؟"],"en":["How do we make","the booth draw","visitors?"]},"hint":"zille","steps":[{"s":"الفكرة","k":"GAME IDEA · CONCEPT","ta":"فكرة اللعبة","te":"GAME IDEA","ca":["بنبتكر لعبة بسيطة مرتبطة برسالة العميل.","تخلّي الزائر يشارك ويفتكر."],"ce":["We create a simple game tied to the client's message.","One that makes visitors take part and remember."]},{"s":"البناء","k":"BUILD · PROPS","ta":"بناء اللعبة","te":"BUILD","ca":["بنبني عجلة الجوايز والعناصر في الورشة.","بخامات متينة تستحمل المؤتمر كله."],"ce":["We build the prize wheel and the props in our workshop.","With durable materials that last the whole conference."]},{"s":"التجربة","k":"TEST · PLAYTEST","ta":"التجربة","te":"PLAYTEST","ca":["بنجرّب اللعبة أكتر من مرة.","ونتأكد إنها سهلة وممتعة وآمنة."],"ce":["We test the game more than once.","To make sure it is easy, fun and safe."]},{"s":"الجوايز","k":"PRIZES · PACKING","ta":"الجوايز","te":"PRIZES","ca":["الجوايز بتتعدّ وبتتغلّف وبتترتّب.","عشان تتوزّع بنظام في المؤتمر."],"ce":["Prizes are counted, wrapped and arranged.","So they can be handed out in an orderly way at the conference."]},{"s":"التشغيل","k":"LIVE · RUNNING","ta":"التشغيل","te":"LIVE","ca":["في المؤتمر الفريق بيدير اللعبة.","والزوّار بيتجمّعوا حواليها."],"ce":["At the conference our team runs the game.","And visitors gather around it."]},{"s":"النتيجة","k":"RESULT · LEADS","ta":"النتيجة","te":"RESULT","ca":["زحمة وابتسامات وتفاعل حقيقي.","وبيانات الزوّار بتتسجّل بنظام للعميل."],"ce":["A crowd, smiles and real engagement.","And visitor data is recorded in an orderly way for the client."]}]},{"key":"campaign","n":10,"name":{"ar":"الحملة الإعلانية","en":"Ad campaign"},"tag":["CAMPAIGN","FROM IDEA TO LAUNCH"],"hook":{"ar":["إزاي بنطلّع","حملة إعلانية","من الفكرة للتنفيذ؟"],"en":["How do we launch","an ad campaign","from idea to execution?"]},"hint":"suno","steps":[{"s":"البريف","k":"BRIEF · GOALS","ta":"البريف","te":"BRIEF","ca":["بنبدأ بهدف الحملة والجمهور والميزانية.","وبنتفق على معنى النجاح."],"ce":["We start with the campaign goal, the audience and the budget.","And we agree on what success means."]},{"s":"الفهم","k":"INSIGHT · WORKSHOP","ta":"الإنسايت","te":"INSIGHT","ca":["ورشة عمل بنفهم فيها الجمهور.","ونطلّع الحقيقة اللي هنبني عليها الفكرة."],"ce":["A workshop where we understand the audience.","And find the truth we will build the idea on."]},{"s":"الفكرة","k":"IDEA · BRAINSTORM","ta":"الفكرة","te":"IDEA","ca":["عصف ذهني على الحيطة وأفكار كتير.","وبنختار الفكرة اللي ليها سبب."],"ce":["Brainstorming on the wall, with many ideas.","We pick the idea that has a reason behind it."]},{"s":"الكريتيف","k":"CREATIVE · KEY VISUAL","ta":"الكريتيف","te":"CREATIVE","ca":["بنصمّم الكي فيجوال والخامات.","وبنحافظ على نفس الشكل في كل القطع."],"ce":["We design the key visual and the materials.","And keep the same look across every piece."]},{"s":"الإنتاج","k":"PRODUCTION · EXECUTION","ta":"الإنتاج","te":"PRODUCTION","ca":["تصوير وطباعة وتنفيذ على الأرض.","كل حاجة بتتراجع قبل ما تخرج."],"ce":["Shooting, printing and execution on the ground.","Everything is checked before it goes out."]},{"s":"الإطلاق","k":"LAUNCH · GO LIVE","ta":"الإطلاق","te":"LAUNCH","ca":["الحملة بتنزل في ميعادها.","والفريق بيتابع النتايج من أول يوم."],"ce":["The campaign goes live on time.","And the team follows the results from day one."]}]},{"key":"podcast","n":11,"name":{"ar":"البودكاست","en":"Podcast"},"tag":["PODCAST","STUDIO PRODUCTION"],"hook":{"ar":["إزاي بنسجّل","بودكاست","بجودة استوديو؟"],"en":["How do we record","a podcast","at studio quality?"]},"hint":"interlocking","steps":[{"s":"التحضير","k":"PREP · SCRIPT","ta":"التحضير","te":"PREP","ca":["بنجهّز الأسئلة ومحاور الحلقة مع الضيف.","عشان الحوار يمشي بسلاسة."],"ce":["We prepare the questions and the episode themes with the guest.","So the conversation flows smoothly."]},{"s":"الاستوديو","k":"STUDIO · SETUP","ta":"تجهيز الاستوديو","te":"STUDIO","ca":["بنرتّب الاستوديو والمايكات والعزل الصوتي.","عشان الصوت يطلع نضيف."],"ce":["We arrange the studio, the mics and the sound insulation.","So the sound comes out clean."]},{"s":"الصوت","k":"SOUND · LEVELS","ta":"ضبط الصوت","te":"SOUND","ca":["بنظبط مستوى كل مايك بالسماعات.","قبل أول كلمة تتسجّل."],"ce":["We set each mic level on headphones.","Before the first word is recorded."]},{"s":"التسجيل","k":"RECORDING · LIVE","ta":"التسجيل","te":"RECORDING","ca":["المذيع والضيف بيتكلّموا بأريحية.","والفريق بيراقب الصوت طول الوقت."],"ce":["The host and guest speak comfortably.","And the team monitors the sound the whole time."]},{"s":"المونتاج","k":"EDITING · MIX","ta":"المونتاج","te":"EDITING","ca":["بنقطّع ونظبط الصوت والموسيقى.","ونشيل أي حاجة تشتّت المستمع."],"ce":["We cut, balance the sound and mix the music.","And remove anything that distracts the listener."]},{"s":"التسليم","k":"DELIVERY · READY","ta":"التسليم","te":"DELIVERY","ca":["الحلقة بتتسلّم جاهزة للنشر.","بأعلى جودة صوت."],"ce":["The episode is delivered ready to publish.","In the highest sound quality."]}]},{"key":"client-journey","n":12,"name":{"ar":"رحلة العميل","en":"Client journey"},"tag":["CLIENT JOURNEY","BRIEF TO DELIVERY"],"hook":{"ar":["إزاي بنشتغل","مع العميل","من الطلب للتسليم؟"],"en":["How do we work","with a client","from request to delivery?"]},"hint":"zille","steps":[{"s":"الطلب","k":"BRIEF · MEETING","ta":"الطلب","te":"BRIEF","ca":["بنسمع العميل كويس ونفهم احتياجه.","وبنسأل الأسئلة اللي توضّح الصورة."],"ce":["We listen to the client carefully and understand the need.","And we ask the questions that make the picture clear."]},{"s":"العرض","k":"PROPOSAL · PRESENT","ta":"العرض","te":"PROPOSAL","ca":["بنجهّز عرض واضح بالفكرة والتكلفة والمدة.","من غير أي مفاجآت بعد كده."],"ce":["We prepare a clear proposal with the idea, the cost and the timeline.","With no surprises later."]},{"s":"الموافقة","k":"APPROVAL · AGREE","ta":"الموافقة","te":"APPROVAL","ca":["بعد الاتفاق بنثبّت التفاصيل والجدول.","وكل حد عارف دوره."],"ce":["After we agree, we lock the details and the schedule.","And everyone knows their role."]},{"s":"التنفيذ","k":"EXECUTION · TEAM","ta":"التنفيذ","te":"EXECUTION","ca":["الفريق بيبدأ التنفيذ في الورشة وعلى الموقع.","ومدير الحساب متابع كل خطوة."],"ce":["The team starts execution in the workshop and on site.","And the account manager follows every step."]},{"s":"المتابعة","k":"FOLLOW-UP · REVIEW","ta":"المتابعة","te":"FOLLOW-UP","ca":["بنعرض التقدّم على العميل أول بأول.","وأي تعديل بيتحلّ في وقته."],"ce":["We show progress to the client step by step.","And any change is handled on time."]},{"s":"التسليم","k":"HANDOVER · DONE","ta":"التسليم","te":"HANDOVER","ca":["بنسلّم الشغل في ميعاده زي المتفق.","والعميل يشوف النتيجة ويبتسم."],"ce":["We deliver the work on the agreed date.","And the client sees the result and smiles."]}]}];
+var ZV_CREW_BAR = 90 / 46;
+function zvCrewTopic(key) { for (var i = 0; i < ZV_CREW.length; i++) if (ZV_CREW[i].key === key) return ZV_CREW[i]; return null; }
+function zvFetchUrl(u) {
+  var k = "u:" + u;
+  if (zvBlobCache[k]) return zvBlobCache[k];
+  zvBlobCache[k] = fetch(/^https?:/.test(u) ? u : ZV_BASE + u).then(function (r) { if (!r.ok) throw new Error("clip " + r.status); return r.blob(); });
+  zvBlobCache[k].catch(function () { delete zvBlobCache[k]; });
+  return zvBlobCache[k];
+}
+function zvCrewClip(topic, k, trim, tag, loop) {
+  return { id: "crew-" + topic.key + "-" + tag, url: "studio-video/crew/" + topic.key + "/" + k + ".mp4", kind: "video", name: topic.name.en + " · clip " + k, trimIn: trim, fit: "cover", mute: true, loop: !!loop };
+}
+function zvCrewBuild(topic, lang, mode, fmt) {
+  var ar = lang === "ar", L = ar ? "ar" : "en", B = ZV_CREW_BAR, cap = mode !== "script", scenes = [];
+  var labels = topic.steps.map(function (s) { return ar ? s.s : s.te; });
+  var hook = topic.hook[L].map(function (t, i) { return i === 1 ? "*" + t + "*" : t; }).join("\n");
+  scenes.push(zvScene("crew", { role: "intro", dur: +(3 * B).toFixed(3), trans: "cut", media: zvCrewClip(topic, 6, 8, "i", false), kicker: ar ? "تعالى نشوف…" : "Let's see…", title: hook, tag: topic.tag.slice(), cap: cap }));
+  topic.steps.forEach(function (st, i) {
+    scenes.push(zvScene("crew", { role: "step", n: i + 1, steps: labels, dur: +(6 * B).toFixed(3), trans: "mosaic", media: zvCrewClip(topic, i + 1, 0.2, "s" + (i + 1), true), kicker: ar ? st.k : "STEP " + (i + 1), title: ar ? st.ta : st.te, items: (ar ? st.ca : st.ce).slice(), cap: cap, tag: topic.tag.slice() }));
+  });
+  scenes.push(zvScene("crew", { role: "cta", dur: +(2 * B).toFixed(3), trans: "mosaic", media: zvCrewClip(topic, 6, 13, "c", false), title: ar ? "احفظ الفيديو…\n*عشان ترجعله تاني*" : "Save this video…\n*so you can come back to it*", tag: topic.tag.slice() }));
+  scenes.push(zvScene("crew", { role: "end", dur: +(5 * B).toFixed(3), trans: "mosaic", line: ar ? "ابعتلنا رسالة، ونبدأ معاك" : "Send us a message, and we'll take it from here" }));
+  return { v: 1, format: fmt || "story", theme: "navy", lang: L, scenes: scenes, logoMode: "end", safe: false, music: null, vo: null, duck: true, clipAudio: false, captions: { style: "box", items: [] }, crew: { topic: topic.key, mode: mode, v: 1 } };
+}
+function zvCrewPickMusic(rows, topic, vo) {
+  var m = (rows || []).filter(function (r) { return r.kind === "music" && !/christmas|strings|emotional/i.test(r.name); });
+  if (!m.length) return null;
+  var hit = m.filter(function (r) { return String(r.name).toLowerCase().indexOf(topic.hint) >= 0; })[0] || m[(topic.n - 1) % m.length];
+  return { id: hit.id, path: hit.path, name: hit.name, bpm: hit.bpm, beat0: hit.beat0, vol: vo ? 0.5 : 0.8, fadeIn: 0.2, fadeOut: 1.2, offset: 0 };
+}
+/* what to read aloud for a scene */
+function zvCrewVo(spec, s) {
+  var ar = spec.lang === "ar", clean = function (x) { return String(x || "").replace(/\*/g, "").split("\n").join(" ").replace(/\s+/g, " ").trim(); };
+  if (s.role === "intro" || s.role === "cta") return clean(s.title);
+  if (s.role === "step") return (s.items || []).map(clean).filter(Boolean).join(" ");
+  if (s.role === "end") return ar ? "مايندز. " + clean(s.line) + "." : "MINDz. " + clean(s.line) + ".";
+  return "";
+}
+function zvCrewScriptText(spec) {
+  var acc = 0, out = [];
+  spec.scenes.forEach(function (s) { var d = +s.dur || 0; if (s.role) out.push(zvFmtT(acc) + " – " + zvFmtT(acc + d) + "\n" + zvCrewVo(spec, s)); acc += d; });
+  return out.join("\n\n");
+}
+async function zvCrewFit(spec, vo) {
+  var AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error("This browser can't read the voice-over length.");
+  var ac = new AC(), buf;
+  try { buf = await zvDecode(ac, await zvDownload(vo.path)); } finally { try { ac.close(); } catch (_) { /* closed */ } }
+  var off = Math.max(0, +vo.offset || 0), sc = spec.scenes, mins = { intro: 3, step: 4, cta: 2.2, end: 6 };
+  var mn = function (s) { return mins[s.role] || 3; };
+  var w = sc.map(function (s) { return Math.max(12, zvCrewVo(spec, s).replace(/\s+/g, "").length); });
+  var avail = buf.duration + off + 2.2, sum = w.reduce(function (a, b) { return a + b; }, 0);
+  var d = sc.map(function (s, i) { return Math.max(mn(s), avail * w[i] / sum); });
+  var tot = d.reduce(function (a, b) { return a + b; }, 0);
+  if (tot > avail) {
+    var fixed = 0, free = 0; d.forEach(function (x, i) { if (x <= mn(sc[i]) + 1e-6) fixed += x; else free += x; });
+    if (free > 0 && avail > fixed) { var k = (avail - fixed) / free; d = d.map(function (x, i) { return x <= mn(sc[i]) + 1e-6 ? x : Math.max(mn(sc[i]), x * k); }); }
+  }
+  return { durs: d.map(function (x) { return +x.toFixed(2); }), vo: buf.duration };
+}
+/* ----- renderer ----- */
+function zvCrewDraw(ctx, spec, s, lt, W, H, res) {
+  var ar = spec.lang === "ar", u = Math.min(W / 1080, H / 1920), role = s.role || "step", dur = +s.dur || 1, th = ZV_THEMES.navy;
+  var Y = "#FCFF59", WH = "#FFFFFF", md = s.media && res.media[s.media.id];
+  var ea = function (t0, len) { return zvEase((lt - t0) / (len || 0.4)); };
+  var T = function (str, x, y, weight, px, color, align, rtl, alpha) { ctx.save(); ctx.font = zvFont(rtl, rtl ? zvWeight(true, weight) : weight, px); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = "alphabetic"; ctx.direction = rtl ? "rtl" : "ltr"; if (alpha != null) ctx.globalAlpha *= alpha; ctx.fillText(str, x, y); ctx.restore(); };
+  var pad2 = function (n) { return (n < 10 ? "0" : "") + n; };
+  ctx.save();
+  if (role === "end") {
+    var ge = ctx.createLinearGradient(0, 0, 0, H); ge.addColorStop(0, "#020818"); ge.addColorStop(1, "#081F3E"); ctx.fillStyle = ge; ctx.fillRect(0, 0, W, H);
+    var gl = ctx.createLinearGradient(0, 0, W, 0); gl.addColorStop(0, "rgba(252,255,89,0)"); gl.addColorStop(0.5, "rgba(252,255,89,0.7)"); gl.addColorStop(1, "rgba(252,255,89,0)");
+    ctx.globalAlpha = ea(0.2, 0.6); ctx.fillStyle = gl; ctx.fillRect(0, H * 0.62 - 1.5 * u, W, 3 * u); ctx.globalAlpha = 1;
+    var lg = res.logos.yellow, lp = ea(0, 0.8);
+    if (lg) { var lw = 0.34 * W * (0.94 + 0.06 * lp), lh = lw * lg.naturalHeight / lg.naturalWidth; ctx.globalAlpha = lp; ctx.drawImage(lg, (W - lw) / 2, H * 0.165, lw, lh); ctx.globalAlpha = 1; }
+    var row = function (t0, yf, fn) { var p = ea(t0, 0.5); ctx.save(); ctx.globalAlpha = p; ctx.translate(0, 18 * u * (1 - p)); fn(H * yf); ctx.restore(); };
+    row(0.8, 0.395, function (y) { ctx.save(); try { if ("letterSpacing" in ctx) ctx.letterSpacing = Math.round(3 * u) + "px"; } catch (_) { /* optional */ } T("STRATEGY  ·  CREATIVE  ·  PRODUCTION  ·  EVENTS", W / 2, y, 700, 25 * u, "rgba(255,255,255,0.92)", "center", false); ctx.restore(); });
+    row(1.2, 0.44, function (y) { var lr = zvIsAr(s.line); T(s.line || "", W / 2, y, 700, 40 * u, WH, "center", lr); });
+    var chip = function (label, val) { return function (y) { ctx.font = zvFont(false, 700, 24 * u); var a = ctx.measureText(label).width; ctx.font = zvFont(false, 800, 32 * u); var b = ctx.measureText(val).width, x0 = (W - (a + 18 * u + b)) / 2; T(label, x0, y, 700, 24 * u, "rgba(255,255,255,0.66)", "left", false); T(val, x0 + a + 18 * u, y, 800, 32 * u, WH, "left", false); }; };
+    row(1.6, 0.5, chip("FACEBOOK", "facebook.com/MINDZagency"));
+    row(1.85, 0.5365, chip("INSTAGRAM", "@mindzagency_"));
+    row(2.2, 0.64, function (y) { T("mindz-agency.com", W / 2, y, 800, 40 * u, Y, "center", false); });
+    row(2.5, 0.68, function (y) { T("info@mindz-agency.com", W / 2, y, 700, 32 * u, WH, "center", false); });
+    ctx.restore(); return;
+  }
+  ctx.fillStyle = "#020818"; ctx.fillRect(0, 0, W, H);
+  if (md) zvMediaDraw(ctx, md, W, H, "cover", true, lt / dur);
+  ctx.fillStyle = role === "cta" ? "rgba(2,8,24,0.72)" : "rgba(2,8,24,0.36)"; ctx.fillRect(0, 0, W, H);
+  var g1 = ctx.createLinearGradient(0, 0, 0, H * 0.34); g1.addColorStop(0, "rgba(2,8,24,0.66)"); g1.addColorStop(1, "rgba(2,8,24,0)"); ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H * 0.34);
+  var g2 = ctx.createLinearGradient(0, H * 0.56, 0, H); g2.addColorStop(0, "rgba(2,8,24,0)"); g2.addColorStop(1, "rgba(2,8,24,0.62)"); ctx.fillStyle = g2; ctx.fillRect(0, H * 0.56, W, H * 0.44);
+  var lgc = res.logos.yellow; if (lgc) { var cw = 124 * u; ctx.drawImage(lgc, 40 * u, 40 * u, cw, cw * lgc.naturalHeight / lgc.naturalWidth); }
+  if (s.tag && s.tag.length) { var tx = W - 150 * u; T(String(s.tag[0] || ""), tx, 84 * u, 800, 30 * u, Y, "right", false); if (s.tag[1]) T(String(s.tag[1]), tx, 116 * u, 700, 22 * u, "rgba(255,255,255,0.78)", "right", false); }
+  var x0 = 0.085 * W, tw = 0.77 * W;
+  if (role === "step") {
+    var n = s.n || 1, count = (s.steps && s.steps.length) || 6, gap = 10 * u, bw = (tw - (count - 1) * gap) / count, ty = 0.098 * H, pa = ea(0.15, 0.4);
+    ctx.save(); ctx.globalAlpha = pa;
+    for (var i = 0; i < count; i++) { ctx.fillStyle = i < n ? Y : "rgba(255,255,255,0.32)"; zvRound(ctx, x0 + i * (bw + gap), ty, bw, 10 * u, 5 * u); ctx.fill(); }
+    if (s.kicker) T(String(s.kicker), x0, ty + 48 * u, 700, 24 * u, Y, "left", false);
+    T(pad2(n) + " / " + pad2(count), x0 + tw, ty + 48 * u, 700, 24 * u, WH, "right", false);
+    ctx.restore();
+    var tAr = zvIsAr(s.title), fy = 0.158 * H, ft = zvFit(ctx, String(s.title || ""), tAr || ar, 800, 92 * u, 52 * u, tw, 300 * u, 1.1), tp = ea(0.2, 0.45);
+    ctx.save(); ctx.globalAlpha = tp; ctx.translate(0, 24 * u * (1 - tp)); ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 10 * u;
+    var hh = zvDrawLines(ctx, ft, x0, fy, tw, { ar: tAr || ar, weight: 800, th: th, color: WH, lh: 1.1 });
+    ctx.shadowBlur = 0; ctx.fillStyle = Y; zvRound(ctx, (tAr || ar) ? x0 + tw - 130 * u : x0, fy + hh + 12 * u, 130 * u, 8 * u, 4 * u); ctx.fill(); ctx.restore();
+    var pages = (s.items || []).filter(function (x) { return x && String(x).trim(); });
+    if (s.cap !== false && pages.length) {
+      var span = (dur - 0.9) / pages.length;
+      pages.forEach(function (pg, k) {
+        var ps = 0.6 + k * span, pe = ps + span, pin = zvEase((lt - ps) / 0.28), pout = k < pages.length - 1 ? zvEase((pe - lt) / 0.22) : zvEase((dur - 0.1 - lt) / 0.22), op = Math.min(pin, pout);
+        if (op <= 0.01) return;
+        var pAr = zvIsAr(pg), mw = 0.74 * W, pf = zvFit(ctx, pg, pAr, 700, 50 * u, 32 * u, mw - 70 * u, 420 * u, 1.3), ph = pf.lines.length * pf.px * 1.3 + 36 * u;
+        var pw = Math.min(mw, Math.max.apply(null, pf.lines.map(function (l) { return l.w; })) + 76 * u), py = H * 0.761 - ph + 18 * u * (1 - pin);
+        ctx.save(); ctx.globalAlpha = op; ctx.fillStyle = "rgba(2,15,34,0.86)"; zvRound(ctx, (W - pw) / 2, py, pw, ph, 30 * u); ctx.fill();
+        zvDrawLines(ctx, pf, (W - pw) / 2 + 38 * u, py + 18 * u, pw - 76 * u, { ar: pAr, weight: 700, th: th, color: WH, align: "center", lh: 1.3 }); ctx.restore();
+      });
+    }
+  } else if (role === "intro") {
+    var k0 = String(s.kicker || "");
+    if (k0) {
+      var pp = ea(0.1, 0.35); ctx.save(); ctx.globalAlpha = pp; ctx.translate(0, 20 * u * (1 - pp));
+      ctx.font = zvFont(zvIsAr(k0), zvWeight(zvIsAr(k0), 700), 40 * u); var pw2 = ctx.measureText(k0).width + 90 * u, px2 = (W - pw2) / 2, py2 = 0.208 * H;
+      ctx.fillStyle = "rgba(2,15,34,0.78)"; zvRound(ctx, px2, py2, pw2, 84 * u, 42 * u); ctx.fill(); ctx.strokeStyle = Y; ctx.lineWidth = 3 * u; ctx.stroke();
+      T(k0, W / 2, py2 + 56 * u, 700, 40 * u, WH, "center", zvIsAr(k0)); ctx.restore();
+    }
+    String(s.title || "").split("\n").forEach(function (ln, k) {
+      var lAr = zvIsAr(ln), p = ea(0.25 + k * 0.38, 0.35), fi = zvFit(ctx, ln, lAr || ar, 800, (k < 2 ? 118 : 96) * u, 56 * u, 0.84 * W, 200 * u, 1.0);
+      ctx.save(); ctx.globalAlpha = p; ctx.translate(0, 24 * u * (1 - p)); ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 12 * u; ctx.shadowOffsetY = 4 * u;
+      zvDrawLines(ctx, fi, 0.08 * W, 0.27 * H + k * 0.078 * H, 0.84 * W, { ar: lAr || ar, weight: 800, th: th, color: WH, align: "center", lh: 1.0 }); ctx.restore();
+    });
+  } else if (role === "cta") {
+    String(s.title || "").split("\n").forEach(function (ln, k) {
+      var lAr = zvIsAr(ln), p = ea(0.1 + k * 0.45, 0.4), fi = zvFit(ctx, ln, lAr || ar, 800, (k === 0 ? 100 : 80) * u, 48 * u, 0.84 * W, 220 * u, 1.05);
+      ctx.save(); ctx.globalAlpha = p; ctx.translate(0, 20 * u * (1 - p)); ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 12 * u;
+      zvDrawLines(ctx, fi, 0.08 * W, 0.31 * H + k * 0.085 * H, 0.84 * W, { ar: lAr || ar, weight: 800, th: th, color: WH, align: "center", lh: 1.05 }); ctx.restore();
+    });
+  }
+  if (!md && role !== "end") { ctx.fillStyle = "rgba(255,255,255,0.5)"; ctx.font = zvFont(false, 700, 30 * u); ctx.textAlign = "center"; ctx.direction = "ltr"; ctx.fillText("clip loading…", W / 2, H * 0.5); }
+  ctx.restore();
+}
+function zvCrewPost(ctx, spec, t, W, H) {
+  var sc = spec.scenes, acc = 0, s1 = -1, e6 = -1, total = zvTotal(spec), cur = zvSceneAt(spec, t), u = Math.min(W / 1080, H / 1920);
+  sc.forEach(function (s) { if (s.role === "step") { if (s1 < 0) s1 = acc; e6 = acc + (+s.dur || 0); } acc += +s.dur || 0; });
+  if (cur && cur.s.role && cur.s.role !== "intro" && s1 >= 0) { var pr = zvClamp((t - s1) / Math.max(0.1, e6 - s1), 0, 1); ctx.fillStyle = "#FCFF59"; ctx.fillRect(0, H - 8 * u, W * pr, 8 * u); }
+  var f = 1; if (t < 0.25) f = zvEase(t / 0.25); if (t > total - 0.8) f = Math.min(f, zvEase((total - t) / 0.8));
+  if (f < 1) { ctx.fillStyle = "rgba(0,0,0," + (1 - f).toFixed(3) + ")"; ctx.fillRect(0, 0, W, H); }
+}
+/* ----- editor tab: the script for the voice-over ----- */
+function zvCrewScriptFields(c) {
+  var spec = c.spec, ar = spec.lang === "ar", acc = 0, blocks = [], vo = spec.vo;
+  spec.scenes.forEach(function (s) {
+    var d = +s.dur || 0, text = zvCrewVo(spec, s), cps = d > 0 ? text.replace(/\s+/g, "").length / d : 0;
+    if (!s.role) { acc += d; return; }
+    blocks.push(zvH("div", { key: s.id, className: "zv-panel", style: { padding: 8, marginBottom: 6 } },
+      zvH("div", { className: "hint" }, zvFmtT(acc) + " – " + zvFmtT(acc + d) + " · " + ({ intro: "Opening", step: "Step " + (s.n || ""), cta: "Call to action", end: "End card" }[s.role] || s.role) + (cps > 17 ? " · too fast to read comfortably" : "")),
+      zvH("div", { dir: "auto", style: { fontSize: ".95rem", lineHeight: 1.55 } }, text)));
+    acc += d;
+  });
+  var copy = function () {
+    var tx = zvCrewScriptText(spec);
+    try { navigator.clipboard.writeText(tx).then(function () { c.toast.push("success", "Script copied."); }, function () { c.toast.push("error", "Could not copy. Use Download instead."); }); } catch (_) { c.toast.push("error", "Could not copy. Use Download instead."); }
+  };
+  var dl = function () {
+    var b = new Blob(["﻿" + zvCrewScriptText(spec)], { type: "text/plain;charset=utf-8" }), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "MINDz_crew_voiceover_script.txt"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  };
+  var fit = async function () {
+    try { var r = await zvCrewFit(spec, spec.vo); c.setSpec(function (sp) { r.durs.forEach(function (x, i) { if (sp.scenes[i]) sp.scenes[i].dur = x; }); return sp; }); c.toast.push("success", "Video fitted to your voice (" + r.vo.toFixed(1) + " s). Nudge any scene's seconds if a line lands early or late."); } catch (e) { c.toast.push("error", zvErr(e)); }
+  };
+  var capOn = spec.scenes.some(function (s) { return s.role === "step" && s.cap !== false; });
+  var texts = zvTexts(spec);
+  return [
+    zvH("p", { key: "n", className: "hint", style: { marginTop: 0 } }, "Read the script at a calm pace. Each block is timed to its scene" + (ar ? ", and say «مايندز» for the company name." : ".") + " Then add your recording below and press “Fit the video to my voice”."),
+    zvH("div", { key: "b", className: "zv-row", style: { marginBottom: 8 } },
+      zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: copy }, "Copy script"),
+      zvH("button", { type: "button", className: "btn btn-sm", onClick: dl }, "Download .txt")),
+    zvH("div", { key: "bl" }, blocks),
+    zvH("div", { key: "v", className: "zv-f" }, zvH("span", null, "Your voice-over"), zvH("div", { className: "zv-row" },
+      zvH(ZvRecord, { ws: c.ws, toast: c.toast, onDone: function (r) { c.updG({ vo: { id: r.id, path: r.path, name: r.name, vol: 1, offset: 0.3 } }); } }),
+      zvH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { c.setPicker({ kinds: ["voice"], title: "Choose or upload your voice-over", cb: function (rs) { var r = rs[0]; c.updG({ vo: { id: r.id, path: r.path, name: r.name, vol: 1, offset: 0.3 } }); } }); } }, vo ? "Change recording" : "Upload recording"),
+      vo ? zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { c.updG({ vo: null }); } }, "Remove") : null), vo ? zvH("span", { className: "hint" }, vo.name) : null),
+    vo ? zvH("button", { key: "fit", type: "button", className: "btn btn-primary btn-block", style: { marginBottom: 10 }, onClick: fit }, "Fit the video to my voice") : null,
+    zvH(ZvFld, { key: "cap", label: "Text captions on the video" }, zvChips(capOn ? "on" : "off", function (v) { c.setSpec(function (sp) { sp.scenes.forEach(function (s) { if (s.role) s.cap = v === "on"; }); return sp; }); }, [["on", "Show"], ["off", "Hide"]])),
+    zvH("details", { key: "qc", style: { marginTop: 8 } }, zvH("summary", { style: { cursor: "pointer", fontWeight: 700 } }, "Check every on-screen text (" + texts.length + ")"),
+      zvH("div", { className: "hint", style: { margin: "6px 0" } }, "Read each line once for spelling and once for grammar before you publish."),
+      texts.map(function (x, i) { return zvH("div", { key: i, dir: "auto", style: { fontSize: ".86rem", padding: "3px 0", borderBottom: "1px solid var(--line)" } }, zvH("small", { className: "hint" }, x.where + " · "), x.text); }))
+  ];
+}
+/* ----- Create tab panel ----- */
+function ZvCrewPanel(p) {
+  var s1 = la.useState(null), key = s1[0], setKey = s1[1], s2 = la.useState("ar"), lang = s2[0], setLang = s2[1], s3 = la.useState("auto"), mode = s3[0], setMode = s3[1], s4 = la.useState("auto"), mus = s4[0], setMus = s4[1], s5 = la.useState("story"), fmt = s5[0], setFmt = s5[1], s6 = la.useState(false), busy = s6[0], setBusy = s6[1];
+  var lib = zvUseMedia(p.ws), topic = key ? zvCrewTopic(key) : null;
+  var make = async function () {
+    if (!topic) return; setBusy(true);
+    try {
+      var spec = zvCrewBuild(topic, lang, mode, fmt);
+      if (mus === "auto") spec.music = zvCrewPickMusic(lib.rows, topic, mode === "script");
+      var title = "Crew reel · " + topic.name.en + (mode === "script" ? " · voice-over" : "") + " · " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      var row = await zvProjCreate(p.ws, title, spec);
+      window.location.hash = "#/studio/video/" + row.id;
+    } catch (e) { p.toast.push("error", zvErr(e)); setBusy(false); }
+  };
+  return zvH("section", { className: "zv-panel", style: { marginBottom: 18 } },
+    zvH("h3", { style: { marginTop: 0 } }, "Crew Reels · pick a topic, get the video"),
+    zvH("p", { className: "hint", style: { marginTop: 0 } }, "A 90-second reel with the crew footage, step tracker, captions, music and the official MINDz end card, built for you in one tap. Then fine-tune it in the editor."),
+    zvChips(key || "", setKey, ZV_CREW.map(function (t) { return [t.key, lang === "ar" ? t.name.ar : t.name.en]; })),
+    topic ? zvH("p", { className: "hint", dir: "auto" }, topic.steps.map(function (x, i) { return (i + 1) + ". " + (lang === "ar" ? x.s : x.te); }).join("  ·  ")) : null,
+    zvH("div", { className: "zv-row", style: { margin: "10px 0", gap: "10px 22px" } },
+      zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Language"), zvChips(lang, setLang, [["ar", "العربية"], ["en", "English"]])),
+      zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Size"), zvChips(fmt, setFmt, [["story", "9:16 Reel"], ["portrait", "4:5 Feed"]]))),
+    zvH("div", { className: "zv-row", style: { marginBottom: 10, gap: "10px 22px" } },
+      zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "How"), zvChips(mode, setMode, [["auto", "Auto video"], ["script", "Script for my voice-over"]])),
+      zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Music"), zvChips(mus, setMus, [["auto", "From the library"], ["none", "None"]]))),
+    zvH("p", { className: "hint", style: { marginTop: 0 } }, mode === "script" ? "You get the video without captions and the script, timed per scene. Record your voice, press “Fit the video to my voice”, and the video follows your recording." : "Captions and music are added for you. You can still add your own voice-over later."),
+    zvH("button", { type: "button", className: "btn btn-primary", disabled: !topic || busy, onClick: make }, busy ? "Building…" : "Make the video"),
+    zvH("p", { className: "hint", style: { marginBottom: 0 } }, "Need a topic that isn't here, or your own footage? Send it from the ", zvH("a", { href: "#/studio/video/ai" }, "AI requests"), " tab and we'll produce the clips."));
+}
+
 /* ---------- hub: create / library / music / AI requests ---------- */
 function ZvHeroArt() {
   var refs = [la.useRef(null), la.useRef(null), la.useRef(null)];
@@ -6874,6 +7112,7 @@ function ZvCreate(p) {
       zvH("div", null, zvH("h2", null, "Make MINDz videos in ", zvH("span", { className: "zv-y" }, "minutes"), ", on brand every time."),
         zvH("p", null, "Pick a template, drop in photos, clips and a modern track, and export every size you need. Colours, fonts and the official logo are locked to the MINDz guidelines.")),
       zvH(ZvHeroArt, null)),
+    zvH(ZvCrewPanel, { ws: p.ws, toast: p.toast }),
     zvH("div", { className: "zv-row", style: { marginBottom: 12, gap: "10px 22px" } },
       zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Language"), zvChips(lang, setLang, [["en", "English"], ["ar", "العربية"]])),
       zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Size"), zvChips(fmt, setFmt, ZV_FMT_ORDER.map(function (k) { return [k, ZV_FMT[k].s]; })))),
