@@ -7176,6 +7176,273 @@ function ZvBanner() {
 }
 /*ZVIDEO_END*/
 
+/*ZPLAN_START*/
+/* ===== 2027 Plan tab inside Sales (Director only). Plan figures come from the 2027 plan model (plans/src-v1.5/model.py);
+   The plan figures are stored in table plan_docs (key plan2027), which only workspace directors can read, so nothing
+   about the plan is in this public bundle. Actuals are read live from Z Cloud: Won deals by close date, supplier orders
+   by order date, transactions by work date. ===== */
+var ZP_CSS = [
+  ".zp-sw{max-width:1240px;margin:0 auto;padding:16px 16px 0}",
+  ".zp-sw .dx-subnav{margin:0}",
+  ".zp-hero{background:#020f22;color:#fff;border-radius:var(--radius,10px);padding:20px 20px 16px;margin-bottom:16px}",
+  ".zp-hero h2{margin:0 0 6px;font-size:clamp(20px,3vw,28px);line-height:1.15;color:#fff}",
+  ".zp-hero p{margin:0;color:#c9d3e0;font-size:.92rem;max-width:72ch}",
+  ".zp-kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;margin-top:16px;background:#1f3557;border-radius:8px;overflow:hidden}",
+  ".zp-kp div{background:#020f22;padding:10px 12px}",
+  ".zp-kp small{display:block;color:#a9b4c6;font-size:.78rem}",
+  ".zp-kp b{display:block;color:#fcff59;font-size:clamp(20px,2.6vw,28px);line-height:1.15}",
+  ".zp-kp span{color:#c9d3e0;font-size:.78rem}",
+  ".zp-g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}",
+  ".zp-g2>.pc-card{margin-bottom:0}",
+  ".zp-svg{display:block;width:100%;height:auto;overflow:visible}",
+  ".zp-svg text{font-size:11px;fill:var(--muted)}",
+  ".zp-lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem;color:var(--muted);margin-top:6px}",
+  ".zp-lg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}",
+  ".zp-adv{list-style:none;margin:0;padding:0;display:grid;gap:8px}",
+  ".zp-adv li{padding:10px 12px;border-left:4px solid var(--muted);background:var(--soft,#eef2f6);border-radius:6px;font-size:.92rem}",
+  ".zp-adv li.bad{border-color:var(--err,#b3261e)}.zp-adv li.warn{border-color:#d99a00}.zp-adv li.good{border-color:var(--ok,#1f7a4d)}",
+  ".zp-adv b{display:block}",
+  ".zp-pies{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}",
+  ".zp-pie{display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;align-items:center}",
+  ".zp-pie ul{list-style:none;margin:0;padding:0;font-size:.85rem}",
+  ".zp-pie li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--line)}",
+  ".zp-pie li i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;flex:none}",
+  ".zp-pie h3{margin:0 0 8px;font-size:1rem}",
+  "@media(max-width:420px){.zp-pie{grid-template-columns:1fr}.zp-pie svg{max-width:160px;margin:auto}}",
+  ".zp-tw{overflow-x:auto}",
+  ".zp-t{border-collapse:collapse;width:100%;font-size:.85rem}",
+  ".zp-t th,.zp-t td{padding:6px 7px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}",
+  ".zp-t th:first-child,.zp-t td:first-child{text-align:left;white-space:normal;min-width:150px}",
+  ".zp-t thead th{color:var(--muted);font-weight:600}",
+  ".zp-t tr.tot td{font-weight:700;border-top:2px solid var(--ink)}",
+  ".zp-t td.neg{color:var(--err,#b3261e)}",
+  ".zp-bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;min-width:70px}",
+  ".zp-bar i{display:block;height:100%;background:var(--brand)}.zp-bar i.warn{background:#d99a00}.zp-bar i.bad{background:var(--err,#b3261e)}",
+  ".zp-in{display:flex;flex-wrap:wrap;gap:10px;align-items:end}",
+  ".zp-in label{display:grid;gap:4px;font-size:.85rem;font-weight:600}",
+  ".zp-in input{min-height:40px;font-size:16px;max-width:220px}"
+].join("\n");
+function zpStyle() { if (document.getElementById("zp-css")) return; var s = document.createElement("style"); s.id = "zp-css"; s.textContent = ZP_CSS; document.head.appendChild(s); }
+var ZP_COL = ["#0d5fb3", "#020f22", "#c9b400", "#5fa3e6", "#8a8370", "#07264a", "#9fc2ea", "#dfd9c8", "#3d6ea8", "#b5ad94", "#6e6a5c"];
+function zpSum(a) { var t = 0; for (var i = 0; i < a.length; i++) t += +a[i] || 0; return t; }
+function zpK(x) { return (x < 0 ? "−" : "") + Math.round(Math.abs(x) / 1000).toLocaleString("en") + "K"; }
+function zpM(x) { var a = Math.abs(x); return (x < 0 ? "−" : "") + (a >= 1e6 ? (a / 1e6).toFixed(2).replace(/0$/, "") + "M" : Math.round(a / 1000).toLocaleString("en") + "K"); }
+function zpAxis(v) { var p = Math.pow(10, Math.floor(Math.log10(v || 1))); return Math.ceil(v / p) * p; }
+
+function ZpSales() {
+  var auth = ba();
+  var st = la.useState(function () { try { return localStorage.getItem("zp_sales_view") || "deals"; } catch (e) { return "deals"; } });
+  la.useEffect(function () { zpStyle(); }, []);
+  if (auth.isDirector !== true) return zsH(WM, null);
+  var view = st[0];
+  function pick(v) { st[1](v); try { localStorage.setItem("zp_sales_view", v); } catch (e) {} }
+  var nav = zsH("div", { className: "zp-sw noprint" },
+    zsH("nav", { className: "dx-subnav", "aria-label": "Sales sections" },
+      [["deals", "Deals"], ["plan", "2027 Plan"]].map(function (x) {
+        return zsH("button", { key: x[0], type: "button", className: view === x[0] ? "active" : "", "aria-current": view === x[0] ? "page" : void 0, onClick: function () { pick(x[0]); }, "data-testid": "zp-tab-" + x[0] }, x[1]);
+      })));
+  return zsH(la.Fragment, null, nav, view === "plan" ? zsH(ZpPlan, null) : zsH(WM, null));
+}
+
+function zpUseActuals(ws, year) {
+  var st = la.useState({ loading: true, err: "", rev: null, cost: null, n: 0 }), s = st[0], set = st[1];
+  var load = la.useCallback(function () {
+    set(function (x) { return Object.assign({}, x, { loading: true, err: "" }); });
+    var y0 = year + "-01-01", y1 = year + "-12-31";
+    Promise.all([
+      ve.from("sales_deals").select("value,close_date").eq("workspace_id", ws).eq("stage", "Won").gte("close_date", y0).lte("close_date", y1),
+      ve.from("vendor_orders").select("subtotal,order_date,status").eq("workspace_id", ws).gte("order_date", y0).lte("order_date", y1),
+      ve.from("transactions").select("original_amount,work_date,cancelled").eq("workspace_id", ws).gte("work_date", y0).lte("work_date", y1)
+    ]).then(function (r) {
+      for (var i = 0; i < r.length; i++) if (r[i].error) throw r[i].error;
+      var rev = new Array(12).fill(0), cost = new Array(12).fill(0), m;
+      (r[0].data || []).forEach(function (d) { m = +String(d.close_date).slice(5, 7) - 1; if (m >= 0 && m < 12) rev[m] += Number(d.value) || 0; });
+      (r[1].data || []).forEach(function (d) { if (/cancel|reject/i.test(d.status || "")) return; m = +String(d.order_date).slice(5, 7) - 1; if (m >= 0 && m < 12) cost[m] += Number(d.subtotal) || 0; });
+      (r[2].data || []).forEach(function (d) { if (d.cancelled) return; m = +String(d.work_date).slice(5, 7) - 1; if (m >= 0 && m < 12) cost[m] += Number(d.original_amount) || 0; });
+      set({ loading: false, err: "", rev: rev, cost: cost, n: (r[0].data || []).length });
+    }).catch(function (e) { set({ loading: false, err: (e && e.message) || String(e), rev: null, cost: null, n: 0 }); });
+  }, [ws, year]);
+  la.useEffect(function () { load(); }, [load]);
+  return Object.assign({}, s, { reload: load });
+}
+
+function zpPie(items) {
+  var tot = zpSum(items.map(function (x) { return Math.max(0, x[1]); })) || 1, R = 62, r = 38, a = -Math.PI / 2, parts = [];
+  items.forEach(function (it, i) {
+    var f = Math.max(0, it[1]) / tot; if (!f) return;
+    var col = ZP_COL[i % ZP_COL.length];
+    if (f > 0.9999) { parts.push(zsH("circle", { key: i, cx: 65, cy: 65, r: (R + r) / 2, fill: "none", stroke: col, strokeWidth: R - r })); return; }
+    var b = a + f * 2 * Math.PI, lg = f > 0.5 ? 1 : 0;
+    var p = function (ang, rad) { return (65 + rad * Math.cos(ang)).toFixed(2) + "," + (65 + rad * Math.sin(ang)).toFixed(2); };
+    parts.push(zsH("path", { key: i, d: "M" + p(a, R) + "A" + R + "," + R + " 0 " + lg + " 1 " + p(b, R) + "L" + p(b, r) + "A" + r + "," + r + " 0 " + lg + " 0 " + p(a, r) + "Z", fill: col, stroke: "var(--card)", strokeWidth: 1 }, zsH("title", null, it[0] + " " + zpK(it[1]))));
+    a = b;
+  });
+  return zsH("div", { className: "zp-pie" },
+    zsH("svg", { viewBox: "0 0 130 130", role: "img", "aria-label": "pie chart" }, parts,
+      zsH("text", { x: 65, y: 63, textAnchor: "middle", style: { fontWeight: 700, fontSize: "13px", fill: "var(--ink)" } }, zpM(tot)),
+      zsH("text", { x: 65, y: 79, textAnchor: "middle" }, "total")),
+    zsH("ul", null, items.map(function (it, i) {
+      return zsH("li", { key: i }, zsH("span", null, zsH("i", { style: { background: ZP_COL[i % ZP_COL.length] } }), it[0]), zsH("span", null, zpK(it[1]) + " · " + Math.round(Math.max(0, it[1]) / tot * 100) + "%"));
+    })));
+}
+
+function ZpPlan() {
+  var auth = ba(), ws = auth.membership.workspace_id;
+  var st = la.useState({ loading: true, err: "", P: null }), s = st[0], set = st[1];
+  var load = la.useCallback(function () {
+    set({ loading: true, err: "", P: null });
+    ve.from("plan_docs").select("data").eq("workspace_id", ws).eq("key", "plan2027").maybeSingle().then(function (r) {
+      if (r.error) throw r.error;
+      if (!r.data || !r.data.data) throw new Error("The 2027 plan figures are not loaded yet.");
+      set({ loading: false, err: "", P: r.data.data });
+    }).catch(function (e) { set({ loading: false, err: (e && e.message) || String(e), P: null }); });
+  }, [ws]);
+  la.useEffect(function () { load(); }, [load]);
+  if (s.loading) return zsH("main", { className: "content" }, zsH(Jn, { label: "Loading the 2027 plan\u2026" }));
+  if (!s.P) return zsH("main", { className: "content dx-page" }, zsH(Jo, { title: "2027 Plan" }), zsH(Kn, { message: s.err, onRetry: load }));
+  return zsH(ZpPlanBody, { P: s.P, ws: ws });
+}
+
+function ZpPlanBody(props) {
+  var P = props.P, MN = P.months, ws = props.ws;
+  var A = zpUseActuals(ws, P.year);
+  var fl = la.useState(function () { try { var v = localStorage.getItem("zp_cash_floor"); return v ? Number(v) : P.buffer; } catch (e) { return P.buffer; } });
+  var floor = fl[0];
+  var nowY = new Date().getFullYear(), nowM = new Date().getMonth();
+  var L = nowY < P.year ? -1 : nowY > P.year ? 11 : nowM;           // last month with (possibly partial) actuals
+  var rev = P.rev, open = P.opening;
+  var costM = MN.map(function (_, m) { return zpSum(P.costs.map(function (c) { return c[3][m]; })) + P.baddebt[m]; });
+  var cash = [], cashNo = [], c1 = open, c2 = open;
+  for (var m = 0; m < 12; m++) { c1 += P.cin[m] - P.cout[m]; cash.push(c1); if (P.cinNo) { c2 += P.cinNo[m] - P.coutNo[m]; cashNo.push(c2); } }
+  var lo = Math.min.apply(null, cash), loM = cash.indexOf(lo);
+  var actRev = A.rev, actCost = A.cost;
+  var ms = []; for (var i = 0; i <= L; i++) ms.push(i);
+  var ytdPlan = zpSum(ms.map(function (i) { return rev[i]; })), ytdAct = actRev ? zpSum(ms.map(function (i) { return actRev[i]; })) : 0;
+
+  // ---------- revenue chart ----------
+  var W = 720, H = 250, l = 46, b = 22, t = 8, w = W - l - 6, h = H - b - t, bw = w / 12;
+  var mx = zpAxis(Math.max.apply(null, rev.concat(actRev || [], [P.breakeven])) * 1.05);
+  var y = function (v) { return t + h - Math.max(0, v) / mx * h; };
+  var rc = [];
+  for (var g = 0; g <= 4; g++) { var gv = mx * g / 4; rc.push(zsH("line", { key: "g" + g, x1: l, x2: W, y1: y(gv), y2: y(gv), stroke: "var(--line)" }), zsH("text", { key: "gt" + g, x: l - 6, y: y(gv) + 4, textAnchor: "end" }, zpK(gv))); }
+  MN.forEach(function (mn, m) {
+    var x = l + m * bw, has = actRev && m <= L, pw = bw * (has ? 0.36 : 0.6);
+    rc.push(zsH("rect", { key: "p" + m, x: x + bw * 0.2, y: y(rev[m]), width: pw, height: t + h - y(rev[m]), fill: "#c9d3e0" }, zsH("title", null, mn + " plan " + zpK(rev[m]))));
+    if (has) rc.push(zsH("rect", { key: "a" + m, x: x + bw * 0.2 + pw, y: y(actRev[m]), width: pw, height: t + h - y(actRev[m]), fill: "#0d5fb3" }, zsH("title", null, mn + " won " + zpK(actRev[m]))));
+    rc.push(zsH("text", { key: "m" + m, x: x + bw / 2, y: H - 5, textAnchor: "middle" }, mn));
+  });
+  rc.push(zsH("line", { key: "be", x1: l, x2: W, y1: y(P.breakeven), y2: y(P.breakeven), stroke: "#c9b400", strokeWidth: 2.5 }));
+
+  // ---------- cash chart ----------
+  var all = cash.concat(cashNo, [floor, 0, open]), cmin = Math.min.apply(null, all), cmax = Math.max.apply(null, all), pad = (cmax - cmin) * 0.08 || 1e5;
+  cmin -= pad; cmax += pad;
+  var cy = function (v) { return t + (cmax - v) / (cmax - cmin) * h; }, cx = function (i) { return l + (i + 0.5) * w / 12; };
+  var path = function (arr) { return arr.map(function (v, i) { return (i ? "L" : "M") + cx(i).toFixed(1) + "," + cy(v).toFixed(1); }).join(""); };
+  var cc = [];
+  for (var g2 = 0; g2 <= 4; g2++) { var v2 = cmin + (cmax - cmin) * g2 / 4; cc.push(zsH("line", { key: "g" + g2, x1: l, x2: W, y1: cy(v2), y2: cy(v2), stroke: "var(--line)" }), zsH("text", { key: "gt" + g2, x: l - 6, y: cy(v2) + 4, textAnchor: "end" }, zpK(v2))); }
+  if (cmin < 0) cc.push(zsH("line", { key: "z", x1: l, x2: W, y1: cy(0), y2: cy(0), stroke: "var(--muted)", strokeDasharray: "2 3" }));
+  cc.push(zsH("line", { key: "fl", x1: l, x2: W, y1: cy(floor), y2: cy(floor), stroke: "#b3261e", strokeWidth: 2 }));
+  if (cashNo.length) cc.push(zsH("path", { key: "no", d: path(cashNo), fill: "none", stroke: "#c9b400", strokeWidth: 2.5, strokeDasharray: "7 5" }));
+  cc.push(zsH("path", { key: "pl", d: path(cash), fill: "none", stroke: "#0d5fb3", strokeWidth: 3.5 }));
+  cash.forEach(function (v, i) { cc.push(zsH("circle", { key: "c" + i, cx: cx(i), cy: cy(v), r: 3.5, fill: "#0d5fb3" }, zsH("title", null, MN[i] + " " + zpK(v))), zsH("text", { key: "ct" + i, x: cx(i), y: H - 5, textAnchor: "middle" }, MN[i])); });
+
+  // ---------- advice ----------
+  var adv = [], add = function (tone, head, body) { adv.push(zsH("li", { key: adv.length, className: tone }, zsH("b", null, head), body)); };
+  if (open < 0) add("warn", "December closes about " + zpK(-open) + " short, so the account starts " + P.year + " below zero.", "Tabuk's payment does not cover all of December's bills. J&J's payment in early January brings it back; until then, hold any bill that can wait.");
+  if (lo < 0) add("bad", "Cash goes below zero in " + MN[cash.findIndex(function (v) { return v < 0; })] + ", even with the cash rules.", "The plan needs about " + zpK(-lo) + " more. Options: larger advances on big projects, delay the second account manager, or keep a credit line ready.");
+  else if (lo < floor) add("warn", "Cash dips to " + zpK(lo) + " in " + MN[loM] + ", under your " + zpK(floor) + " floor.", "Keep advances on big projects and hold back non-urgent spending before then.");
+  else add("good", "With the cash rules, cash stays above your " + zpK(floor) + " floor all year.", "Lowest planned point " + zpK(lo) + " in " + MN[loM] + ".");
+  if (cashNo.length && Math.min.apply(null, cashNo) < 0) add("warn", "The plan depends on the two cash rules.", "Take a 30% advance on every job and pay 30% of supplier costs 30 days after delivery. Without them, the account goes below zero in " + MN.filter(function (_, i) { return cashNo[i] < 0; }).join(", ") + " (dashed line).");
+  if (L < 0) {
+    var lossM = MN.filter(function (_, i) { return P.op[i] < 0; });
+    if (lossM.length) add("warn", "The plan has operating losses in " + lossM.join(", ") + ".", "These are light months for sales against a full cost base. Book work for them early and keep extra spending out of them.");
+    var lowR = MN.filter(function (_, i) { return rev[i] < P.breakeven; });
+    var top = MN.map(function (_, i) { return i; }).sort(function (a2, b2) { return rev[b2] - rev[a2]; }).slice(0, 3).sort(function (a2, b2) { return a2 - b2; }).map(function (i) { return MN[i]; });
+    if (lowR.length) add("warn", "Planned revenue is under break-even (" + zpK(P.breakeven) + ") in " + lowR.join(", ") + ".", "Strong months must carry them, so a miss in " + top.join(", ") + " hurts most.");
+    add("good", "Actuals fill in by themselves from " + P.year + ".", "Revenue comes from deals marked Won in the Deals tab, by close date. Project costs come from supplier orders and transactions in Z Cloud.");
+  } else if (actRev) {
+    for (var k = 0; k <= L; k++) {
+      var partial = k === L && nowY === P.year;
+      if (!partial && actRev[k] < P.breakeven) add("bad", MN[k] + " won " + zpK(actRev[k]) + ", under break-even (" + zpK(P.breakeven) + ") and " + Math.round(actRev[k] / rev[k] * 100) + "% of plan.", "That month did not cover its fixed costs.");
+      else if (!partial && actRev[k] < rev[k] * 0.9) add("warn", MN[k] + " won " + Math.round(actRev[k] / rev[k] * 100) + "% of plan (" + zpK(actRev[k]) + " of " + zpK(rev[k]) + ").", "Check the pipeline for the next two months and push quotations that are waiting.");
+      if (!partial && actRev[k] > 0 && actCost[k] / actRev[k] > 0.6) add("warn", MN[k] + " project costs were " + Math.round(actCost[k] / actRev[k] * 100) + "% of revenue.", "The plan assumes " + Math.round(P.directPct * 100) + "%. Recheck supplier prices and the 30% margin on new quotations.");
+    }
+    var left = Math.max(1, 11 - L);
+    add(ytdAct >= ytdPlan ? "good" : ytdAct >= ytdPlan * 0.9 ? "warn" : "bad", "Won so far: " + zpK(ytdAct) + " against " + zpK(ytdPlan) + " planned through " + MN[L] + " (" + Math.round(ytdAct / Math.max(1, ytdPlan) * 100) + "%).",
+      ytdAct < ytdPlan ? "To still reach " + zpM(zpSum(rev)) + ", the coming months need " + zpK((zpSum(rev) - ytdAct) / left) + " a month on average." : "");
+  }
+
+  // ---------- tables ----------
+  var row = function (lab, f, cls, act) {
+    var vals = MN.map(function (_, i) { return f(i); });
+    return zsH("tr", { key: lab, className: cls || "" }, zsH("td", null, lab),
+      vals.map(function (v, i) { return zsH("td", { key: i, className: v < 0 ? "neg" : "" }, Math.round(v / 1000).toLocaleString("en") + (act && actRev && i <= L ? "•" : "")); }),
+      zsH("td", { className: zpSum(vals) < 0 ? "neg" : "" }, Math.round(zpSum(vals) / 1000).toLocaleString("en")));
+  };
+  var hasA = function (i) { return actRev && i <= L; };
+  var revF = function (i) { return hasA(i) ? actRev[i] : rev[i]; };
+  var dirF = function (i) { return hasA(i) ? actCost[i] : P.costs[0][3][i]; };
+  var plRows = [row("Revenue (won)", revF, "tot", true)].concat(
+    P.sellers.map(function (s) { return row("  " + s[0], function (i) { return s[1][i]; }); }),
+    [row("Project costs", dirF, "", true), row("Gross profit", function (i) { return revF(i) - dirF(i); }, "tot", true)],
+    P.costs.slice(1).map(function (c) { return row("  " + c[1], function (i) { return c[3][i]; }); }),
+    [row("  Bad-debt allowance", function (i) { return P.baddebt[i]; }),
+      row("Operating profit", function (i) { return revF(i) - dirF(i) - (costM[i] - P.costs[0][3][i]); }, "tot", true),
+      row("Cash in", function (i) { return P.cin[i]; }), row("Cash out", function (i) { return P.cout[i]; }), row("Cash at month end", function (i) { return cash[i]; }, "tot")]);
+
+  var budRows = P.costs.map(function (c, ci) {
+    var pl = L >= 0 ? zpSum(ms.map(function (i) { return c[3][i]; })) : zpSum(c[3]);
+    var ac = ci === 0 && actCost && L >= 0 ? zpSum(ms.map(function (i) { return actCost[i]; })) : null;
+    var u = ac == null ? null : ac / Math.max(1, pl) * 100, tone = u == null ? "" : u > 110 ? "bad" : u > 102 ? "warn" : "";
+    return zsH("tr", { key: c[0] }, zsH("td", null, c[1], zsH("br"), zsH("span", { className: "hint" }, c[2])), zsH("td", null, zpK(pl)), zsH("td", null, ac == null ? "—" : zpK(ac)),
+      zsH("td", null, u == null ? zsH("span", { className: "hint" }, ci === 0 ? "From " + P.year : "Kept in Z Fin") : zsH("div", null, zsH("div", { className: "zp-bar" }, zsH("i", { className: tone, style: { width: Math.min(100, u) + "%" } })), zsH("span", { className: "hint" }, Math.round(u) + "%"))),
+      zsH("td", null, zpK(zpSum(c[3]))));
+  });
+
+  var srcItems = (P.sources || []).map(function (s) { return [s[0], s[1]]; });
+  var sellerItems = P.sellers.map(function (s) { return [s[0], zpSum(s[1])]; });
+  var costItems = P.costs.map(function (c) { return [c[1], zpSum(c[3])]; }).concat([["Bad-debt allowance", zpSum(P.baddebt)]]).sort(function (a2, b2) { return b2[1] - a2[1]; });
+
+  return zsH("main", { className: "content dx-page", "data-testid": "zp-plan" },
+    zsH(Jo, { title: P.year + " Plan" }, zsH(bt, { tone: "info" }, "Director only")),
+    zsH("section", { className: "zp-hero" },
+      zsH("h2", null, lo >= floor ? "Target " + zpM(zpSum(rev)) + ": cash stays above your floor all year with the cash rules" : "Target " + zpM(zpSum(rev)) + ": cash runs lowest in " + MN[loM] + " at " + zpK(lo)),
+      zsH("p", null, "Project costs " + Math.round(P.directPct * 100) + "% of revenue, break-even about " + zpK(P.breakeven) + " a month with Director pay. Plan from the " + P.year + " plan v1.5, built " + P.built + "."),
+      zsH("div", { className: "zp-kp" },
+        [["Revenue target", zpM(zpSum(rev)), "Stretch " + (P.stretch ? zpM(P.stretch) : "—")],
+          ["Won so far", L < 0 ? "—" : (A.loading ? "…" : zpM(ytdAct)), L < 0 ? "Starts 1 Jan " + P.year : "Plan " + zpM(ytdPlan) + " to " + MN[L]],
+          ["Gross profit", zpM(zpSum(P.gp)), Math.round(zpSum(P.gp) / zpSum(rev) * 100) + "% of revenue"],
+          ["Operating profit", zpM(zpSum(P.op)), (zpSum(P.op) / zpSum(rev) * 100).toFixed(1) + "%, after Director pay"],
+          ["Opening cash 1 Jan", zpK(open), "Your balance plus December in and out"],
+          ["Lowest cash", zpK(lo), MN[loM] + ", with the cash rules"]
+        ].map(function (x) { return zsH("div", { key: x[0] }, zsH("small", null, x[0]), zsH("b", null, x[1]), zsH("span", null, x[2])); }))),
+    A.err ? zsH(Kn, { message: A.err, onRetry: A.reload }) : null,
+    zsH("div", { className: "zp-g2" },
+      zsH(pt, { title: "Revenue by month" }, zsH("p", { className: "hint" }, "Plan in grey, won deals in blue. The yellow line is break-even."),
+        zsH("svg", { className: "zp-svg", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Monthly revenue plan and won deals" }, rc)),
+      zsH(pt, { title: "Cash at month end" }, zsH("p", { className: "hint" }, "Blue: the plan with a 30% client advance and 30-day terms on 30% of supplier costs. Dashed: without those rules. Red: your cash floor."),
+        zsH("svg", { className: "zp-svg", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Cash at month end" }, cc))),
+    zsH("div", { style: { height: 16 } }),
+    zsH(pt, { title: "What to act on" }, zsH("ul", { className: "zp-adv" }, adv)),
+    zsH(pt, { title: "Where the money comes from and goes" }, zsH("div", { className: "zp-pies" },
+      srcItems.length ? zsH("div", null, zsH("h3", null, "Revenue by source"), zpPie(srcItems)) : null,
+      zsH("div", null, zsH("h3", null, "Revenue by seller"), zpPie(sellerItems)),
+      zsH("div", null, zsH("h3", null, "Costs by category"), zpPie(costItems)))),
+    zsH(pt, { title: "Budget by category" }, zsH("p", { className: "hint" }, L >= 0 ? "Plan through " + MN[L] + ". Project costs compare with supplier orders and transactions in Z Cloud; other costs are kept in Z Fin." : "Full-year budget, grouped by Z Fin's account names."),
+      zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" },
+        zsH("thead", null, zsH("tr", null, zsH("th", null, "Category (Z Fin account)"), zsH("th", null, L >= 0 ? "Plan to " + MN[L] : "Plan"), zsH("th", null, "Actual"), zsH("th", null, "Used"), zsH("th", null, "Full year"))),
+        zsH("tbody", null, budRows)))),
+    zsH(pt, { title: "Profit and loss by month (EGP thousands)" }, zsH("p", { className: "hint" }, "A dot marks months that use your actual figures from Z Cloud."),
+      zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" },
+        zsH("thead", null, zsH("tr", null, zsH("th", null, ""), MN.map(function (x) { return zsH("th", { key: x }, x); }), zsH("th", null, "Year"))),
+        zsH("tbody", null, plRows)))),
+    zsH(pt, { title: "Cash floor" }, zsH("div", { className: "zp-in" },
+      zsH("label", null, "Alert me when cash would go under (EGP)", zsH("input", { type: "number", inputMode: "numeric", value: floor, onChange: function (e) { var v = Number(e.target.value) || 0; fl[1](v); try { localStorage.setItem("zp_cash_floor", String(v)); } catch (er) {} } })),
+      zsH("span", { className: "hint" }, "About one month of fixed costs is " + zpK(P.buffer) + "."))),
+    zsH("p", { className: "hint" }, "Revenue in the plan is value won. Management figures, not a tax filing.")
+  );
+}
+/*ZPLAN_END*/
 /*ZSTUDIO_END*/
 
 /* ---------- white 3D mockup templates: every prop is cut out, painted white and ready for new branding ---------- */
@@ -10929,7 +11196,7 @@ function HomeHub(p){
     ccx_h(HomeAbout,null));
 }
 
-function yF(){let{membership:e,isDirector:t,people:n,signOut:a,session:r}=ba(),{connection:i}=Hl(),o=ia(),s=e.workspace_id,[c,p]=(0,bi.useState)(!1),[m,v]=(0,bi.useState)(fF),[k,y]=(0,bi.useState)(hF()),[C,E]=(0,bi.useState)(vF),[P,N]=(0,bi.useState)(!1),[R,O]=(0,bi.useState)(!1),[z,q]=(0,bi.useState)(!1),[D,j]=(0,bi.useState)(null),[Y,K]=(0,bi.useState)(()=>crypto.randomUUID()),F=$P(s,m),ce=r?.user?.id;(0,bi.useEffect)(()=>{ce&&XE(ce).then(x=>{x==="auto"&&o.push("success","Phone alerts are on: new notifications will show on the app icon.")})},[ce]),(0,bi.useEffect)(()=>{if(!ce)return;let $e=!1;return TP(ce).then(Hn=>{!$e&&iC(Hn)&&Hn!==Xv()&&Pw(Hn)}),()=>{$e=!0}},[ce]),(0,bi.useEffect)(()=>eP(),[]),(0,bi.useEffect)(()=>{let $e=()=>{y(hF()),E(vF())};return window.addEventListener("hashchange",$e),()=>window.removeEventListener("hashchange",$e)},[]);let ye=(0,bi.useCallback)($e=>{window.location.hash=`#/task/${$e}`},[]),he=(0,bi.useCallback)(()=>{history.pushState(null,"",window.location.pathname+window.location.search+"#/tasks"),y(null)},[]),Re=(0,bi.useCallback)(()=>{history.pushState(null,"",window.location.pathname+window.location.search+"#/tasks"),y(null),E("tasks")},[]),Pe=(0,bi.useCallback)($e=>{window.location.hash=`#/${$e}`},[]),Wt=(0,bi.useCallback)(()=>{N(!1),j(null)},[]),Ft=$e=>v(Hn=>({...Hn,...$e})),$=(0,bi.useMemo)(()=>(m.search.trim()?1:0)+m.statuses.length+m.priorities.length+(m.assigneeId?1:0)+(m.overdueOnly?1:0),[m]),Ne=()=>v($e=>({...fF,sort:$e.sort,dir:$e.dir}));async function H($e){q(!0),j(null);try{let Hn=await hP(Y,s,$e);N(!1),K(crypto.randomUUID()),o.push("success","Task created."),F.refresh(),ye(Hn.id)}catch(Hn){j(Qt(Hn))}finally{q(!1)}}let X=mn(Mh,[]),xe=mn(NP,[]),qe=(0,bi.useMemo)(()=>Qb(xe.data),[xe.data]),Ue=X.data.includes("directory"),wt=X.data.includes("quotations"),Oe=X.data.includes("ratecard"),Tn=X.data.includes("no_crm"),yn=X.data.includes("restricted_nav"),sa=X.data.includes("sales_am"),Qn=["briefs","crm","sales","expenses","hr"],pa=["briefs","crm","sales","transactions","expenses","quotations","ratecard","hr","directory","mail","studio"].filter($e=>!X.data.includes("deny_"+$e)&&($e==="mail"||$e==="studio"||(yn?$e==="briefs"||$e==="expenses"||$e==="hr":sa?Qn.includes($e)&&($e!=="crm"||!Tn):$e==="directory"?Ue||t||X.data.includes("pricing"):$e==="quotations"?wt:$e==="ratecard"?Oe:$e==="crm"?!Tn:$e==="pricing"?t||X.data.includes("pricing"):t||!gF.includes($e)))),oa=(C==="directory"||C==="pricing"&&!t||C==="sales"&&!t||C==="crm"||C==="quotations"||C==="ratecard"||C==="tasks")&&X.loading,Gn=pa[0]??"hr",ln=!t&&!(sa&&C==="sales")&&gF.includes(C)||sa&&!Qn.includes(C)&&C!=="home"&&C!=="tasks"&&C!=="mail"&&C!=="sops"&&C!=="studio"||C==="directory"&&!X.loading&&!Ue&&!t&&!X.data.includes("pricing")||C==="quotations"&&!X.loading&&!wt||C==="ratecard"&&!X.loading&&!Oe||C==="crm"&&!X.loading&&Tn||C==="pricing"&&!X.loading&&!t&&!X.data.includes("pricing")||!X.loading&&X.data.includes("deny_"+C)?"tasks":C,$t=yn&&!X.loading?pa.includes(ln)||ln==="home"||ln==="tasks"?ln:Gn:ln,At=Math.max(1,Math.ceil(F.total/m.pageSize)),J=m.statuses.length>0&&m.statuses.every($e=>$e==="completed"||$e==="canceled"),ae=J&&!m.search.trim()&&m.priorities.length===0&&!m.assigneeId&&!m.overdueOnly,Le=(F.stats?.completed??0)+(F.stats?.canceled??0),Vn=!!F.stats&&F.stats.total_active===0&&F.stats.completed>0,De=$e=>n.find(Hn=>Hn.id===$e)?.display_name??"Someone",et=t?n:n.filter($e=>$e.id===ce||F.peopleIds.includes($e.id)),Ce=n.find($e=>$e.id===r?.user.id)?.display_name??r?.user.email??"";return(0,xn.jsxs)("div",{className:"app",children:[(0,xn.jsxs)("header",{className:"topbar",children:[(0,xn.jsx)("a",{className:"home-link",href:"#/home","aria-label":"Home",children:(0,xn.jsx)(Xu,{width:104})}),(0,xn.jsx)("span",{className:"brandname",children:"Z CLOUD"}),(0,xn.jsxs)("div",{className:"topbar-mid",children:[(0,xn.jsx)("strong",{children:e.workspace_name}),(0,xn.jsx)(GP,{state:i})]}),(0,xn.jsxs)("nav",{className:"topnav","aria-label":"Sections",children:[(0,xn.jsx)("button",{className:C==="home"?"active":"","aria-current":C==="home"?"page":void 0,onClick:()=>Pe("home"),children:"Home"}),(0,xn.jsx)("button",{className:C==="tasks"?"active":"","aria-current":C==="tasks"?"page":void 0,onClick:Re,children:"Tasks"}),[...pa.filter($e=>$e==="mail"),...pa.filter($e=>$e!=="mail")].map($e=>(0,xn.jsx)("button",{className:C===$e?"active":"","aria-current":C===$e?"page":void 0,onClick:()=>Pe($e),children:$e==="mail"?(0,xn.jsx)(MailNavLabel,{}):bF[$e]},$e))]}),(0,xn.jsxs)("div",{className:"topbar-user",children:[(0,xn.jsx)(QO,{}),(0,xn.jsx)(mF,{}),(0,xn.jsx)(ZsXmasChip,{}),(0,xn.jsx)(TopPeople,{}),(0,xn.jsx)(WorkChip,{}),(0,xn.jsx)(BoostBtn,{}),t&&(0,xn.jsx)(CCBtn,{}),r?.user?.email&&(0,xn.jsx)("button",{className:"btn btn-sm",onClick:()=>p(!0),children:"Change password"}),(0,xn.jsx)("button",{className:"btn btn-sm",onClick:()=>{a()},children:"Sign out"})]})]}),c&&r?.user?.email&&(0,xn.jsx)(YP,{email:r.user.email,onClose:()=>p(!1)}),(0,xn.jsx)(MailHost,{show:$t==="mail"}),(0,xn.jsx)(ZsBotHost,{}),(0,xn.jsx)(ZsXmas,{}),$t==="home"?(0,xn.jsx)(iF,{name:Ce.split(" ")[0]??"",links:[{key:"tasks",label:"Tasks",go:Re},...pa.map($e=>({key:$e,label:bF[$e],go:()=>Pe($e)}))]}):$t==="pricing"?(0,xn.jsx)(qR,{}):$t==="briefs"?(0,xn.jsx)(hD,{}):$t==="crm"?(0,xn.jsx)(qD,{}):$t==="sales"?(0,xn.jsx)(WM,{}):$t==="transactions"?(0,xn.jsx)(BL,{}):$t==="expenses"?(0,xn.jsx)(NB,{}):$t==="quotations"?(0,xn.jsx)(_B,{}):$t==="ratecard"?(0,xn.jsx)(i7,{}):$t==="hr"?(0,xn.jsx)(DO,{}):$t==="directory"?(0,xn.jsx)(gB,{}):$t==="mail"?null:$t==="sops"?(0,xn.jsx)(SopTab,{}):$t==="studio"?(0,xn.jsx)(ZsTab,{}):oa?(0,xn.jsx)("main",{className:"content",children:(0,xn.jsx)(Jn,{label:"Loading\u2026"})}):(0,xn.jsxs)("main",{className:"content",children:[(0,xn.jsxs)("div",{className:"page-head",children:[(0,xn.jsx)(Zu,{title:t?"All tasks":"My tasks",pose:Vn?"cheer":void 0,children:Vn&&(0,xn.jsx)("p",{className:"hint all-done",role:"status",children:t?"Every task is finished. Great work, team.":"Everything on your list is finished. Great work."})}),(0,xn.jsx)("button",{className:"btn btn-primary",onClick:()=>N(!0),children:"+ New task"})]}),(0,xn.jsx)(t8,{stats:F.stats,statuses:m.statuses,overdueOnly:m.overdueOnly,mine:!t,onStatuses:$e=>Ft({statuses:$e,page:0}),onOverdue:$e=>Ft({overdueOnly:$e,page:0})}),(0,xn.jsx)(p8,{ratings:xe.data}),(0,xn.jsxs)("div",{className:"seg",role:"tablist","aria-label":"Task list",children:[(0,xn.jsx)("button",{type:"button",role:"tab","aria-selected":!J&&!R,className:!J&&!R?"on":"",onClick:()=>{O(!1),Ft({statuses:m.statuses.filter($e=>$e!=="completed"&&$e!=="canceled"),page:0})},children:"Active tasks"}),(0,xn.jsxs)("button",{type:"button",role:"tab","aria-selected":J&&!R,className:J&&!R?"on":"",onClick:()=>{O(!1),Ft({statuses:["completed","canceled"],overdueOnly:!1,sort:"updated_at",dir:"desc",page:0})},children:["Archive",F.stats?` (${F.stats.completed+F.stats.canceled})`:""]}),(0,xn.jsx)("button",{type:"button",role:"tab","aria-selected":R,className:R?"on":"",onClick:()=>O(!0),children:"Ratings \u2605"})]}),R?(0,xn.jsx)(m8,{onOpen:ye,ratings:xe.data,onRated:xe.reload,ratingsError:xe.error}):(0,xn.jsxs)(xn.Fragment,{children:[J&&(0,xn.jsx)("p",{className:"hint",children:"Completed and canceled tasks move here and leave the main list. Open one to read it. To reopen a completed task, lower its progress below 100%; a canceled task can be restored by a Director."}),(0,xn.jsx)(e8,{query:m,onChange:Ft,people:et,isDirector:t,activeFilters:$,onClear:Ne}),F.error&&(0,xn.jsx)(Kn,{message:F.error,onRetry:F.refresh}),(0,xn.jsxs)("div",{className:"columns",children:[(0,xn.jsx)("section",{"aria-label":"Tasks",className:"col-main",children:F.loading?(0,xn.jsx)(Jn,{label:"Loading tasks\u2026"}):F.rows.length===0?ae&&m.statuses.length===2?(0,xn.jsx)(rm,{title:"The archive is empty",hint:"When a task is completed or canceled it moves here and leaves your main list."}):!J&&$===0&&Le>0&&(F.stats?.total_active??0)===0?(0,xn.jsx)(rm,{title:"All caught up",hint:"Nothing left to do. Finished and canceled tasks are in the Archive.",action:(0,xn.jsx)("button",{className:"btn",onClick:()=>Ft({statuses:["completed","canceled"],sort:"updated_at",dir:"desc",page:0}),children:"Open the archive"})}):$>0?(0,xn.jsx)(rm,{title:"No tasks match your filters",hint:"Try a different search or clear the filters.",action:(0,xn.jsx)("button",{className:"btn",onClick:Ne,children:"Clear filters"})}):(0,xn.jsx)(rm,{title:t?"No tasks yet":"Nothing here yet",hint:t?"Create the first task to get started.":"Create a task for yourself or a colleague, or wait for one to be assigned to you.",action:(0,xn.jsx)("button",{className:"btn btn-primary",onClick:()=>N(!0),children:"+ New task"})}):(0,xn.jsxs)(xn.Fragment,{children:[(0,xn.jsx)(S8,{rows:F.rows,people:n,onOpen:ye,selectedId:k,stars:qe,onChanged:()=>F.refresh()}),(0,xn.jsxs)("nav",{className:"pager","aria-label":"Pagination",children:[(0,xn.jsx)("button",{className:"btn btn-sm",disabled:m.page===0,onClick:()=>Ft({page:m.page-1}),children:"\u2190 Previous"}),(0,xn.jsxs)("span",{children:["Page ",m.page+1," of ",At," \xB7 ",F.total," task",F.total===1?"":"s"]}),(0,xn.jsx)("button",{className:"btn btn-sm",disabled:m.page+1>=At,onClick:()=>Ft({page:m.page+1}),children:"Next \u2192"})]})]})}),(0,xn.jsxs)("aside",{"aria-label":"Recent activity",className:"col-side",children:[(0,xn.jsx)("h2",{children:"Recent activity"}),F.feed.length===0?(0,xn.jsx)("p",{className:"hint",children:"No activity yet."}):(0,xn.jsx)("ul",{className:"feed",children:F.feed.map($e=>(0,xn.jsxs)("li",{children:[(0,xn.jsx)("button",{className:"link",onClick:()=>ye($e.task_id),children:$e.task_title}),(0,xn.jsxs)("span",{children:[$e.actor_name??De($e.actor_id)," ",M1($e.event_type,$e.details)]}),(0,xn.jsx)("time",{dateTime:$e.created_at,children:ps($e.created_at)})]},$e.id))})]})]})]})]}),P&&(0,xn.jsx)(Ln,{title:"New task",onClose:Wt,children:(0,xn.jsx)(O1,{people:n,defaultAssignee:t?null:r?.user.id??null,busy:z,serverError:D,onSubmit:$e=>{H($e)},onCancel:Wt})}),k&&$t==="tasks"&&(0,xn.jsx)(x8,{taskId:k,onClose:he,onChanged:()=>{F.refresh(),xe.reload()}},k)]})}var Xh=Ve(na(),1);var Zs=Ve(Pt(),1),pK=()=>{try{let e=new URLSearchParams(window.location.search);return e.has("nosplash")?!1:e.has("splash")?!0:!navigator.webdriver}catch{return!0}},wF=pK()?"in":"gone",AF="Z CLOUD";function xF(){let[e,t]=(0,Xh.useState)(wF);return(0,Xh.useEffect)(()=>{wF="gone"},[]),(0,Xh.useEffect)(()=>{if(e!=="in")return;let n=typeof matchMedia=="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches,a=setTimeout(()=>t("out"),n?900:3e3),r=i=>{(i.key==="Escape"||i.key==="Enter"||i.key===" ")&&t("out")};return window.addEventListener("keydown",r),()=>{clearTimeout(a),window.removeEventListener("keydown",r)}},[e]),(0,Xh.useEffect)(()=>{if(e!=="out")return;let n=setTimeout(()=>t("gone"),600);return()=>clearTimeout(n)},[e]),e==="gone"?null:(0,Zs.jsxs)("div",{className:"splash"+(e==="out"?" out":""),onClick:()=>t("out"),role:"presentation","data-testid":"splash",children:[(0,Zs.jsxs)("div",{className:"splash-clouds","aria-hidden":"true",children:[(0,Zs.jsx)("span",{}),(0,Zs.jsx)("span",{}),(0,Zs.jsx)("span",{}),(0,Zs.jsx)("span",{})]}),(0,Zs.jsxs)("div",{className:"splash-stack",children:[(0,Zs.jsx)("div",{className:"splash-halo","aria-hidden":"true"}),(0,Zs.jsx)("img",{className:"splash-logo",src:ccx_ZL,alt:AF}),(0,Zs.jsx)("div",{className:"splash-line","aria-hidden":"true"})]})]})}var Hi=Ve(Pt(),1);function mK(){let{phase:e,membership:t,error:n,reload:a}=ba(),[r]=(0,sC.useState)(()=>k1(window.location.search,window.location.hash)),[i,o]=(0,sC.useState)(!1);if(r.tokenHash&&!i&&e!=="ready")return(0,Hi.jsx)(WP,{tokenHash:r.tokenHash,onDone:()=>o(!0)});switch(e){case"loading":return(0,Hi.jsx)("main",{className:"auth-shell",children:(0,Hi.jsxs)("div",{className:"auth-card",children:[(0,Hi.jsxs)("div",{className:"auth-brand",children:[(0,Hi.jsx)(Xu,{width:210,full:!0})]}),(0,Hi.jsx)(Jn,{label:"Loading\u2026"})]})});case"signed_out":return(0,Hi.jsx)(VP,{});case"recovery":return(0,Hi.jsx)(ZP,{});case"no_membership":return(0,Hi.jsx)(XP,{});case"error":return(0,Hi.jsx)(MS,{message:n??"Could not load your account.",onRetry:a});case"ready":return(0,Hi.jsx)(OP,{workspaceId:t.workspace_id,children:(0,Hi.jsx)(yF,{})})}}function lC(){return oh&&gS?(0,Hi.jsx)(JP,{reason:null}):oh?(0,Hi.jsx)(MS,{message:oh}):(0,Hi.jsxs)(UP,{children:[(0,Hi.jsx)(xF,{}),(0,Hi.jsx)(DP,{children:(0,Hi.jsx)(mK,{})})]})}var cC=Ve(Pt(),1);dF();nP();document.title="Z CLOUD";var zcLog=(k,e)=>{try{let m=e&&(e.stack||e.message)||String(e);jo(k,String(m).slice(0,1200))}catch{}},zcN=0,zcT=0;window.addEventListener("error",ev=>{if(++zcN<=20)zcLog("js-error",ev.error||ev.message)});window.__zcDiag=(k,d)=>{try{window.__zcDN=(window.__zcDN||0)+1;if(window.__zcDN<=25)jo(k,String(d||"").slice(0,600)+" rel="+window.__MINDZ_RELEASE+" on="+navigator.onLine+" net="+(navigator.connection&&navigator.connection.effectiveType||"")+" loc="+location.origin)}catch{}};document.addEventListener("securitypolicyviolation",ev=>{window.__zcDiag("csp-block",ev.violatedDirective+" "+ev.blockedURI)});window.setTimeout(()=>{try{let b=window.MindzAndroid,ks=[];if(b)for(let x in b)ks.push(x);window.__zcDiag("bridge",ks.join(","))}catch{}},3500);window.setTimeout(()=>window.__zcDiag("ver",document.documentElement.outerHTML.match(/connect-src[^;"]*/)?.[0]||"no-csp"),3e3);window.addEventListener("unhandledrejection",ev=>{if(++zcN<=20)zcLog("js-reject",ev.reason)});class ZcGuard extends SF.Component{constructor(q){super(q),this.state={err:null,k:0}}static getDerivedStateFromError(e){return{err:e}}componentDidCatch(e,i){zcLog("crash",(e&&(e.stack||e.message)||String(e))+" @"+String(i&&i.componentStack||"").slice(0,400));let t=Date.now();t-zcT>6e4&&(zcT=t,this.auto=window.setTimeout(()=>this.setState(z=>({err:null,k:z.k+1})),800))}componentWillUnmount(){window.clearTimeout(this.auto)}render(){return this.state.err?(0,cC.jsxs)("div",{role:"alert",style:{padding:"32px 20px",textAlign:"center",font:"16px/1.5 system-ui,sans-serif"},children:[(0,cC.jsx)("p",{children:"Z CLOUD hit a problem on this screen. Your data is safe."}),(0,cC.jsx)("button",{type:"button",className:"btn btn-primary",onClick:()=>this.setState(z=>({err:null,k:z.k+1})),children:"Try again"}),(0,cC.jsx)("button",{type:"button",className:"btn",style:{marginLeft:8},onClick:()=>location.reload(),children:"Reload"})]}):(0,cC.jsx)(SF.Fragment,{children:this.props.children},this.state.k)}}(0,kF.createRoot)(document.getElementById("root")).render((0,cC.jsx)(SF.StrictMode,{children:(0,cC.jsx)(ZcGuard,{children:(0,cC.jsx)(lC,{})})}));})();
+function yF(){let{membership:e,isDirector:t,people:n,signOut:a,session:r}=ba(),{connection:i}=Hl(),o=ia(),s=e.workspace_id,[c,p]=(0,bi.useState)(!1),[m,v]=(0,bi.useState)(fF),[k,y]=(0,bi.useState)(hF()),[C,E]=(0,bi.useState)(vF),[P,N]=(0,bi.useState)(!1),[R,O]=(0,bi.useState)(!1),[z,q]=(0,bi.useState)(!1),[D,j]=(0,bi.useState)(null),[Y,K]=(0,bi.useState)(()=>crypto.randomUUID()),F=$P(s,m),ce=r?.user?.id;(0,bi.useEffect)(()=>{ce&&XE(ce).then(x=>{x==="auto"&&o.push("success","Phone alerts are on: new notifications will show on the app icon.")})},[ce]),(0,bi.useEffect)(()=>{if(!ce)return;let $e=!1;return TP(ce).then(Hn=>{!$e&&iC(Hn)&&Hn!==Xv()&&Pw(Hn)}),()=>{$e=!0}},[ce]),(0,bi.useEffect)(()=>eP(),[]),(0,bi.useEffect)(()=>{let $e=()=>{y(hF()),E(vF())};return window.addEventListener("hashchange",$e),()=>window.removeEventListener("hashchange",$e)},[]);let ye=(0,bi.useCallback)($e=>{window.location.hash=`#/task/${$e}`},[]),he=(0,bi.useCallback)(()=>{history.pushState(null,"",window.location.pathname+window.location.search+"#/tasks"),y(null)},[]),Re=(0,bi.useCallback)(()=>{history.pushState(null,"",window.location.pathname+window.location.search+"#/tasks"),y(null),E("tasks")},[]),Pe=(0,bi.useCallback)($e=>{window.location.hash=`#/${$e}`},[]),Wt=(0,bi.useCallback)(()=>{N(!1),j(null)},[]),Ft=$e=>v(Hn=>({...Hn,...$e})),$=(0,bi.useMemo)(()=>(m.search.trim()?1:0)+m.statuses.length+m.priorities.length+(m.assigneeId?1:0)+(m.overdueOnly?1:0),[m]),Ne=()=>v($e=>({...fF,sort:$e.sort,dir:$e.dir}));async function H($e){q(!0),j(null);try{let Hn=await hP(Y,s,$e);N(!1),K(crypto.randomUUID()),o.push("success","Task created."),F.refresh(),ye(Hn.id)}catch(Hn){j(Qt(Hn))}finally{q(!1)}}let X=mn(Mh,[]),xe=mn(NP,[]),qe=(0,bi.useMemo)(()=>Qb(xe.data),[xe.data]),Ue=X.data.includes("directory"),wt=X.data.includes("quotations"),Oe=X.data.includes("ratecard"),Tn=X.data.includes("no_crm"),yn=X.data.includes("restricted_nav"),sa=X.data.includes("sales_am"),Qn=["briefs","crm","sales","expenses","hr"],pa=["briefs","crm","sales","transactions","expenses","quotations","ratecard","hr","directory","mail","studio"].filter($e=>!X.data.includes("deny_"+$e)&&($e==="mail"||$e==="studio"||(yn?$e==="briefs"||$e==="expenses"||$e==="hr":sa?Qn.includes($e)&&($e!=="crm"||!Tn):$e==="directory"?Ue||t||X.data.includes("pricing"):$e==="quotations"?wt:$e==="ratecard"?Oe:$e==="crm"?!Tn:$e==="pricing"?t||X.data.includes("pricing"):t||!gF.includes($e)))),oa=(C==="directory"||C==="pricing"&&!t||C==="sales"&&!t||C==="crm"||C==="quotations"||C==="ratecard"||C==="tasks")&&X.loading,Gn=pa[0]??"hr",ln=!t&&!(sa&&C==="sales")&&gF.includes(C)||sa&&!Qn.includes(C)&&C!=="home"&&C!=="tasks"&&C!=="mail"&&C!=="sops"&&C!=="studio"||C==="directory"&&!X.loading&&!Ue&&!t&&!X.data.includes("pricing")||C==="quotations"&&!X.loading&&!wt||C==="ratecard"&&!X.loading&&!Oe||C==="crm"&&!X.loading&&Tn||C==="pricing"&&!X.loading&&!t&&!X.data.includes("pricing")||!X.loading&&X.data.includes("deny_"+C)?"tasks":C,$t=yn&&!X.loading?pa.includes(ln)||ln==="home"||ln==="tasks"?ln:Gn:ln,At=Math.max(1,Math.ceil(F.total/m.pageSize)),J=m.statuses.length>0&&m.statuses.every($e=>$e==="completed"||$e==="canceled"),ae=J&&!m.search.trim()&&m.priorities.length===0&&!m.assigneeId&&!m.overdueOnly,Le=(F.stats?.completed??0)+(F.stats?.canceled??0),Vn=!!F.stats&&F.stats.total_active===0&&F.stats.completed>0,De=$e=>n.find(Hn=>Hn.id===$e)?.display_name??"Someone",et=t?n:n.filter($e=>$e.id===ce||F.peopleIds.includes($e.id)),Ce=n.find($e=>$e.id===r?.user.id)?.display_name??r?.user.email??"";return(0,xn.jsxs)("div",{className:"app",children:[(0,xn.jsxs)("header",{className:"topbar",children:[(0,xn.jsx)("a",{className:"home-link",href:"#/home","aria-label":"Home",children:(0,xn.jsx)(Xu,{width:104})}),(0,xn.jsx)("span",{className:"brandname",children:"Z CLOUD"}),(0,xn.jsxs)("div",{className:"topbar-mid",children:[(0,xn.jsx)("strong",{children:e.workspace_name}),(0,xn.jsx)(GP,{state:i})]}),(0,xn.jsxs)("nav",{className:"topnav","aria-label":"Sections",children:[(0,xn.jsx)("button",{className:C==="home"?"active":"","aria-current":C==="home"?"page":void 0,onClick:()=>Pe("home"),children:"Home"}),(0,xn.jsx)("button",{className:C==="tasks"?"active":"","aria-current":C==="tasks"?"page":void 0,onClick:Re,children:"Tasks"}),[...pa.filter($e=>$e==="mail"),...pa.filter($e=>$e!=="mail")].map($e=>(0,xn.jsx)("button",{className:C===$e?"active":"","aria-current":C===$e?"page":void 0,onClick:()=>Pe($e),children:$e==="mail"?(0,xn.jsx)(MailNavLabel,{}):bF[$e]},$e))]}),(0,xn.jsxs)("div",{className:"topbar-user",children:[(0,xn.jsx)(QO,{}),(0,xn.jsx)(mF,{}),(0,xn.jsx)(ZsXmasChip,{}),(0,xn.jsx)(TopPeople,{}),(0,xn.jsx)(WorkChip,{}),(0,xn.jsx)(BoostBtn,{}),t&&(0,xn.jsx)(CCBtn,{}),r?.user?.email&&(0,xn.jsx)("button",{className:"btn btn-sm",onClick:()=>p(!0),children:"Change password"}),(0,xn.jsx)("button",{className:"btn btn-sm",onClick:()=>{a()},children:"Sign out"})]})]}),c&&r?.user?.email&&(0,xn.jsx)(YP,{email:r.user.email,onClose:()=>p(!1)}),(0,xn.jsx)(MailHost,{show:$t==="mail"}),(0,xn.jsx)(ZsBotHost,{}),(0,xn.jsx)(ZsXmas,{}),$t==="home"?(0,xn.jsx)(iF,{name:Ce.split(" ")[0]??"",links:[{key:"tasks",label:"Tasks",go:Re},...pa.map($e=>({key:$e,label:bF[$e],go:()=>Pe($e)}))]}):$t==="pricing"?(0,xn.jsx)(qR,{}):$t==="briefs"?(0,xn.jsx)(hD,{}):$t==="crm"?(0,xn.jsx)(qD,{}):$t==="sales"?(0,xn.jsx)(ZpSales,{}):$t==="transactions"?(0,xn.jsx)(BL,{}):$t==="expenses"?(0,xn.jsx)(NB,{}):$t==="quotations"?(0,xn.jsx)(_B,{}):$t==="ratecard"?(0,xn.jsx)(i7,{}):$t==="hr"?(0,xn.jsx)(DO,{}):$t==="directory"?(0,xn.jsx)(gB,{}):$t==="mail"?null:$t==="sops"?(0,xn.jsx)(SopTab,{}):$t==="studio"?(0,xn.jsx)(ZsTab,{}):oa?(0,xn.jsx)("main",{className:"content",children:(0,xn.jsx)(Jn,{label:"Loading\u2026"})}):(0,xn.jsxs)("main",{className:"content",children:[(0,xn.jsxs)("div",{className:"page-head",children:[(0,xn.jsx)(Zu,{title:t?"All tasks":"My tasks",pose:Vn?"cheer":void 0,children:Vn&&(0,xn.jsx)("p",{className:"hint all-done",role:"status",children:t?"Every task is finished. Great work, team.":"Everything on your list is finished. Great work."})}),(0,xn.jsx)("button",{className:"btn btn-primary",onClick:()=>N(!0),children:"+ New task"})]}),(0,xn.jsx)(t8,{stats:F.stats,statuses:m.statuses,overdueOnly:m.overdueOnly,mine:!t,onStatuses:$e=>Ft({statuses:$e,page:0}),onOverdue:$e=>Ft({overdueOnly:$e,page:0})}),(0,xn.jsx)(p8,{ratings:xe.data}),(0,xn.jsxs)("div",{className:"seg",role:"tablist","aria-label":"Task list",children:[(0,xn.jsx)("button",{type:"button",role:"tab","aria-selected":!J&&!R,className:!J&&!R?"on":"",onClick:()=>{O(!1),Ft({statuses:m.statuses.filter($e=>$e!=="completed"&&$e!=="canceled"),page:0})},children:"Active tasks"}),(0,xn.jsxs)("button",{type:"button",role:"tab","aria-selected":J&&!R,className:J&&!R?"on":"",onClick:()=>{O(!1),Ft({statuses:["completed","canceled"],overdueOnly:!1,sort:"updated_at",dir:"desc",page:0})},children:["Archive",F.stats?` (${F.stats.completed+F.stats.canceled})`:""]}),(0,xn.jsx)("button",{type:"button",role:"tab","aria-selected":R,className:R?"on":"",onClick:()=>O(!0),children:"Ratings \u2605"})]}),R?(0,xn.jsx)(m8,{onOpen:ye,ratings:xe.data,onRated:xe.reload,ratingsError:xe.error}):(0,xn.jsxs)(xn.Fragment,{children:[J&&(0,xn.jsx)("p",{className:"hint",children:"Completed and canceled tasks move here and leave the main list. Open one to read it. To reopen a completed task, lower its progress below 100%; a canceled task can be restored by a Director."}),(0,xn.jsx)(e8,{query:m,onChange:Ft,people:et,isDirector:t,activeFilters:$,onClear:Ne}),F.error&&(0,xn.jsx)(Kn,{message:F.error,onRetry:F.refresh}),(0,xn.jsxs)("div",{className:"columns",children:[(0,xn.jsx)("section",{"aria-label":"Tasks",className:"col-main",children:F.loading?(0,xn.jsx)(Jn,{label:"Loading tasks\u2026"}):F.rows.length===0?ae&&m.statuses.length===2?(0,xn.jsx)(rm,{title:"The archive is empty",hint:"When a task is completed or canceled it moves here and leaves your main list."}):!J&&$===0&&Le>0&&(F.stats?.total_active??0)===0?(0,xn.jsx)(rm,{title:"All caught up",hint:"Nothing left to do. Finished and canceled tasks are in the Archive.",action:(0,xn.jsx)("button",{className:"btn",onClick:()=>Ft({statuses:["completed","canceled"],sort:"updated_at",dir:"desc",page:0}),children:"Open the archive"})}):$>0?(0,xn.jsx)(rm,{title:"No tasks match your filters",hint:"Try a different search or clear the filters.",action:(0,xn.jsx)("button",{className:"btn",onClick:Ne,children:"Clear filters"})}):(0,xn.jsx)(rm,{title:t?"No tasks yet":"Nothing here yet",hint:t?"Create the first task to get started.":"Create a task for yourself or a colleague, or wait for one to be assigned to you.",action:(0,xn.jsx)("button",{className:"btn btn-primary",onClick:()=>N(!0),children:"+ New task"})}):(0,xn.jsxs)(xn.Fragment,{children:[(0,xn.jsx)(S8,{rows:F.rows,people:n,onOpen:ye,selectedId:k,stars:qe,onChanged:()=>F.refresh()}),(0,xn.jsxs)("nav",{className:"pager","aria-label":"Pagination",children:[(0,xn.jsx)("button",{className:"btn btn-sm",disabled:m.page===0,onClick:()=>Ft({page:m.page-1}),children:"\u2190 Previous"}),(0,xn.jsxs)("span",{children:["Page ",m.page+1," of ",At," \xB7 ",F.total," task",F.total===1?"":"s"]}),(0,xn.jsx)("button",{className:"btn btn-sm",disabled:m.page+1>=At,onClick:()=>Ft({page:m.page+1}),children:"Next \u2192"})]})]})}),(0,xn.jsxs)("aside",{"aria-label":"Recent activity",className:"col-side",children:[(0,xn.jsx)("h2",{children:"Recent activity"}),F.feed.length===0?(0,xn.jsx)("p",{className:"hint",children:"No activity yet."}):(0,xn.jsx)("ul",{className:"feed",children:F.feed.map($e=>(0,xn.jsxs)("li",{children:[(0,xn.jsx)("button",{className:"link",onClick:()=>ye($e.task_id),children:$e.task_title}),(0,xn.jsxs)("span",{children:[$e.actor_name??De($e.actor_id)," ",M1($e.event_type,$e.details)]}),(0,xn.jsx)("time",{dateTime:$e.created_at,children:ps($e.created_at)})]},$e.id))})]})]})]})]}),P&&(0,xn.jsx)(Ln,{title:"New task",onClose:Wt,children:(0,xn.jsx)(O1,{people:n,defaultAssignee:t?null:r?.user.id??null,busy:z,serverError:D,onSubmit:$e=>{H($e)},onCancel:Wt})}),k&&$t==="tasks"&&(0,xn.jsx)(x8,{taskId:k,onClose:he,onChanged:()=>{F.refresh(),xe.reload()}},k)]})}var Xh=Ve(na(),1);var Zs=Ve(Pt(),1),pK=()=>{try{let e=new URLSearchParams(window.location.search);return e.has("nosplash")?!1:e.has("splash")?!0:!navigator.webdriver}catch{return!0}},wF=pK()?"in":"gone",AF="Z CLOUD";function xF(){let[e,t]=(0,Xh.useState)(wF);return(0,Xh.useEffect)(()=>{wF="gone"},[]),(0,Xh.useEffect)(()=>{if(e!=="in")return;let n=typeof matchMedia=="function"&&matchMedia("(prefers-reduced-motion: reduce)").matches,a=setTimeout(()=>t("out"),n?900:3e3),r=i=>{(i.key==="Escape"||i.key==="Enter"||i.key===" ")&&t("out")};return window.addEventListener("keydown",r),()=>{clearTimeout(a),window.removeEventListener("keydown",r)}},[e]),(0,Xh.useEffect)(()=>{if(e!=="out")return;let n=setTimeout(()=>t("gone"),600);return()=>clearTimeout(n)},[e]),e==="gone"?null:(0,Zs.jsxs)("div",{className:"splash"+(e==="out"?" out":""),onClick:()=>t("out"),role:"presentation","data-testid":"splash",children:[(0,Zs.jsxs)("div",{className:"splash-clouds","aria-hidden":"true",children:[(0,Zs.jsx)("span",{}),(0,Zs.jsx)("span",{}),(0,Zs.jsx)("span",{}),(0,Zs.jsx)("span",{})]}),(0,Zs.jsxs)("div",{className:"splash-stack",children:[(0,Zs.jsx)("div",{className:"splash-halo","aria-hidden":"true"}),(0,Zs.jsx)("img",{className:"splash-logo",src:ccx_ZL,alt:AF}),(0,Zs.jsx)("div",{className:"splash-line","aria-hidden":"true"})]})]})}var Hi=Ve(Pt(),1);function mK(){let{phase:e,membership:t,error:n,reload:a}=ba(),[r]=(0,sC.useState)(()=>k1(window.location.search,window.location.hash)),[i,o]=(0,sC.useState)(!1);if(r.tokenHash&&!i&&e!=="ready")return(0,Hi.jsx)(WP,{tokenHash:r.tokenHash,onDone:()=>o(!0)});switch(e){case"loading":return(0,Hi.jsx)("main",{className:"auth-shell",children:(0,Hi.jsxs)("div",{className:"auth-card",children:[(0,Hi.jsxs)("div",{className:"auth-brand",children:[(0,Hi.jsx)(Xu,{width:210,full:!0})]}),(0,Hi.jsx)(Jn,{label:"Loading\u2026"})]})});case"signed_out":return(0,Hi.jsx)(VP,{});case"recovery":return(0,Hi.jsx)(ZP,{});case"no_membership":return(0,Hi.jsx)(XP,{});case"error":return(0,Hi.jsx)(MS,{message:n??"Could not load your account.",onRetry:a});case"ready":return(0,Hi.jsx)(OP,{workspaceId:t.workspace_id,children:(0,Hi.jsx)(yF,{})})}}function lC(){return oh&&gS?(0,Hi.jsx)(JP,{reason:null}):oh?(0,Hi.jsx)(MS,{message:oh}):(0,Hi.jsxs)(UP,{children:[(0,Hi.jsx)(xF,{}),(0,Hi.jsx)(DP,{children:(0,Hi.jsx)(mK,{})})]})}var cC=Ve(Pt(),1);dF();nP();document.title="Z CLOUD";var zcLog=(k,e)=>{try{let m=e&&(e.stack||e.message)||String(e);jo(k,String(m).slice(0,1200))}catch{}},zcN=0,zcT=0;window.addEventListener("error",ev=>{if(++zcN<=20)zcLog("js-error",ev.error||ev.message)});window.__zcDiag=(k,d)=>{try{window.__zcDN=(window.__zcDN||0)+1;if(window.__zcDN<=25)jo(k,String(d||"").slice(0,600)+" rel="+window.__MINDZ_RELEASE+" on="+navigator.onLine+" net="+(navigator.connection&&navigator.connection.effectiveType||"")+" loc="+location.origin)}catch{}};document.addEventListener("securitypolicyviolation",ev=>{window.__zcDiag("csp-block",ev.violatedDirective+" "+ev.blockedURI)});window.setTimeout(()=>{try{let b=window.MindzAndroid,ks=[];if(b)for(let x in b)ks.push(x);window.__zcDiag("bridge",ks.join(","))}catch{}},3500);window.setTimeout(()=>window.__zcDiag("ver",document.documentElement.outerHTML.match(/connect-src[^;"]*/)?.[0]||"no-csp"),3e3);window.addEventListener("unhandledrejection",ev=>{if(++zcN<=20)zcLog("js-reject",ev.reason)});class ZcGuard extends SF.Component{constructor(q){super(q),this.state={err:null,k:0}}static getDerivedStateFromError(e){return{err:e}}componentDidCatch(e,i){zcLog("crash",(e&&(e.stack||e.message)||String(e))+" @"+String(i&&i.componentStack||"").slice(0,400));let t=Date.now();t-zcT>6e4&&(zcT=t,this.auto=window.setTimeout(()=>this.setState(z=>({err:null,k:z.k+1})),800))}componentWillUnmount(){window.clearTimeout(this.auto)}render(){return this.state.err?(0,cC.jsxs)("div",{role:"alert",style:{padding:"32px 20px",textAlign:"center",font:"16px/1.5 system-ui,sans-serif"},children:[(0,cC.jsx)("p",{children:"Z CLOUD hit a problem on this screen. Your data is safe."}),(0,cC.jsx)("button",{type:"button",className:"btn btn-primary",onClick:()=>this.setState(z=>({err:null,k:z.k+1})),children:"Try again"}),(0,cC.jsx)("button",{type:"button",className:"btn",style:{marginLeft:8},onClick:()=>location.reload(),children:"Reload"})]}):(0,cC.jsx)(SF.Fragment,{children:this.props.children},this.state.k)}}(0,kF.createRoot)(document.getElementById("root")).render((0,cC.jsx)(SF.StrictMode,{children:(0,cC.jsx)(ZcGuard,{children:(0,cC.jsx)(lC,{})})}));})();
 /** @license
  *
  * jsPDF - PDF Document creation from JavaScript
