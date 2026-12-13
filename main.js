@@ -7828,7 +7828,16 @@ var ZP_CSS = [
   ".zp-bar i{display:block;height:100%;background:var(--brand)}.zp-bar i.warn{background:#d99a00}.zp-bar i.bad{background:var(--err,#b3261e)}",
   ".zp-in{display:flex;flex-wrap:wrap;gap:10px;align-items:end}",
   ".zp-in label{display:grid;gap:4px;font-size:.85rem;font-weight:600}",
-  ".zp-in input{min-height:40px;font-size:16px;max-width:220px}"
+  ".zp-in input{min-height:40px;font-size:16px;max-width:220px}",
+  ".zp-st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.76rem;font-weight:700;background:var(--soft,#eef2f6);color:var(--ink)}",
+  ".zp-st.good{background:#dff1e7;color:#14593a}.zp-st.warn{background:#fff1cc;color:#6b4d00}.zp-st.bad{background:#fbe1df;color:#8c1d16}",
+  ".zp-t tr.zp-cur td{background:var(--soft,#eef2f6)}",
+  ".zp-h3{margin:14px 0 6px;font-size:.95rem}",
+  ".zp-ls{list-style:none;margin:0;padding:0;font-size:.86rem}",
+  ".zp-ls li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}",
+  ".zp-rf{margin-top:12px}.zp-rf .btn{min-height:40px}",
+  ".zp-dry{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 12px;margin-bottom:12px;border:1px dashed var(--line);border-radius:8px;font-size:.9rem}",
+  ".zp-dry.on{border-color:#d99a00;background:#fff8e1}.zp-dry input{width:18px;height:18px;vertical-align:-3px}"
 ].join("\n");
 function zpStyle() { if (document.getElementById("zp-css")) return; var s = document.createElement("style"); s.id = "zp-css"; s.textContent = ZP_CSS; document.head.appendChild(s); }
 var ZP_COL = ["#0d5fb3", "#020f22", "#c9b400", "#5fa3e6", "#8a8370", "#07264a", "#9fc2ea", "#dfd9c8", "#3d6ea8", "#b5ad94", "#6e6a5c"];
@@ -7846,10 +7855,10 @@ function ZpSales() {
   function pick(v) { st[1](v); try { localStorage.setItem("zp_sales_view", v); } catch (e) {} }
   var nav = zsH("div", { className: "zp-sw noprint" },
     zsH("nav", { className: "dx-subnav", "aria-label": "Sales sections" },
-      [["deals", "Deals"], ["plan", "2027 Plan"]].map(function (x) {
+      [["deals", "Deals"], ["plan", "2027 Plan"], ["track", "Plan tracker"]].map(function (x) {
         return zsH("button", { key: x[0], type: "button", className: view === x[0] ? "active" : "", "aria-current": view === x[0] ? "page" : void 0, onClick: function () { pick(x[0]); }, "data-testid": "zp-tab-" + x[0] }, x[1]);
       })));
-  return zsH(la.Fragment, null, nav, view === "plan" ? zsH(ZpPlan, null) : zsH(WM, null));
+  return zsH(la.Fragment, null, nav, view === "plan" ? zsH(ZpPlan, null) : view === "track" ? zsH(ZpTrack, null) : zsH(WM, null));
 }
 
 function zpUseActuals(ws, year) {
@@ -8048,6 +8057,309 @@ function ZpPlanBody(props) {
       zsH("label", null, "Alert me when cash would go under (EGP)", zsH("input", { type: "number", inputMode: "numeric", value: floor, onChange: function (e) { var v = Number(e.target.value) || 0; fl[1](v); try { localStorage.setItem("zp_cash_floor", String(v)); } catch (er) {} } })),
       zsH("span", { className: "hint" }, "About one month of fixed costs is " + zpK(P.buffer) + "."))),
     zsH("p", { className: "hint" }, "Revenue in the plan is value won. Management figures, not a tax filing.")
+  );
+}
+
+/* ===== Plan tracker (Director only). Targets come from plan_docs (plan2027); everything else is read live from Z Cloud.
+   zpTrackCalc is pure (plan + rows in, figures out) so plan amendments flow through by reseeding plan_docs only. ===== */
+var ZP_PROB = { Lead: 10, Contacted: 25, Proposal: 50, Negotiation: 75, "In Progress": 90, Won: 100, Lost: 0 };
+var ZP_STAGES = ["Lead", "Contacted", "Proposal", "Negotiation", "In Progress"];
+var ZP_UNTRACKED = { rent: 1, software: 1, dirpay: 1, comm: 1, marketing: 1 };
+var ZP_EXPCAT = { "Printing and Production": "direct", "Project Materials": "direct", "Transportation": "transport", "Office Supplies": "utilities", "Food and Beverages": "utilities" };
+var ZP_SRC = { direct: "Supplier orders, transactions, project expenses", salaries: "Payroll and bonuses in HR", transport: "Staff expenses: transportation", utilities: "Staff expenses: office supplies, food", other: "Staff expenses: other" };
+function zp12() { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }
+function zpMon(d, y) { if (!d) return -1; var s = String(d); if (+s.slice(0, 4) !== y) return -1; var m = +s.slice(5, 7) - 1; return m >= 0 && m < 12 ? m : -1; }
+function zpPct(a, b) { return b > 0 ? a / b * 100 : null; }
+function zpTone(p, w) { return p == null ? "" : p >= 100 ? "good" : p >= (w || 90) ? "warn" : "bad"; }
+function zpIso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function zpSellerRx(P) {
+  var cfg = (P.tracker && P.tracker.sellers) || [];
+  return P.sellers.map(function (s, i) {
+    var m = cfg[i] && cfg[i].match != null ? cfg[i].match : (/^(account|bd)\b/i.test(s[0]) ? "" : s[0].split(/[\s(]/)[0]);
+    try { return m ? new RegExp(m, "i") : null; } catch (e) { return null; }
+  });
+}
+
+function zpTrackCalc(P, D, o) {
+  var Y = o.year, now = o.now, MN = P.months, cy = now.getFullYear(), cm = now.getMonth(), today = zpIso(now);
+  var L = cy < Y ? -1 : cy > Y ? 11 : cm;
+  var frac = cy === Y ? now.getDate() / new Date(Y, cm + 1, 0).getDate() : 1;
+  var tgt = P.rev.map(function (v, i) { return i < L ? v : i === L ? v * frac : 0; });
+  var R = { Y: Y, L: L, frac: frac, MN: MN, tgt: tgt, alerts: [] };
+  var alert = function (tone, head, body) { R.alerts.push({ tone: tone, head: head, body: body || "" }); };
+
+  // ---- sales: won by month and by seller, open pipeline ----
+  var rx = zpSellerRx(P), won = zp12(), bySeller = P.sellers.map(function () { return zp12(); }), pipeSeller = P.sellers.map(function () { return 0; });
+  var other = {}, otherPipe = {}, open = [], wonDeals = [], stage = {};
+  ZP_STAGES.forEach(function (s) { stage[s] = { n: 0, v: 0, w: 0 }; });
+  var who = function (owner) { for (var i = 0; i < rx.length; i++) if (rx[i] && rx[i].test(owner || "")) return i; return -1; };
+  (D.deals || []).forEach(function (d) {
+    var v = Number(d.value) || 0, k = who(d.owner), nm = (d.owner || "").trim() || "No owner";
+    if (d.stage === "Won") {
+      var m = zpMon(d.close_date, Y); if (m < 0) return;
+      won[m] += v; wonDeals.push(d);
+      if (k >= 0) bySeller[k][m] += v; else { other[nm] = other[nm] || zp12(); other[nm][m] += v; }
+    } else if (d.stage !== "Lost") {
+      var w = v * (ZP_PROB[d.stage] != null ? ZP_PROB[d.stage] : 10) / 100;
+      var od = !!d.close_date && d.close_date < today, cyr = d.close_date ? +String(d.close_date).slice(0, 4) : null;
+      var inYear = cyr === Y || (od && Y >= cy) || (!d.close_date && Y >= cy);
+      // an overdue or undated deal is counted in the coming month
+      var mo = !inYear ? -1 : od || !d.close_date ? (Y === cy ? cm : 0) : zpMon(d.close_date, Y);
+      open.push({ d: d, v: v, w: w, od: od, inYear: inYear, m: mo });
+      var sg = stage[d.stage] || (stage[d.stage] = { n: 0, v: 0, w: 0 }); sg.n++; sg.v += v; sg.w += w;
+      if (inYear) { if (k >= 0) pipeSeller[k] += w; else otherPipe[nm] = (otherPipe[nm] || 0) + w; }
+    }
+  });
+  R.won = won; R.stage = stage; R.open = open;
+  var ms = []; for (var i = 0; i <= L; i++) ms.push(i);
+  R.ytdWon = zpSum(ms.map(function (i) { return won[i]; }));
+  R.ytdTgt = zpSum(tgt); R.ytdPct = zpPct(R.ytdWon, R.ytdTgt);
+  R.target = P.target || zpSum(P.rev); R.stretch = P.stretch || 0;
+  R.pipeW = zpSum(open.filter(function (x) { return x.inYear; }).map(function (x) { return x.w; }));
+  R.pipeV = zpSum(open.map(function (x) { return x.v; }));
+  R.wonLater = zpSum(won.slice(L + 1));
+  R.forecast = R.ytdWon + R.wonLater + R.pipeW;
+  R.left = Math.max(0, 11 - L) + (L >= 0 && L < 11 ? 1 - frac : 0);
+  R.needPerMonth = R.left > 0 ? Math.max(0, R.target - R.ytdWon - R.wonLater) / Math.max(1, Math.round(R.left)) : 0;
+  // pipeline cover for the next three months
+  var n3 = []; for (var j = L + 1; j <= Math.min(11, L + 3); j++) n3.push(j);
+  R.next3 = n3; R.next3Tgt = zpSum(n3.map(function (j2) { return P.rev[j2]; }));
+  R.next3Pipe = zpSum(open.filter(function (x) { return x.inYear && (n3.indexOf(x.m) >= 0 || (x.m <= L && x.m >= 0)); }).map(function (x) { return x.w; }));
+  R.cover = R.next3Tgt > 0 ? R.next3Pipe / R.next3Tgt : null;
+  R.sellers = P.sellers.map(function (s, k) {
+    var tt = zpSum(ms.map(function (i) { return s[1][i] * (i === L ? frac : 1); })), ww = zpSum(ms.map(function (i) { return bySeller[k][i]; }));
+    return { name: s[0], tgt: tt, won: ww, pct: zpPct(ww, tt), year: zpSum(s[1]), pipe: pipeSeller[k], matched: !!rx[k], wonAll: zpSum(bySeller[k]) };
+  });
+  R.others = Object.keys(other).concat(Object.keys(otherPipe).filter(function (n) { return !other[n]; })).map(function (n) {
+    return { name: n, won: other[n] ? zpSum(ms.map(function (i) { return other[n][i]; })) : 0, pipe: otherPipe[n] || 0 };
+  });
+
+  // ---- costs by plan category ----
+  var act = {}; P.costs.forEach(function (c) { act[c[0]] = ZP_UNTRACKED[c[0]] ? null : zp12(); });
+  var addC = function (k, m, v) { if (m < 0) return; if (!act[k]) k = act.other ? "other" : "direct"; act[k][m] += Number(v) || 0; };
+  (D.vo || []).forEach(function (r) { if (r.canceled_at || /cancel|reject|draft/i.test(r.status || "")) return; addC("direct", zpMon(r.order_date, Y), r.subtotal); });
+  (D.tx || []).forEach(function (r) { if (r.cancelled) return; addC("direct", zpMon(r.work_date, Y), r.original_amount); });
+  (D.exp || []).forEach(function (r) { if (r.approval_status !== "approved") return; addC(ZP_EXPCAT[r.category] || "other", zpMon(r.expense_date, Y), r.amount); });
+  var paidAmt = function (r) { return r.status === "paid" && Number(r.paid_amount) ? Number(r.paid_amount) : Number(r.approved_amount) || Number(r.proposed_amount) || 0; };
+  (D.sal || []).forEach(function (r) { if (r.status !== "approved" && r.status !== "paid") return; addC("salaries", zpMon(r.period, Y), paidAmt(r)); });
+  (D.bon || []).forEach(function (r) { if (r.status !== "approved" && r.status !== "paid") return; addC("salaries", zpMon(r.period || r.paid_at, Y), paidAmt(r)); });
+  R.cost = act;
+  R.direct = act.direct || zp12();
+  R.budget = P.costs.map(function (c) {
+    var pl = zpSum(ms.map(function (i) { return c[3][i] * (i === L ? frac : 1); })), a = act[c[0]];
+    var av = a ? zpSum(ms.map(function (i) { return a[i]; })) : null;
+    return { key: c[0], name: c[1], acct: c[2], plan: pl, act: av, pct: av == null ? null : zpPct(av, pl), year: zpSum(c[3]), src: ZP_SRC[c[0]] || "Not recorded in Z Cloud (kept in Z Fin)" };
+  });
+  R.ytdDirect = zpSum(ms.map(function (i) { return R.direct[i]; }));
+  R.gpPct = R.ytdWon > 0 ? (R.ytdWon - R.ytdDirect) / R.ytdWon * 100 : null;
+  R.planGpPct = (1 - P.directPct) * 100;
+
+  // ---- cash paid out (dated payments) vs the plan's cash out for what Z Cloud records ----
+  var out = zp12(), addO = function (d, v) { var m = zpMon(d, Y); if (m >= 0) out[m] += Number(v) || 0; };
+  (D.txp || []).forEach(function (r) { addO(r.payment_date, r.amount); });
+  (D.vop || []).forEach(function (r) { addO(r.paid_on, r.amount); });
+  (D.expp || []).forEach(function (r) { addO(r.paid_on, r.amount); });
+  (D.sal || []).forEach(function (r) { if (r.status === "paid") addO(r.paid_at, r.paid_amount); });
+  (D.bon || []).forEach(function (r) { if (r.status === "paid") addO(r.paid_at, r.paid_amount); });
+  R.out = out;
+  R.outPlan = P.cout.map(function (v, m) { return Math.max(0, v - zpSum(P.costs.filter(function (c) { return ZP_UNTRACKED[c[0]]; }).map(function (c) { return c[3][m]; }))); });
+  R.ytdOut = zpSum(ms.map(function (i) { return out[i]; }));
+  R.ytdOutPlan = zpSum(ms.map(function (i) { return R.outPlan[i] * (i === L ? frac : 1); }));
+
+  // ---- collections: invoice status of deals won this year ----
+  var inv = {}; (D.inv || []).forEach(function (f) { (inv[f.deal_id] = inv[f.deal_id] || []).push(f); });
+  var col = { paid: { n: 0, v: 0 }, due: { n: 0, v: 0 }, none: { n: 0, v: 0 } }, dueList = [], noneList = [];
+  wonDeals.forEach(function (d) {
+    var fs = inv[d.id] || [], v = Number(d.value) || 0;
+    if (fs.some(function (f) { return f.status === "paid"; })) { col.paid.n++; col.paid.v += v; }
+    else if (fs.length) { var first = fs.map(function (f) { return f.created_at; }).sort()[0]; var age = Math.floor((now - new Date(first)) / 864e5); col.due.n++; col.due.v += v; dueList.push({ name: d.name, v: v, age: age, status: fs[0].status }); }
+    else { col.none.n++; col.none.v += v; noneList.push({ name: d.name, v: v, date: d.close_date }); }
+  });
+  R.col = col; R.dueList = dueList.sort(function (a, b) { return b.age - a.age; }); R.noneList = noneList.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+  var dq = {}; (D.deals || []).forEach(function (d) { if (d.quotation_id) dq[d.quotation_id] = 1; });
+  R.quotes = (D.quotes || []).filter(function (q) { return !dq[q.id] && !/accept|declin|reject|lost|cancel/i.test(q.status || ""); });
+  R.opps = (D.opps || []).filter(function (x) { return !x.archived && x.stage !== "Won" && x.stage !== "Lost"; });
+
+  // ---- alerts ----
+  var K = zpK;
+  if (L < 0) alert("", "Tracking starts on 1 Jan " + Y + ".", "Nothing is due yet. The first month's target is " + K(P.rev[0]) + ".");
+  else {
+    var t = zpTone(R.ytdPct);
+    alert(t, (t === "good" ? "On track: " : t === "warn" ? "Slightly behind: " : "Behind: ") + Math.round(R.ytdPct || 0) + "% of the target to date (" + K(R.ytdWon) + " of " + K(R.ytdTgt) + ").",
+      R.ytdWon < R.ytdTgt ? "To still reach " + zpM(R.target) + ", the rest of the year needs about " + K(R.needPerMonth) + " a month." : "Keep the pipeline full for the months ahead.");
+    if (L > 0 || (cy > Y)) {
+      var lm = cy > Y ? 11 : L - 1, lp = zpPct(won[lm], P.rev[lm]);
+      if (lp != null && lp < 90) alert(lp < 70 ? "bad" : "warn", MN[lm] + " closed at " + Math.round(lp) + "% of its target (" + K(won[lm]) + " of " + K(P.rev[lm]) + ").", won[lm] < P.breakeven ? "That is under break-even (" + K(P.breakeven) + "), so the month did not cover its fixed costs." : "");
+    }
+    var unnamed = R.sellers.filter(function (s) { return !s.matched && s.tgt > 0; });
+    if (unnamed.length) alert("warn", unnamed.map(function (s) { return s.name; }).join(" and ") + (unnamed.length > 1 ? " have" : " has") + " a target running but no name in the plan yet.", "Once hired, add their name to the plan so deals they own count for them. Until then their deals show under \"Deal owner not in the plan\".");
+    R.sellers.forEach(function (s) { if (s.matched && s.tgt > 0 && s.pct != null && s.pct < 80) alert(s.pct < 50 ? "bad" : "warn", s.name + " is at " + Math.round(s.pct) + "% of target to date.", "Won " + K(s.won) + " of " + K(s.tgt) + ". Weighted open pipeline " + K(s.pipe) + "."); });
+    if (R.gpPct != null && R.gpPct < R.planGpPct - 5) alert("warn", "Gross margin is " + Math.round(R.gpPct) + "% against " + Math.round(R.planGpPct) + "% in the plan.", "Project costs are running high. Recheck supplier prices and the margin on new quotations.");
+    R.budget.forEach(function (b) { if (b.pct != null && b.pct > 110 && b.act > 20000) alert("warn", b.name + " is at " + Math.round(b.pct) + "% of its budget to date.", K(b.act) + " against " + K(b.plan) + " planned."); });
+  }
+  if (R.forecast < R.target && L < 11) alert(R.forecast < R.target * 0.8 ? "bad" : "warn", "Year-end forecast " + zpM(R.forecast) + " is under the " + zpM(R.target) + " target.", "Forecast = won so far plus the weighted open pipeline. Add " + K(R.target - R.forecast) + " of weighted pipeline to close the gap.");
+  else if (R.forecast >= R.target) alert("good", "Year-end forecast " + zpM(R.forecast) + " reaches the " + zpM(R.target) + " target" + (R.stretch && R.forecast >= R.stretch ? " and the stretch." : "."), R.stretch && R.forecast < R.stretch ? zpM(R.stretch - R.forecast) + " more reaches the " + zpM(R.stretch) + " stretch." : "");
+  if (R.cover != null && R.next3.length) alert(R.cover >= 1.5 ? "good" : R.cover >= 1 ? "warn" : "bad", "Pipeline covers " + R.cover.toFixed(1) + "× the next " + R.next3.length + " months' target.", "Weighted pipeline " + K(R.next3Pipe) + " against " + K(R.next3Tgt) + " (" + R.next3.map(function (j3) { return MN[j3]; }).join(", ") + "). Aim for 1.5× or more.");
+  var od2 = open.filter(function (x) { return x.od; });
+  if (od2.length) alert("warn", od2.length + " open deal" + (od2.length > 1 ? "s are" : " is") + " past the close date (" + K(zpSum(od2.map(function (x) { return x.v; }))) + ").", "Mark them Won or Lost, or move the close date, so the forecast stays right.");
+  var oldDue = dueList.filter(function (x) { return x.age > 45; });
+  if (oldDue.length) alert("warn", oldDue.length + " invoice" + (oldDue.length > 1 ? "s were" : " was") + " sent more than 45 days ago and not marked paid (" + K(zpSum(oldDue.map(function (x) { return x.v; }))) + ").", "Follow up with the clients, or mark the invoices paid in Deals if the money came in.");
+  if (col.none.n) alert("warn", col.none.n + " won deal" + (col.none.n > 1 ? "s have" : " has") + " no invoice uploaded (" + K(col.none.v) + ").", "Upload the invoice on the deal so collections can be followed.");
+  return R;
+}
+
+function zpUsePlanDoc(ws) {
+  var st = la.useState({ loading: true, err: "", P: null }), s = st[0], set = st[1];
+  var load = la.useCallback(function () {
+    set({ loading: true, err: "", P: null });
+    ve.from("plan_docs").select("data").eq("workspace_id", ws).eq("key", "plan2027").maybeSingle().then(function (r) {
+      if (r.error) throw r.error;
+      if (!r.data || !r.data.data) throw new Error("The 2027 plan figures are not loaded yet.");
+      set({ loading: false, err: "", P: r.data.data });
+    }).catch(function (e) { set({ loading: false, err: (e && e.message) || String(e), P: null }); });
+  }, [ws]);
+  la.useEffect(function () { load(); }, [load]);
+  return Object.assign({}, s, { reload: load });
+}
+
+var ZP_TQ = {
+  deals: ["Deals", function (ws) { return ve.from("sales_deals").select("id,name,value,stage,close_date,owner,quotation_id").eq("workspace_id", ws); }],
+  inv: ["Deal invoices", function (ws) { return ve.from("sales_invoice_files").select("deal_id,status,created_at").eq("workspace_id", ws); }],
+  opps: ["CRM opportunities", function (ws) { return ve.from("crm_opps").select("name,stage,value,deadline,archived").eq("workspace_id", ws); }],
+  quotes: ["Quotations", function (ws) { return ve.from("quotations").select("id,sn,client_name,company,project,total,status,issue_date").eq("workspace_id", ws); }],
+  vo: ["Supplier orders", function (ws, y0, y1) { return ve.from("vendor_orders").select("subtotal,order_date,status,canceled_at").eq("workspace_id", ws).gte("order_date", y0).lte("order_date", y1); }],
+  tx: ["Transactions", function (ws, y0, y1) { return ve.from("transactions").select("original_amount,work_date,cancelled").eq("workspace_id", ws).gte("work_date", y0).lte("work_date", y1); }],
+  exp: ["Staff expenses", function (ws, y0, y1) { return ve.from("expenses").select("amount,expense_date,category,approval_status").eq("workspace_id", ws).gte("expense_date", y0).lte("expense_date", y1); }],
+  sal: ["Payroll", function (ws) { return ve.from("hr_salary_records").select("period,status,approved_amount,proposed_amount,paid_amount,paid_at").eq("workspace_id", ws); }],
+  bon: ["Bonuses", function (ws) { return ve.from("hr_bonuses").select("period,status,approved_amount,proposed_amount,paid_amount,paid_at").eq("workspace_id", ws); }],
+  txp: ["Transaction payments", function (ws, y0, y1) { return ve.from("transaction_payments").select("amount,payment_date").eq("workspace_id", ws).gte("payment_date", y0).lte("payment_date", y1); }],
+  vop: ["Supplier payments", function (ws, y0, y1) { return ve.from("vendor_order_payments").select("amount,paid_on").eq("workspace_id", ws).gte("paid_on", y0).lte("paid_on", y1); }],
+  expp: ["Expense payments", function (ws, y0, y1) { return ve.from("expense_payments").select("amount,paid_on").eq("workspace_id", ws).gte("paid_on", y0).lte("paid_on", y1); }]
+};
+function zpUseTrackData(ws, year) {
+  var st = la.useState({ loading: true, D: null, missing: [], at: null }), s = st[0], set = st[1];
+  var load = la.useCallback(function () {
+    set(function (x) { return Object.assign({}, x, { loading: true }); });
+    var y0 = year + "-01-01", y1 = year + "-12-31", keys = Object.keys(ZP_TQ);
+    Promise.all(keys.map(function (k) {
+      try { return Promise.resolve(ZP_TQ[k][1](ws, y0, y1)).then(function (r) { return r && r.error ? { err: r.error } : { data: (r && r.data) || [] }; }, function (e) { return { err: e }; }); }
+      catch (e) { return Promise.resolve({ err: e }); }
+    })).then(function (rs) {
+      var D = {}, miss = [];
+      rs.forEach(function (r, i) { if (r.err) miss.push(ZP_TQ[keys[i]][0]); D[keys[i]] = r.data || []; });
+      set({ loading: false, D: D, missing: miss, at: new Date() });
+    });
+  }, [ws, year]);
+  la.useEffect(function () {
+    load();
+    var t = setInterval(load, 300000), vis = function () { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", vis);
+    return function () { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, [load]);
+  return Object.assign({}, s, { reload: load });
+}
+
+function ZpTrack() {
+  var auth = ba(), ws = auth.membership.workspace_id, pd = zpUsePlanDoc(ws);
+  if (auth.isDirector !== true) return null;
+  if (pd.loading) return zsH("main", { className: "content" }, zsH(Jn, { label: "Loading the plan tracker…" }));
+  if (!pd.P) return zsH("main", { className: "content dx-page" }, zsH(Jo, { title: "Plan tracker" }), zsH(Kn, { message: pd.err, onRetry: pd.reload }));
+  return zsH(ZpTrackBody, { P: pd.P, ws: ws });
+}
+
+function zpStatus(tone, txt) { return zsH("span", { className: "zp-st " + (tone || "") }, txt); }
+function ZpTrackBody(props) {
+  var P = props.P, ws = props.ws, MN = P.months, now = new Date();
+  var dr = la.useState(function () { try { return localStorage.getItem("zp_track_dry") === "1"; } catch (e) { return false; } });
+  var canDry = now.getFullYear() < P.year, dry = canDry && dr[0];
+  var Y = dry ? now.getFullYear() : P.year;
+  var T = zpUseTrackData(ws, Y);
+  if (!T.D) return zsH("main", { className: "content" }, zsH(Jn, { label: "Reading Z Cloud…" }));
+  var R = zpTrackCalc(P, T.D, { year: Y, now: now }), L = R.L, K = zpK;
+  var setDry = function (v) { dr[1](v); try { localStorage.setItem("zp_track_dry", v ? "1" : "0"); } catch (e) {} };
+  var tone = L < 0 ? "" : zpTone(R.ytdPct);
+  var head = L < 0 ? "Tracking starts 1 Jan " + P.year + ". Target " + zpM(R.target) + ", stretch " + zpM(R.stretch) + "."
+    : (tone === "good" ? "On track" : tone === "warn" ? "Slightly behind" : "Behind") + ": " + Math.round(R.ytdPct || 0) + "% of the target to " + MN[L] + (L === now.getMonth() && Y === now.getFullYear() ? " " + now.getDate() : "");
+  var bar = function (p, t2) { return zsH("div", null, zsH("div", { className: "zp-bar" }, zsH("i", { className: t2 === "good" ? "" : t2, style: { width: Math.min(100, Math.max(0, p || 0)) + "%" } })), zsH("span", { className: "hint" }, p == null ? "—" : Math.round(p) + "%")); };
+
+  // monthly table
+  var cumT = 0, cumW = 0;
+  var mRows = MN.map(function (mn, m) {
+    var has = m <= L; cumT += P.rev[m]; if (has) cumW += R.won[m];
+    var p = has ? zpPct(R.won[m], m === L ? R.tgt[m] : P.rev[m]) : null, gp = has && R.won[m] > 0 ? (R.won[m] - R.direct[m]) / R.won[m] * 100 : null;
+    var st = !has ? "" : m === L && Y === now.getFullYear() ? "Running" : p >= 100 ? "Hit" : p >= 90 ? "Close" : "Missed";
+    return zsH("tr", { key: mn, className: m === L ? "zp-cur" : "" }, zsH("td", null, mn), zsH("td", null, K(P.rev[m])), zsH("td", null, has ? K(R.won[m]) : "—"),
+      zsH("td", null, has ? bar(p, zpTone(p)) : ""), zsH("td", null, K(cumT)), zsH("td", null, has ? K(cumW) : "—"),
+      zsH("td", null, has ? K(R.direct[m]) : "—"), zsH("td", { className: gp != null && gp < R.planGpPct - 5 ? "neg" : "" }, gp == null ? "—" : Math.round(gp) + "%"),
+      zsH("td", null, has ? K(R.out[m]) : "—"), zsH("td", null, K(R.outPlan[m])),
+      zsH("td", null, st ? zpStatus(st === "Hit" ? "good" : st === "Close" ? "warn" : st === "Missed" ? "bad" : "", st) : ""));
+  });
+  var sRows = R.sellers.map(function (s) {
+    var t2 = s.tgt > 0 ? zpTone(s.pct, 80) : "";
+    return zsH("tr", { key: s.name }, zsH("td", null, s.name, s.matched ? null : zsH("span", { className: "hint" }, zsH("br"), "Deals count here once the owner's name is set in the plan")),
+      zsH("td", null, L < 0 ? "—" : K(s.tgt)), zsH("td", null, L < 0 ? "—" : K(s.won)), zsH("td", null, s.tgt > 0 ? bar(s.pct, t2) : zsH("span", { className: "hint" }, s.year && L >= 0 ? "Not started" : "—")),
+      zsH("td", null, K(s.year)), zsH("td", null, K(s.pipe)), zsH("td", null, s.tgt > 0 ? zpStatus(t2, t2 === "good" ? "On track" : t2 === "warn" ? "Watch" : "Behind") : ""));
+  }).concat(R.others.map(function (o2) {
+    return zsH("tr", { key: "o" + o2.name }, zsH("td", null, o2.name, zsH("span", { className: "hint" }, zsH("br"), "Deal owner not in the plan")), zsH("td", null, "—"), zsH("td", null, K(o2.won)), zsH("td", null, ""), zsH("td", null, "—"), zsH("td", null, K(o2.pipe)), zsH("td", null, ""));
+  }));
+  var stRows = ZP_STAGES.concat(Object.keys(R.stage).filter(function (x) { return ZP_STAGES.indexOf(x) < 0; })).map(function (sn) {
+    var g = R.stage[sn] || { n: 0, v: 0, w: 0 };
+    return zsH("tr", { key: sn }, zsH("td", null, sn), zsH("td", null, g.n), zsH("td", null, K(g.v)), zsH("td", null, (ZP_PROB[sn] != null ? ZP_PROB[sn] : 10) + "%"), zsH("td", null, K(g.w)));
+  });
+  var od = R.open.filter(function (x) { return x.od; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 8);
+  var soon = R.open.filter(function (x) { return !x.od && x.d.close_date && (new Date(x.d.close_date) - now) / 864e5 <= 60; }).sort(function (a, b) { return String(a.d.close_date).localeCompare(String(b.d.close_date)); }).slice(0, 8);
+  var dealLi = function (x, i) { return zsH("li", { key: i }, zsH("span", null, x.d.name, zsH("span", { className: "hint" }, " · " + (x.d.owner || "No owner") + " · " + x.d.stage + " · " + (x.d.close_date || "no date"))), zsH("b", null, K(x.v))); };
+  var bRows = R.budget.map(function (b) {
+    var t2 = b.pct == null ? "" : b.pct > 110 ? "bad" : b.pct > 102 ? "warn" : "good";
+    return zsH("tr", { key: b.key }, zsH("td", null, b.name, zsH("br"), zsH("span", { className: "hint" }, b.src)), zsH("td", null, L < 0 ? "—" : K(b.plan)), zsH("td", null, b.act == null ? "—" : K(b.act)),
+      zsH("td", null, b.act == null || L < 0 ? zsH("span", { className: "hint" }, b.act == null ? "In Z Fin" : "—") : zsH("div", null, zsH("div", { className: "zp-bar" }, zsH("i", { className: t2 === "good" ? "" : t2, style: { width: Math.min(100, b.pct || 0) + "%" } })), zsH("span", { className: "hint" }, Math.round(b.pct || 0) + "%"))),
+      zsH("td", null, K(b.year)));
+  });
+  var tiles = [
+    ["Won to date", L < 0 ? "—" : zpM(R.ytdWon), L < 0 ? "Starts 1 Jan " + P.year : "Target " + zpM(R.ytdTgt) + (R.ytdPct != null ? " · " + Math.round(R.ytdPct) + "%" : "")],
+    ["Year-end forecast", zpM(R.forecast), "Won + weighted pipeline · target " + zpM(R.target)],
+    ["Still to win", zpM(Math.max(0, R.target - R.ytdWon - R.wonLater)), R.left > 0 ? "About " + K(R.needPerMonth) + " a month" : "Year closed"],
+    ["Gross margin", R.gpPct == null ? "—" : Math.round(R.gpPct) + "%", "Plan " + Math.round(R.planGpPct) + "%"],
+    ["Pipeline cover", R.cover == null ? "—" : R.cover.toFixed(1) + "×", "Next " + R.next3.length + " months' target " + K(R.next3Tgt)],
+    ["Paid out to date", L < 0 ? "—" : K(R.ytdOut), L < 0 ? "Payments recorded in Z Cloud" : "Plan " + K(R.ytdOutPlan) + " for what Z Cloud records"]
+  ];
+  var upd = T.at ? T.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+  return zsH("main", { className: "content dx-page", "data-testid": "zp-track" },
+    zsH(Jo, { title: P.year + " Plan tracker" }, zsH(bt, { tone: "info" }, "Director only")),
+    canDry ? zsH("div", { className: "zp-dry" + (dry ? " on" : "") },
+      zsH("label", null, zsH("input", { type: "checkbox", checked: dry, onChange: function (e) { setDry(e.target.checked); }, "data-testid": "zp-dry" }), " Dry run: check the tracker with " + now.getFullYear() + " figures against the " + P.year + " targets"),
+      dry ? zsH("span", { className: "hint" }, "Figures below are " + now.getFullYear() + " results compared with " + P.year + " targets, only to test the tracker.") : null) : null,
+    zsH("section", { className: "zp-hero" },
+      zsH("h2", null, head),
+      zsH("p", null, "Updates by itself from Deals, Quotations, CRM, Supplier orders, Transactions, Expenses and HR in Z Cloud. Targets from the " + P.year + " plan (" + (P.built || "") + "). " + (upd ? "Read at " + upd + ". " : "")),
+      zsH("div", { className: "zp-kp" }, tiles.map(function (x) { return zsH("div", { key: x[0] }, zsH("small", null, x[0]), zsH("b", null, x[1]), zsH("span", null, x[2])); })),
+      zsH("div", { className: "zp-rf" }, zsH("button", { type: "button", className: "btn", onClick: T.reload, disabled: T.loading, "data-testid": "zp-refresh" }, T.loading ? "Reading…" : "Refresh now"))),
+    T.missing.length ? zsH(Kn, { message: "Could not read: " + T.missing.join(", ") + ". Those figures show as zero.", onRetry: T.reload }) : null,
+    zsH(pt, { title: "What needs attention" }, zsH("ul", { className: "zp-adv", "data-testid": "zp-alerts" }, R.alerts.map(function (a, i) { return zsH("li", { key: i, className: a.tone }, zsH("b", null, a.head), a.body); }))),
+    zsH(pt, { title: "Month by month" }, zsH("p", { className: "hint" }, "Won = deals marked Won, by close date. Project costs = supplier orders, transactions and project expenses. Paid out = dated payments recorded in Z Cloud; the plan column leaves out rent, software, director pay, commissions and paid media, which are paid outside Z Cloud. The current month's target counts to today."),
+      zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" },
+        zsH("thead", null, zsH("tr", null, ["Month", "Target", "Won", "% of target", "Cum. target", "Cum. won", "Project costs", "Gross margin", "Paid out", "Plan paid out", "Status"].map(function (h) { return zsH("th", { key: h }, h); }))),
+        zsH("tbody", null, mRows, zsH("tr", { className: "tot" }, zsH("td", null, "Year"), zsH("td", null, K(zpSum(P.rev))), zsH("td", null, K(zpSum(R.won))), zsH("td", null, ""), zsH("td", null, ""), zsH("td", null, ""), zsH("td", null, K(zpSum(R.direct))), zsH("td", null, ""), zsH("td", null, K(zpSum(R.out))), zsH("td", null, K(zpSum(R.outPlan))), zsH("td", null, "")))))),
+    zsH(pt, { title: "By person" }, zsH("p", { className: "hint" }, "Matched by the Owner field on each deal. Pipeline is weighted by stage and counts deals closing in " + Y + "."),
+      zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" },
+        zsH("thead", null, zsH("tr", null, ["Person", "Target to date", "Won to date", "Progress", "Full-year target", "Weighted pipeline", "Status"].map(function (h) { return zsH("th", { key: h }, h); }))),
+        zsH("tbody", null, sRows)))),
+    zsH("div", { className: "zp-g2" },
+      zsH(pt, { title: "Pipeline" }, zsH("p", { className: "hint" }, "Open deals in the Deals tab. Open value " + K(R.pipeV) + ", weighted " + K(R.pipeW) + " for " + Y + "."),
+        zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" }, zsH("thead", null, zsH("tr", null, ["Stage", "Deals", "Value", "Chance", "Weighted"].map(function (h) { return zsH("th", { key: h }, h); }))), zsH("tbody", null, stRows))),
+        od.length ? zsH(la.Fragment, null, zsH("h3", { className: "zp-h3" }, "Past the close date"), zsH("ul", { className: "zp-ls" }, od.map(dealLi))) : null,
+        soon.length ? zsH(la.Fragment, null, zsH("h3", { className: "zp-h3" }, "Closing in the next 60 days"), zsH("ul", { className: "zp-ls" }, soon.map(dealLi))) : null,
+        zsH("p", { className: "hint" }, "Also open: " + R.opps.length + " CRM opportunit" + (R.opps.length === 1 ? "y" : "ies") + " (" + K(zpSum(R.opps.map(function (x) { return Number(x.value) || 0; }))) + ") and " + R.quotes.length + " quotation" + (R.quotes.length === 1 ? "" : "s") + " waiting for an answer (" + K(zpSum(R.quotes.map(function (x) { return Number(x.total) || 0; }))) + "). These are not in the forecast, so log a deal for each to count it.")),
+      zsH(pt, { title: "Collections" }, zsH("p", { className: "hint" }, "Invoice status of deals won in " + Y + ", from the invoices uploaded on each deal."),
+        zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" }, zsH("thead", null, zsH("tr", null, ["", "Deals", "Value"].map(function (h, i) { return zsH("th", { key: i }, h); }))),
+          zsH("tbody", null, [["Invoice paid", R.col.paid], ["Invoice sent or pending", R.col.due], ["No invoice uploaded", R.col.none]].map(function (x) { return zsH("tr", { key: x[0] }, zsH("td", null, x[0]), zsH("td", null, x[1].n), zsH("td", null, K(x[1].v))); })))),
+        R.dueList.length ? zsH(la.Fragment, null, zsH("h3", { className: "zp-h3" }, "Waiting longest"), zsH("ul", { className: "zp-ls" }, R.dueList.slice(0, 6).map(function (x, i) { return zsH("li", { key: i }, zsH("span", null, x.name, zsH("span", { className: "hint" }, " · " + x.status + " · " + x.age + " days")), zsH("b", null, K(x.v))); }))) : null,
+        zsH("p", { className: "hint" }, "Z Cloud does not record the date and amount of client payments, so cash coming in is not tracked month by month."))),
+    zsH("div", { style: { height: 16 } }),
+    zsH(pt, { title: "Costs against budget, to date" }, zsH("div", { className: "zp-tw" }, zsH("table", { className: "zp-t" },
+      zsH("thead", null, zsH("tr", null, ["Category", L < 0 ? "Plan to date" : "Plan to " + MN[L], "Actual", "Used", "Full year"].map(function (h) { return zsH("th", { key: h }, h); }))),
+      zsH("tbody", null, bRows)))),
+    zsH("p", { className: "hint" }, "Management figures, not a tax filing. Values are as entered in Z Cloud.")
   );
 }
 /*ZPLAN_END*/
