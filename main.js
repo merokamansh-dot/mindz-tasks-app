@@ -7922,7 +7922,7 @@ function ZmdBrief(p) {
   var mine = d.feed.filter(function (c) { return c.actor_id !== p.uid; });
   var night = mine.filter(function (c) { var t = Date.parse(c.created_at); return t >= winFrom && t < winTo; });
   var since = ready ? mine.filter(function (c) { return Date.parse(c.created_at) >= winTo; }) : [];
-  var dueTasks = d.tasks.length, followups = d.crm.length;
+  var dueTasks = d.tasks.length, followups = d.crm.length, todos = d.items.filter(function (i) { return !i.done && i.day <= now.list; }).length;
   var w = p.wx && p.wx.d && p.wx.d.eg, td = w && w.days && w.days[0], tm = w && w.days && w.days[1];
   return ccx_h("section", { id: "zmd-brief", className: "zmd-brief", "aria-labelledby": "zmd-brief-h", "data-testid": "zmd-brief" },
     ccx_h("div", { className: "zmd-bhead" },
@@ -7944,6 +7944,7 @@ function ZmdBrief(p) {
         ccx_h("ul", { className: "zmd-counts" },
           ccx_h("li", null, ccx_h("b", null, meets.length), meets.length === 1 ? " meeting" : " meetings"),
           ccx_h("li", null, ccx_h("b", null, dueTasks), dueTasks === 1 ? " task due" : " tasks due"),
+          ccx_h("li", null, ccx_h("b", null, todos), todos === 1 ? " to-do on my list" : " to-dos on my list"),
           followups ? ccx_h("li", null, ccx_h("b", null, followups), followups === 1 ? " client follow-up" : " client follow-ups") : null),
         timed.length ? ccx_h("ul", { className: "zmd-times" }, timed.slice(0, 4).map(function (r) { return ccx_h("li", { key: r.id }, ccx_h("b", null, zmdT(r.start_time)), ccx_h("span", { dir: "auto" }, r.title)); })) : null)),
     ccx_h("div", { className: "zmd-night", "data-testid": "zmd-night" },
@@ -7973,16 +7974,24 @@ function ZmdFeedRow(p) {
 }
 
 /* ---------- to-do ---------- */
+function zmdItemSort(a, b) {
+  if (a.done !== b.done) return a.done ? 1 : -1;
+  var ta = a.due_time || "99", tb = b.due_time || "99";
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  return a.created_at < b.created_at ? -1 : 1;
+}
 function ZmdTodo(p) {
   var d = p.d, now = p.now, L = now.list, turn = zmdAt(L, ZMD_TODO);
-  var add = la.useState(""), busy = la.useState(false);
-  var items = d.items.filter(function (i) { return !i.done ? i.day <= L : i.day === L || (i.done_at && Date.parse(i.done_at) >= turn); });
+  var add = la.useState(""), busy = la.useState(false), form = la.useState(null);
+  var items = d.items.filter(function (i) { return !i.done ? i.day <= L : i.day === L || (i.done_at && Date.parse(i.done_at) >= turn); }).sort(zmdItemSort);
+  var later = d.items.filter(function (i) { return !i.done && i.day > L; }).sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : zmdItemSort(a, b); });
   var meets = zmdMeetings(d.cal, p.uid, now.date).filter(function (r) { return r.start_time && r.start_date === now.date; });
   var mtitle = {}; d.cal.forEach(function (r) { mtitle[r.id] = r.title; });
   var endL = zmdAt(zcAdd(L, 1), 0);
   var tasks = d.tasks.filter(function (t) { return Date.parse(t.due_at) < endL; });
   var total = items.length + tasks.length + d.crm.length, doneN = items.filter(function (i) { return i.done; }).length;
-  async function create() {
+  async function quick() {
     var t = add[0].trim(); if (!t || busy[0]) return;
     busy[1](true);
     var r = await ve.from("myday_items").insert({ workspace_id: p.ws, kind: "todo", title: t.slice(0, 300), day: L }).select("*").single();
@@ -7990,10 +7999,16 @@ function ZmdTodo(p) {
     if (r.error) { p.toast.push("error", "Could not add it: " + r.error.message); return; }
     add[1](""); p.patch(function (s) { s.items = s.items.concat([r.data]); });
   }
+  function edit(i) { form[1]({ i: i }); }
   return ccx_h("section", { id: "zmd-todo", className: "zmd-card", "aria-labelledby": "zmd-todo-h", "data-testid": "zmd-todo" },
     ccx_h("div", { className: "zmd-chead" },
       ccx_h("div", null, ccx_h("p", { className: "zmd-eyebrow" }, "Daily to-do · مهام النهارده"), ccx_h("h2", { id: "zmd-todo-h" }, "What's left today")),
-      total ? ccx_h("span", { className: "zmd-prog", "aria-label": doneN + " of " + total + " done" }, doneN + "/" + total) : null),
+      ccx_h("div", { className: "zmd-hacts" },
+        total ? ccx_h("span", { className: "zmd-prog", "aria-label": doneN + " of " + total + " done" }, doneN + "/" + total) : null,
+        ccx_h("button", { type: "button", className: "zc-btn zc-btn-y", "data-testid": "zmd-add-todo", onClick: function () { form[1]({ title: add[0].trim() }); } }, "+ Add a to-do"))),
+    ccx_h("form", { className: "zmd-add", onSubmit: function (e) { e.preventDefault(); quick(); } },
+      ccx_h("input", { type: "text", value: add[0], maxLength: 300, dir: "auto", placeholder: "Type a to-do for today and press Enter", "aria-label": "Quick add a to-do for today", onChange: function (e) { add[1](e.target.value); } }),
+      ccx_h("button", { type: "submit", className: "zc-btn", disabled: busy[0] || !add[0].trim() }, "Add")),
     meets.length ? ccx_h("div", { className: "zmd-fixed", "aria-label": "Fixed times today" }, ccx_h("span", { className: "zmd-lab" }, "Plan around"),
       meets.map(function (r) { return ccx_h("span", { key: r.id, className: "zmd-slot" }, zmdT(r.start_time) + (r.end_time ? "–" + zmdT(r.end_time) : ""), ccx_h("em", { dir: "auto" }, r.title)); })) : null,
     ccx_h("ul", { className: "zmd-checks" },
@@ -8008,12 +8023,44 @@ function ZmdTodo(p) {
           ccx_h("button", { type: "button", className: "zmd-ct", onClick: function () { zmdGo("#/crm"); } }, ccx_h("b", { dir: "auto" }, f.next_action || ((f.type || "Follow-up") + " " + (f.code || ""))),
             ccx_h("small", null, "Client follow-up " + (f.code || "") + (f.due_date < L ? " · overdue since " + zcShort(f.due_date) : f.due_time ? " · " + f.due_time : ""))));
       }),
-      items.map(function (i) { return ccx_h(ZmdCheck, { key: i.id, i: i, L: L, mtitle: mtitle, patch: p.patch, toast: p.toast }); })),
-    !total ? ccx_h("p", { className: "zmd-empty" }, d.loading && !d.at ? "Loading…" : "Nothing left for today. Add something below, or enjoy the space.") : null,
-    ccx_h("form", { className: "zmd-add", onSubmit: function (e) { e.preventDefault(); create(); } },
-      ccx_h("input", { type: "text", value: add[0], maxLength: 300, dir: "auto", placeholder: "Add something for today", "aria-label": "Add something for today", onChange: function (e) { add[1](e.target.value); } }),
-      ccx_h("button", { type: "submit", className: "zc-btn zc-btn-y", disabled: busy[0] || !add[0].trim() }, "Add")),
-    ccx_h("p", { className: "zmd-foot" }, "Refreshed at 7:00 AM. Ticked items clear at 7 tomorrow; open ones carry over. Tasks and client follow-ups open in their own tabs."));
+      items.map(function (i) { return ccx_h(ZmdCheck, { key: i.id, i: i, L: L, mtitle: mtitle, patch: p.patch, toast: p.toast, onEdit: edit }); })),
+    !total ? ccx_h("p", { className: "zmd-empty" }, d.loading && !d.at ? "Loading…" : "Nothing on your list for today yet. Type one above, or use + Add a to-do to pick a day and time.") : null,
+    later.length ? ccx_h("details", { className: "zmd-later" }, ccx_h("summary", null, later.length + (later.length === 1 ? " to-do" : " to-dos") + " planned for later days"),
+      ccx_h("ul", { className: "zmd-checks" }, later.map(function (i) { return ccx_h(ZmdCheck, { key: i.id, i: i, L: L, mtitle: mtitle, patch: p.patch, toast: p.toast, onEdit: edit, later: true }); }))) : null,
+    ccx_h("p", { className: "zmd-foot" }, "Refreshed at 7:00 AM. Ticked items clear at 7 tomorrow; open ones carry over. Tasks and client follow-ups open in their own tabs."),
+    form[0] ? ccx_h(ZmdTodoForm, { f: form[0], L: L, ws: p.ws, patch: p.patch, toast: p.toast, onClose: function () { form[1](null); }, onAdded: function () { add[1](""); } }) : null);
+}
+function ZmdTodoForm(p) {
+  var it = p.f.i || null, L = p.L;
+  var title = la.useState(it ? it.title : p.f.title || ""), day = la.useState(it ? it.day : L), time = la.useState(it && it.due_time ? String(it.due_time).slice(0, 5) : ""), busy = la.useState(false), err = la.useState("");
+  var pick = day[0] === L ? "today" : day[0] === zcAdd(L, 1) ? "tomorrow" : "date";
+  async function save() {
+    var t = title[0].trim();
+    if (!t) { err[1]("Please write what you need to do."); return; }
+    if (!/^\d{4}-\d\d-\d\d$/.test(day[0])) { err[1]("Please pick a day."); return; }
+    busy[1](true); err[1]("");
+    var row = { title: t.slice(0, 300), day: day[0], due_time: time[0] ? time[0] : null };
+    var r = it ? await ve.from("myday_items").update(row).eq("id", it.id).select("*").single()
+      : await ve.from("myday_items").insert(Object.assign({ workspace_id: p.ws, kind: "todo" }, row)).select("*").single();
+    busy[1](false);
+    if (r.error) { err[1]("Could not save: " + r.error.message); return; }
+    p.patch(function (s) { s.items = it ? s.items.map(function (x) { return x.id === it.id ? r.data : x; }) : s.items.concat([r.data]); });
+    if (!it) p.onAdded();
+    p.toast.push("success", it ? "Saved." : day[0] === L ? "Added to today's list." : "Added for " + zcShort(day[0]) + ".");
+    p.onClose();
+  }
+  function chip(k, label, v) { return ccx_h("button", { type: "button", role: "radio", "aria-checked": pick === k ? "true" : "false", className: "zc-kbtn" + (pick === k ? " zc-on" : ""), onClick: function () { if (v) day[1](v); else if (pick !== "date") day[1](zcAdd(L, 2)); } }, label); }
+  return ccx_h(ZcModal, { title: it ? "Edit to-do" : "Add a to-do", onClose: p.onClose },
+    ccx_h("label", { className: "zc-f" }, ccx_h("span", null, "What do you need to do?"),
+      ccx_h("input", { type: "text", value: title[0], maxLength: 300, dir: "auto", autoFocus: true, placeholder: "e.g. Call the printer about the booth delivery", onChange: function (e) { title[1](e.target.value); }, onKeyDown: function (e) { if (e.key === "Enter") { e.preventDefault(); save(); } } })),
+    ccx_h("div", { className: "zc-f" }, ccx_h("span", null, "Which day?"),
+      ccx_h("div", { className: "zc-kinds", role: "radiogroup", "aria-label": "Which day" }, chip("today", "Today", L), chip("tomorrow", "Tomorrow", zcAdd(L, 1)), chip("date", "Pick a date", null))),
+    pick === "date" ? ccx_h("label", { className: "zc-f" }, ccx_h("span", null, "Date"), ccx_h("input", { type: "date", value: day[0], min: L, onChange: function (e) { if (e.target.value) day[1](e.target.value); } })) : null,
+    ccx_h("label", { className: "zc-f" }, ccx_h("span", null, "Time (optional)"), ccx_h("input", { type: "time", value: time[0], onChange: function (e) { time[1](e.target.value); } })),
+    err[0] ? ccx_h("p", { className: "zc-err", role: "alert" }, err[0]) : null,
+    ccx_h("div", { className: "zc-acts" },
+      ccx_h("button", { type: "button", className: "zc-btn zc-btn-p", disabled: busy[0], onClick: save }, busy[0] ? "Saving…" : it ? "Save" : "Add to my list"),
+      ccx_h("button", { type: "button", className: "zc-btn zc-btn-q", onClick: p.onClose }, "Cancel")));
 }
 function ZmdCheck(p) {
   var i = p.i, busy = la.useState(false);
@@ -8030,9 +8077,12 @@ function ZmdCheck(p) {
     p.patch(function (s) { s.items = s.items.filter(function (x) { return x.id !== i.id; }); });
   }
   var from = p.noFrom ? "" : i.kind === "followup" ? "Follow-up from " + (p.mtitle[i.event_id] || "a meeting") + (i.event_day ? ", " + zcShort(i.event_day) : "") : i.day < p.L ? "Carried over from " + zcShort(i.day) : "";
+  var when = [p.later ? zcShort(i.day) : "", i.due_time ? zmdT(i.due_time) : ""].filter(Boolean).join(" · ");
+  if (when) from = from ? when + " · " + from : when;
   return ccx_h("li", { className: i.done ? "zmd-done" : "" },
     ccx_h("label", { className: "zmd-cb" }, ccx_h("input", { type: "checkbox", checked: !!i.done, disabled: busy[0], onChange: toggle }),
       ccx_h("span", null, ccx_h("b", { dir: "auto" }, i.title), from ? ccx_h("small", null, from) : null)),
+    p.onEdit && i.kind === "todo" ? ccx_h("button", { type: "button", className: "zmd-x zmd-ed", "aria-label": "Edit " + i.title, title: "Edit", onClick: function () { p.onEdit(i); } }, "✎") : null,
     ccx_h("button", { type: "button", className: "zmd-x", "aria-label": "Remove " + i.title, title: "Remove", onClick: del }, "×"));
 }
 
@@ -8217,6 +8267,9 @@ var ZMD_CSS = [
   ".zmd-x{border:0;background:none;color:var(--muted);font-size:1.2rem;line-height:1;cursor:pointer;width:32px;height:32px;border-radius:8px;flex:none}",
   ".zmd-x:hover{background:var(--soft);color:var(--ink)}",
   ".zmd-add{display:flex;gap:8px}",
+  ".zmd-hacts{display:flex;gap:8px;align-items:center}",
+  ".zmd-ed{font-size:1rem}",
+  ".zmd-later summary{cursor:pointer;font-weight:700;font-size:.88rem;color:var(--muted);padding:4px 0}",
   ".zmd-add input{flex:1;min-width:0;font:inherit;min-height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}",
   ".zmd-add input:focus{outline:2px solid #0d5fb3;outline-offset:1px}",
   ".zmd-add-s input{min-height:38px}",
