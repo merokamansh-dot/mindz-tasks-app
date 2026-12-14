@@ -961,3 +961,11 @@ html.zx-on .topbar{padding-top:18px}
 .zx-on .zx-hat{left:12px;top:-21px;width:34px;height:30px;transform:rotate(-16deg)}
 @media (max-width:640px){html.zx-on .topbar{padding-top:16px}.zx-on .home-link:after{width:18px;height:16px;top:-7px;right:-5px}.zx-on .zx-hat{left:8px;top:-18px;width:30px;height:26px}}
 .zx-chip{display:inline-flex;align-items:center}
+.qe-tsw-row{margin:0 0 12px;padding:12px;border:1px solid var(--border,#d9dde5);border-radius:12px;background:var(--card,#fff)}
+.qe-tsw{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit;text-align:left}
+.qe-tsw-k{flex:none;position:relative;width:44px;height:26px;border-radius:999px;background:#b8bfcc;transition:background .15s}
+.qe-tsw-k:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .15s}
+.qe-tsw.on .qe-tsw-k{background:#16a34a}.qe-tsw.on .qe-tsw-k:after{transform:translateX(18px)}
+.qe-tsw:focus-visible{outline:3px solid #3b82f6;outline-offset:3px;border-radius:8px}
+.qe-tsw-row .hint{margin:8px 0 0}
+@media (prefers-reduced-motion:reduce){.qe-tsw-k,.qe-tsw-k:after{transition:none}}
