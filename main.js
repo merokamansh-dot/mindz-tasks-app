@@ -5157,7 +5157,8 @@ var ZV_SCENES = {
   quote: { l: "Quote", d: 4 },
   cta: { l: "Call to action", d: 3 },
   logo: { l: "Logo end card", d: 2.6 },
-  crew: { l: "Crew reel scene", d: 11.74, hint: "Part of a Crew Reel: step tracker, title and captions over a crew clip." }
+  crew: { l: "Crew reel scene", d: 11.74, hint: "Part of a Crew Reel: step tracker, title and captions over a crew clip." },
+  gen: { l: "Quick video scene", d: 3 }
 };
 var ZV_SCENE_ORDER = ["hook", "text", "media", "split", "list", "stat", "quote", "cta", "logo", "crew"];
 var ZV_ANIMS = { rise: "Rise", fade: "Fade", slide: "Slide in", zoom: "Zoom", pop: "Pop", type: "Typewriter", none: "None" };
@@ -5799,6 +5800,7 @@ function zvTheme(spec, s) { var k = s && s.bg && s.bg !== "theme" && s.bg !== "m
 /* res: { media: {id: element}, logos: {key: img}, t0: scene start } */
 function zvDrawScene(ctx, spec, s, lt, W, H, res) {
   if (s.type === "crew") { zvCrewDraw(ctx, spec, s, lt, W, H, res); return; }
+  if (s.type === "gen") { zvGenDraw(ctx, spec, s, lt, W, H, res); return; }
   var ar = spec.lang === "ar", th = zvTheme(spec, s), B = zvBox(W, H), S = B.S, dur = +s.dur || 1, p = lt / 0.5;
   var md = s.media && res.media[s.media.id], useMedia = (s.type === "media" || s.bg === "media") && md;
   var textTh = th;
@@ -5917,28 +5919,29 @@ function zvDrawFrame(ctx, spec, t, W, H, res) {
     else if (tr === "zoom") { ctx.globalAlpha = q; var sc = 1.15 - 0.15 * q; ctx.translate(W / 2, H / 2); ctx.scale(sc, sc); ctx.translate(-W / 2, -H / 2); }
     else if (tr === "mosaic") { var cols = 9, rws = Math.max(9, Math.round(cols * H / W)), tw2 = W / cols, th2 = H / rws; ctx.beginPath(); for (var rr = 0; rr < rws; rr++) for (var cc = 0; cc < cols; cc++) { var hs = Math.sin((cc + 1) * 12.9898 + (rr + 1) * 78.233 + at.i * 3.7) * 43758.5453; if (hs - Math.floor(hs) < q) ctx.rect(cc * tw2 - 0.5, rr * th2 - 0.5, tw2 + 1, th2 + 1); } ctx.clip(); }
     zvDrawScene(ctx, spec, s, at.lt, W, H, res); ctx.restore();
-  } else zvDrawScene(ctx, spec, s, at.i === 0 && !spec.crew ? at.lt + 0.5 : at.lt, W, H, res);
+  } else zvDrawScene(ctx, spec, s, at.i === 0 && !spec.crew && !spec.gen ? at.lt + 0.5 : at.lt, W, H, res);
   if (spec.logoMode === "corner" && s.type !== "logo") {
     var th = zvTheme(spec, s), lg = res.logos[(s.type === "media" && s.media) ? "yellow" : th.logo];
     if (lg) { var S = Math.min(W, H), lw = S * 0.16, lh = lw * lg.naturalHeight / lg.naturalWidth, B = zvBox(W, H); ctx.globalAlpha = 0.95; ctx.drawImage(lg, B.x, Math.max(S * 0.04, B.y - lh - S * 0.03), lw, lh); ctx.globalAlpha = 1; }
   }
   zvDrawCaption(ctx, spec, t, W, H);
   if (spec.crew) zvCrewPost(ctx, spec, t, W, H);
+  if (spec.gen) zvGenPost(ctx, spec, t, W, H, res);
 }
 function zvSafeOverlay(ctx, W, H) {
   var B = zvBox(W, H); ctx.save(); ctx.strokeStyle = "rgba(225,17,17,.9)"; ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeRect(B.x, B.y, B.w, B.h); ctx.restore();
 }
 /* which logo colours a spec needs */
-function zvLogoKeys(spec) { var k = {}; (spec.scenes || []).forEach(function (s) { k[zvTheme(spec, s).logo] = 1; }); if (spec.logoMode === "corner") k.yellow = 1; return Object.keys(k); }
+function zvLogoKeys(spec) { var k = {}; (spec.scenes || []).forEach(function (s) { k[zvTheme(spec, s).logo] = 1; }); if (spec.logoMode === "corner") k.yellow = 1; if (spec.gen) k.blue = 1; return Object.keys(k); }
 /* load everything a spec needs; returns res with media elements */
 async function zvLoadRes(spec, res) {
   res = res || { media: {}, logos: {} };
   await zvFonts();
   var jobs = zvLogoKeys(spec).map(function (k) { return res.logos[k] ? null : zvLogo(k).then(function (im) { res.logos[k] = im; }, function () {}); });
-  (spec.scenes || []).forEach(function (s) {
-    var m = s.media; if (!m || (!m.path && !m.url) || res.media[m.id]) return;
+  (spec.scenes || []).forEach(function (s) { [s.media, s.clientLogo].forEach(function (m) {
+    if (!m || (!m.path && !m.url) || res.media[m.id]) return;
     jobs.push((m.url ? zvFetchUrl(m.url) : zvDownload(m.path)).then(function (b) { return m.kind === "video" ? zvVidFromBlob(b) : zvImgFromBlob(b); }).then(function (el) { res.media[m.id] = el; el.__zvTrim = +m.trimIn || 0; }, function (e) { zvLog("zv-media-fail", zvErr(e)); }));
-  });
+  }); });
   await Promise.all(jobs.filter(Boolean));
   return res;
 }
@@ -7118,7 +7121,7 @@ function ZvTplThumb(p) {
 }
 function ZvCreate(p) {
   var s1 = la.useState("en"), lang = s1[0], setLang = s1[1], s2 = la.useState("story"), fmt = s2[0], setFmt = s2[1], s3 = la.useState(null), list = s3[0], setList = s3[1], s4 = la.useState(null), pick = s4[0], setPick = s4[1], s5 = la.useState(false), busy = s5[0], setBusy = s5[1];
-  var load = function () { zvProjList(p.ws).then(function (r) { setList(r.filter(function (x) { return x.kind !== "ai_request"; })); }, function () { setList([]); }); };
+  var load = function () { zvProjList(p.ws).then(function (r) { setList(r.filter(function (x) { return x.kind !== "ai_request" && x.kind !== "gen"; })); }, function () { setList([]); }); };
   la.useEffect(load, [p.ws]);
   var make = async function (tpl, media) {
     setBusy(true);
@@ -7136,6 +7139,7 @@ function ZvCreate(p) {
       zvH("div", null, zvH("h2", null, "Make MINDz videos in ", zvH("span", { className: "zv-y" }, "minutes"), ", on brand every time."),
         zvH("p", null, "Pick a template, drop in photos, clips and a modern track, and export every size you need. Colours, fonts and the official logo are locked to the MINDz guidelines.")),
       zvH(ZvHeroArt, null)),
+    zvH("a", { className: "zv-panel", href: "#/studio/video/quick", style: { display: "flex", alignItems: "center", gap: 14, textDecoration: "none", color: "var(--ink)", marginBottom: 14, border: "2px solid #FCFF59" } }, zvH("span", { style: { fontSize: "1.8rem" } }, "✦"), zvH("span", null, zvH("b", { style: { display: "block" } }, "Quick video: brand, visuals, script, voice"), zvH("span", { className: "hint" }, "Four steps and MINZy makes the full MINDz video: template, Pixabay music, Hazem voice, corner logo and end card.")), zvH("span", { className: "btn btn-sm btn-primary", style: { marginLeft: "auto" } }, "Start")),
     zvH(ZvCrewPanel, { ws: p.ws, toast: p.toast }),
     zvH("div", { className: "zv-row", style: { marginBottom: 12, gap: "10px 22px" } },
       zvH("div", { className: "zv-row" }, zvH("span", { className: "hint" }, "Language"), zvChips(lang, setLang, [["en", "English"], ["ar", "العربية"]])),
@@ -7157,9 +7161,9 @@ function ZvHub(p) {
   la.useEffect(function () { zvStyle(); zvFonts(); }, []);
   var id = p.id || "";
   var isProj = /^[0-9a-f-]{36}$/.test(id);
-  var tabs = [["", "Create"], ["lib", "Library"], ["music", "Music"], ["ai", "AI requests"]];
+  var tabs = [["quick", "✦ Quick video"], ["", "Create"], ["lib", "Library"], ["music", "Music"], ["ai", "AI requests"]];
   var body = isProj ? zvH(ZvEditor, { key: id, id: id, ws: p.ws, toast: p.toast, canEdit: p.canEdit }) :
-    id === "lib" ? zvH(ZvLibrary, { ws: p.ws, toast: p.toast }) : id === "music" ? zvH(ZvMusic, { ws: p.ws, toast: p.toast }) : id === "ai" ? zvH(ZvAI, { ws: p.ws, toast: p.toast }) : zvH(ZvCreate, { ws: p.ws, toast: p.toast });
+    id === "lib" ? zvH(ZvLibrary, { ws: p.ws, toast: p.toast }) : id === "music" ? zvH(ZvMusic, { ws: p.ws, toast: p.toast }) : id === "ai" ? zvH(ZvAI, { ws: p.ws, toast: p.toast }) : id === "quick" ? zvH(ZvGen, { ws: p.ws, toast: p.toast }) : zvH(ZvCreate, { ws: p.ws, toast: p.toast });
   if (isProj) return zvH("div", { className: "zv" }, body);
   return zvH("div", { className: "zv" },
     zvH("div", { className: "page-head" }, zvH(Zu, { title: "Video Hub", pose: "wave" }, zvH("p", { className: "hint", style: { margin: 0 } }, "MINZy Studio · video production and editing")),
@@ -7167,6 +7171,403 @@ function ZvHub(p) {
     zvH("div", { className: "zv-tabs" }, tabs.map(function (t) { return zvH("a", { key: t[0], href: "#/studio/video" + (t[0] ? "/" + t[0] : ""), className: id === t[0] ? "on" : "" }, t[1]); })),
     body);
 }
+
+/* ===== MINZy Quick video (2026-12-16): brand, visuals, script, voice -> a finished MINDz video with the locked standards =====
+   Standards (Amir, 16 Dec 2026, "never change it"): one of two templates (MINZy mascot, or motion graphics without the mascot);
+   background music only from the Pixabay tracks in the MINDz music library (never generated music); voice-over Hazem (male) on
+   ElevenLabs; MINDz brand colours and fonts; the original logo in a corner for the whole video; a strong hook; final scene with
+   logo, call to action, email, UAE/KSA/Egypt numbers and Facebook, Instagram, LinkedIn, TikTok and YouTube icons. */
+var ZG_CONTACT = { email: "info@mindz-agency.com", phones: [["UAE", "+971 52 923 0294"], ["KSA", "+966 54 548 6930"], ["EGYPT", "+20 122 821 1154"]] };
+var ZG_ICONS = {"fb": "M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z", "ig": "M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077", "in": "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z", "tt": "M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z", "yt": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"};
+var ZG_ICON_ORDER = ["fb", "ig", "in", "tt", "yt"];
+var ZG_LANGS = { eg: { l: "Egyptian Arabic", s: "عربي مصري", ar: true }, sa: { l: "Saudi Arabic", s: "عربي سعودي", ar: true }, en: { l: "English", s: "English", ar: false } };
+var ZG_VOICE_NAMES = { male: { eg: "Hazem", sa: "Hazem", en: "Hazem" }, female: { eg: "Nesma", sa: "Noura", en: "Christina" } };
+var ZG_CTA = { ar: "كلّمنا النهارده", en: "LET'S TALK" };
+var ZG_VO_OFF = 0.35, ZG_END = 6.2, ZG_Y = "#FCFF59", ZG_NAVY = "#020818", ZG_NAVY2 = "#081F3E", ZG_BLUE = "#0D5FB3", ZG_CYAN = "#00FBFC";
+var ZG_POSES = ["wave", "think", "hips", "cheer"];
+var zgIconCache = {};
+function zgIcon(k) { if (!zgIconCache[k] && typeof Path2D !== "undefined") zgIconCache[k] = new Path2D(ZG_ICONS[k]); return zgIconCache[k]; }
+function zgArText(s) { return /[؀-ۿ]/.test(s || ""); }
+/* split a script into chunks: sentences, long ones cut at a comma or every ~9 words */
+function zgChunks(script) {
+  var txt = String(script || "").replace(/\r/g, "").trim(), out = [], cur = "";
+  var flush = function () { var c = cur.replace(/\s+/g, " ").trim(); if (c) out.push(c); cur = ""; };
+  for (var i = 0; i < txt.length; i++) {
+    var ch = txt[i]; if (ch === "\n") { flush(); continue; }
+    cur += ch;
+    if (/[.!?؟…]/.test(ch) && (i + 1 >= txt.length || /\s/.test(txt[i + 1]))) flush();
+  }
+  flush();
+  var res = [];
+  var cut = function (c) {
+    var ww = c.split(" "); if (ww.length <= 13) { res.push(c); return; }
+    var best = -1, bd = 1e9;
+    ww.forEach(function (w, i) { if (/[،,؛;:]$/.test(w) && i >= 3 && ww.length - i - 1 >= 4) { var d = Math.abs(i + 1 - ww.length / 2); if (d < bd) { bd = d; best = i; } } });
+    if (best >= 0) { cut(ww.slice(0, best + 1).join(" ")); cut(ww.slice(best + 1).join(" ")); return; }
+    var n = Math.ceil(ww.length / 9), per = Math.ceil(ww.length / n);
+    for (var k = 0; k < ww.length; k += per) res.push(ww.slice(k, k + per).join(" "));
+  };
+  out.forEach(cut);
+  return res.filter(function (x) { return x.replace(/\*/g, "").trim(); }).slice(0, 24);
+}
+/* words with highlight flags (*word* marks a highlight) */
+function zgWords(chunk) {
+  var acc = false, out = [];
+  chunk.split(" ").forEach(function (w) {
+    if (!w) return; var clean = w.replace(/\*/g, ""), st = /^[^\w\u0600-\u06FF*]*\*/.test(w), en = /\*[^\w\u0600-\u06FF*]*$/.test(w) && (w.match(/\*/g) || []).length >= (st ? 2 : 1);
+    var hi = acc || st; if (st && !en) acc = true; if (en) acc = false;
+    if (clean) out.push({ w: clean, hi: hi });
+  });
+  return out;
+}
+/* the exact text sent for the voice-over (must match the server's clean-up so the timings line up) */
+function zgVoText(chunks) { return chunks.map(function (c) { return c.replace(/\*/g, ""); }).join(" ").replace(/\s+/g, " ").trim().slice(0, 2500); }
+/* word timings from the ElevenLabs character alignment; falls back to an even spread over the voice length */
+function zgTimes(text, al, voDur) {
+  var words = [], i = 0, n = text.length;
+  while (i < n) { while (i < n && text[i] === " ") i++; if (i >= n) break; var j = i; while (j < n && text[j] !== " ") j++; words.push({ a: i, b: j - 1 }); i = j; }
+  var ok = al && al.characters && al.character_start_times_seconds && al.characters.length === n;
+  if (ok) return words.map(function (w) { return { t0: +al.character_start_times_seconds[w.a] || 0, t1: +al.character_end_times_seconds[w.b] || 0 }; });
+  var tot = words.reduce(function (s, w) { return s + (w.b - w.a + 2); }, 0) || 1, acc = 0, d = voDur || tot / 14;
+  return words.map(function (w) { var t0 = acc / tot * d; acc += w.b - w.a + 2; return { t0: t0, t1: acc / tot * d }; });
+}
+/* pick a Pixabay track from the MINDz music library (never generated music) */
+function zgMusicRows(rows) {
+  return (rows || []).filter(function (r) { return r.kind === "music" && !/christmas|xmas/i.test(r.name) && (/pixabay/i.test((r.source_url || "") + " " + (r.licence || "") + " " + (r.tags || []).join(" ")) || /-\d{5,7}$/.test(r.name)); });
+}
+function zgPickMusic(rows, lang, tpl) {
+  var m = zgMusicRows(rows); if (!m.length) return null;
+  var pref = lang === "en" ? /upbeat|funk|groove|hip.?hop|tech|house|pop|fun/i : /arab|middle|east|oriental|egypt/i;
+  var hit = m.filter(function (r) { return pref.test(r.name) || pref.test(r.mood || ""); });
+  var pool = hit.length ? hit : m.filter(function (r) { return !/emotional|strings|sad|chamber/i.test(r.name); });
+  if (!pool.length) pool = m;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+/* build the full video spec */
+function zgBuild(o) {
+  var chunks = o.chunks, ar = ZG_LANGS[o.lang].ar, words = o.times, wi = 0, scenes = [], vis = (o.visuals || []).filter(function (r) { return r.kind === "image" || r.kind === "video"; });
+  var logo = (o.visuals || []).filter(function (r) { return r.kind === "logo"; })[0] || null;
+  var starts = [];
+  chunks.forEach(function (c) { var ws = zgWords(c); starts.push({ i0: wi, i1: wi + ws.length - 1, ws: ws }); wi += ws.length; });
+  var T = function (k) { var w = words[Math.min(k, words.length - 1)] || { t0: 0, t1: 0 }; return w; };
+  var lastEnd = T(words.length - 1).t1 + ZG_VO_OFF;
+  starts.forEach(function (st, k) {
+    var t0 = k === 0 ? 0 : Math.max(0, T(st.i0).t0 + ZG_VO_OFF - 0.12);
+    var t1 = k === starts.length - 1 ? Math.max(lastEnd + 0.55, t0 + 1.2) : Math.max(0, T(starts[k + 1].i0).t0 + ZG_VO_OFF - 0.12);
+    st.t0 = t0; st.t1 = Math.max(t1, t0 + 0.8);
+  });
+  for (var k = 1; k < starts.length; k++) starts[k].t0 = starts[k - 1].t1;
+  starts.forEach(function (st, k) {
+    var media = vis.length ? zvMediaRef(vis[k % vis.length]) : null;
+    if (media) { media.mute = true; if (media.kind === "video") media.loop = true; }
+    scenes.push(zvScene("gen", { role: k === 0 ? "hook" : "body", n: k, dur: +(st.t1 - st.t0).toFixed(3), trans: "cut", media: media, words: st.ws.map(function (w, j) { var tt = T(st.i0 + j); return { w: w.w, hi: w.hi, t0: +(tt.t0 + ZG_VO_OFF).toFixed(3), t1: +(tt.t1 + ZG_VO_OFF).toFixed(3) }; }), text: chunks[k] }));
+  });
+  scenes.push(zvScene("gen", { role: "end", dur: ZG_END, trans: "cut", cta: o.cta || ZG_CTA[ar ? "ar" : "en"] }));
+  var acc = 0; scenes.forEach(function (s) { s.t0 = +acc.toFixed(3); acc += +s.dur; });
+  if (logo) scenes[0].clientLogo = zvMediaRef(logo);
+  var mus = o.music;
+  return { v: 1, format: "story", theme: "navy", lang: ar ? "ar" : "en", scenes: scenes, logoMode: "none", safe: false, duck: true, clipAudio: false, captions: { style: "box", items: [] },
+    vo: o.vo ? { id: o.vo.id, path: o.vo.path, name: o.vo.name, vol: 1, offset: ZG_VO_OFF } : null,
+    music: mus ? { id: mus.id, path: mus.path, name: mus.name, bpm: mus.bpm, beat0: mus.beat0, vol: o.vo ? 0.75 : 0.8, fadeIn: 0.15, fadeOut: 1.4, offset: Math.max(0, +mus.beat0 || 0) } : null,
+    gen: { v: 1, tpl: o.tpl, lang: o.lang, gender: o.gender, brand: o.brand || "", cta: o.cta || "", voice: o.voiceName || "" } };
+}
+
+/* ----- drawing ----- */
+function zgEase(x) { x = zvClamp(x, 0, 1); return 1 - Math.pow(1 - x, 3); }
+function zgBack(x) { x = zvClamp(x, 0, 1); var c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
+function zgMotionBg(ctx, W, H, t, v, u) {
+  var cols = [[ZG_NAVY, ZG_NAVY2], ["#061A3A", ZG_BLUE], ["#000000", "#0B1830"]][v % 3];
+  var g = ctx.createLinearGradient(0, 0, W * 0.3, H); g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  /* dotted grid drifting */
+  ctx.fillStyle = "rgba(255,255,255,0.07)"; var gs = 54 * u, ox = (t * 18 * u) % gs;
+  for (var y = -gs; y < H + gs; y += gs) for (var x = -gs; x < W + gs; x += gs) { ctx.beginPath(); ctx.arc(x + ox, y + ox * 0.5, 2.2 * u, 0, Math.PI * 2); ctx.fill(); }
+  /* rotating rings */
+  var R = [[0.92, 0.16, 0.46, ZG_Y, 0.9, 7], [0.08, 0.84, 0.36, ZG_CYAN, 0.55, 4], [0.85, 0.9, 0.2, "#FFFFFF", 0.35, 3]];
+  R.forEach(function (r, i) { ctx.strokeStyle = r[3]; ctx.globalAlpha = r[4] * 0.55; ctx.lineWidth = r[5] * u; ctx.lineCap = "round"; var a0 = t * (i % 2 ? -0.5 : 0.4) + i; ctx.beginPath(); ctx.arc(W * r[0], H * r[1], W * r[2], a0, a0 + Math.PI * 1.25); ctx.stroke(); });
+  /* sliding bars */
+  ctx.globalAlpha = 0.9; ctx.fillStyle = ZG_Y; var bx = ((t * 160 * u) % (W + 400 * u)) - 400 * u; zvRound(ctx, bx, H * 0.905, 300 * u, 10 * u, 5 * u); ctx.fill();
+  ctx.globalAlpha = 0.5; ctx.fillStyle = ZG_CYAN; var bx2 = W - (((t * 110 * u) + W * 0.5) % (W + 300 * u)); zvRound(ctx, bx2, H * 0.08, 200 * u, 6 * u, 3 * u); ctx.fill();
+  ctx.restore();
+}
+function zgMedia(ctx, md, W, H, p, n) {
+  if (md.__zvDec) { if (!md.ready) return; md = { videoWidth: md.videoWidth, videoHeight: md.videoHeight, src: md.canvas }; }
+  var iw = md.videoWidth || md.naturalWidth || md.width, ih = md.videoHeight || md.naturalHeight || md.height; if (!iw || !ih) return;
+  var sc = Math.max(W / iw, H / ih) * (1.04 + 0.1 * zvClamp(p, 0, 1)), dw = iw * sc, dh = ih * sc, dir = n % 2 ? 1 : -1;
+  var dx = (W - dw) / 2 + dir * (dw - W) * 0.35 * (zvClamp(p, 0, 1) - 0.5);
+  try { ctx.drawImage(md.src && md.src.getContext ? md.src : md, dx, (H - dh) / 2, dw, dh); } catch (_) { /* frame not ready */ }
+}
+/* lay out words (no shaping across words, so Arabic words stay whole) */
+function zgLayout(ctx, words, ar, weight, px, maxW) {
+  ctx.font = zvFont(ar, zvWeight(ar, weight), px); var sp = ctx.measureText(" ").width, lines = [], line = [], w = 0;
+  words.forEach(function (wd, i) { var ww = ctx.measureText(wd.w).width; if (line.length && w + sp + ww > maxW) { lines.push({ items: line, w: w }); line = []; w = 0; } line.push({ i: i, w: ww }); w += (line.length > 1 ? sp : 0) + ww; });
+  if (line.length) lines.push({ items: line, w: w });
+  return { px: px, sp: sp, lines: lines };
+}
+function zgFitWords(ctx, words, ar, weight, maxPx, minPx, maxW, maxH, lh) {
+  for (var px = maxPx; px >= minPx; px *= 0.94) { var L = zgLayout(ctx, words, ar, weight, px, maxW), widest = 0; L.lines.forEach(function (l) { l.items.forEach(function (it) { if (it.w > widest) widest = it.w; }); }); if (L.lines.length * px * lh <= maxH && widest <= maxW) return L; }
+  return zgLayout(ctx, words, ar, weight, minPx, maxW);
+}
+/* draw laid-out words; vis(i) -> {a:alpha, s:scale, c:color, box:bool} or null */
+function zgDrawWords(ctx, L, words, ar, weight, x, y, maxW, lh, vis, shadow) {
+  ctx.font = zvFont(ar, zvWeight(ar, weight), L.px); ctx.textBaseline = "alphabetic";
+  L.lines.forEach(function (ln, li) {
+    var by = y + L.px * (0.86 + li * lh), lx = x + (maxW - ln.w) / 2, cx = ar ? lx + ln.w : lx;
+    ln.items.forEach(function (it) {
+      var st = vis(it.i), x0 = ar ? cx - it.w : cx; cx = ar ? cx - it.w - L.sp : cx + it.w + L.sp;
+      if (!st || st.a <= 0.01) return;
+      ctx.save(); ctx.globalAlpha *= st.a; var mx = x0 + it.w / 2, my = by - L.px * 0.35; ctx.translate(mx, my); ctx.scale(st.s, st.s); ctx.translate(-mx, -my);
+      if (st.box) { ctx.fillStyle = ZG_Y; zvRound(ctx, x0 - L.px * 0.12, by - L.px * 0.9, it.w + L.px * 0.24, L.px * 1.14, L.px * 0.14); ctx.fill(); }
+      if (shadow) { ctx.shadowColor = "rgba(0,0,0,0.55)"; ctx.shadowBlur = L.px * 0.12; ctx.shadowOffsetY = L.px * 0.04; }
+      ctx.fillStyle = st.c; ctx.direction = ar ? "rtl" : "ltr"; ctx.textAlign = ar ? "right" : "left"; ctx.fillText(words[it.i].w, ar ? x0 + it.w : x0, by); ctx.restore();
+    });
+  });
+  return L.lines.length * L.px * lh;
+}
+function zgMascot(ctx, img, cx, by, h, p, t, flip) {
+  if (!img) return; var e = zgBack(p), w = h * img.naturalWidth / img.naturalHeight, bob = Math.sin(t * 3.2) * h * 0.012, sq = 1 + 0.06 * Math.sin(zvClamp(p, 0, 1) * Math.PI) ;
+  ctx.save(); ctx.globalAlpha *= zvClamp(p * 3, 0, 1); ctx.translate(cx, by + (1 - e) * h * 0.7 + bob); ctx.scale(flip ? -1 / sq : 1 / sq, sq);
+  ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = h * 0.04; ctx.drawImage(img, -w / 2, -h, w, h); ctx.restore();
+}
+function zgSweep(ctx, W, H, lt, u) {
+  if (lt > 0.42) return; var e = zgEase(lt / 0.42), x = -W * 0.55 + e * W * 2.1;
+  ctx.save(); ctx.fillStyle = ZG_Y; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + W * 0.42, 0); ctx.lineTo(x + W * 0.2, H); ctx.lineTo(x - W * 0.22, H); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = ZG_CYAN; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(x - W * 0.12, 0); ctx.lineTo(x - W * 0.04, 0); ctx.lineTo(x - W * 0.26, H); ctx.lineTo(x - W * 0.34, H); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function zvGenDraw(ctx, spec, s, lt, W, H, res) {
+  var g = spec.gen || {}, ar = spec.lang === "ar", u = Math.min(W / 1080, H / 1920), T = (+s.t0 || 0) + lt, mascot = g.tpl === "mascot", M = res.mascot || {};
+  var md = s.media && res.media[s.media.id], dur = +s.dur || 1;
+  ctx.save();
+  if (s.role === "end") { zgEnd(ctx, spec, s, lt, W, H, res, u, T, mascot); ctx.restore(); return; }
+  if (md) { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); zgMedia(ctx, md, W, H, lt / dur, s.n || 0); var go = ctx.createLinearGradient(0, 0, 0, H); go.addColorStop(0, "rgba(2,8,24,0.55)"); go.addColorStop(0.45, "rgba(2,8,24,0.25)"); go.addColorStop(1, "rgba(2,8,24,0.85)"); ctx.fillStyle = go; ctx.fillRect(0, 0, W, H); }
+  else zgMotionBg(ctx, W, H, T, s.n || 0, u);
+  var words = s.words || [], x0 = 0.08 * W, mw = 0.84 * W;
+  if (s.role === "hook") {
+    /* punch: white flash, brand chip, client logo, big headline */
+    var top = mascot ? 0.17 * H : 0.26 * H, y = top;
+    if (g.brand) {
+      var bp = zgEase((lt - 0.05) / 0.35); ctx.save(); ctx.globalAlpha = bp; ctx.font = zvFont(zgArText(g.brand), zvWeight(zgArText(g.brand), 800), 38 * u);
+      var bw = Math.min(mw, ctx.measureText(g.brand).width + 70 * u), bx = (W - bw) / 2 + (1 - bp) * (ar ? 60 : -60) * u;
+      ctx.fillStyle = ZG_Y; zvRound(ctx, bx, y, bw, 76 * u, 38 * u); ctx.fill(); ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.direction = zgArText(g.brand) ? "rtl" : "ltr"; ctx.fillText(g.brand, bx + bw / 2, y + 40 * u, bw - 40 * u); ctx.restore();
+      y += 110 * u;
+    }
+    var cl = s.clientLogo && res.media[s.clientLogo.id];
+    if (cl) { var lp = zgBack((lt - 0.15) / 0.45), lh0 = 150 * u, lw0 = Math.min(mw * 0.6, lh0 * (cl.naturalWidth || cl.width) / (cl.naturalHeight || cl.height)); ctx.save(); ctx.globalAlpha = zvClamp(lp, 0, 1); var cw = lw0 + 60 * u, ch = lh0 + 50 * u, cx = (W - cw) / 2; ctx.translate(W / 2, y + ch / 2); ctx.scale(0.8 + 0.2 * lp, 0.8 + 0.2 * lp); ctx.translate(-W / 2, -(y + ch / 2)); ctx.fillStyle = "#FFFFFF"; zvRound(ctx, cx, y, cw, ch, 26 * u); ctx.fill(); try { ctx.drawImage(cl, cx + 30 * u, y + 25 * u, lw0, lh0); } catch (_) { /* not ready */ } ctx.restore(); y += ch + 50 * u; }
+    var anyHi = words.some(function (w) { return w.hi; }), longest = -1, ll = 0;
+    if (!anyHi) words.forEach(function (w, i) { if (w.w.length > ll) { ll = w.w.length; longest = i; } });
+    var maxH = (mascot ? 0.56 * H : 0.66 * H) - y, L = zgFitWords(ctx, words, ar, 900, 150 * u, 64 * u, mw, maxH, 1.08);
+    var blockH = L.lines.length * L.px * 1.08, yy = mascot ? y : y + Math.max(0, (maxH - blockH) / 2) * 0.6;
+    zgDrawWords(ctx, L, words, ar, 900, x0, yy, mw, 1.08, function (i) {
+      var li = 0; L.lines.forEach(function (ln, k) { ln.items.forEach(function (it) { if (it.i === i) li = k; }); });
+      var p = (lt - 0.12 - li * 0.14) / 0.3, e = zgBack(p); if (p <= 0) return null;
+      var hi = words[i].hi || i === longest; return { a: zvClamp(p * 2.5, 0, 1), s: 1.3 - 0.3 * e, c: hi ? "#000" : "#FFFFFF", box: hi };
+    }, true);
+    var ub = zgEase((lt - 0.5) / 0.4); ctx.fillStyle = ZG_Y; zvRound(ctx, W / 2 - 90 * u * ub, yy + blockH + 30 * u, 180 * u * ub, 12 * u, 6 * u); ctx.fill();
+    if (mascot) zgMascot(ctx, M.hero, W / 2, H * 0.93, H * 0.33, (lt - 0.3) / 0.55, T, false);
+    if (lt < 0.14) { ctx.fillStyle = "rgba(255,255,255," + (1 - lt / 0.14).toFixed(3) + ")"; ctx.fillRect(0, 0, W, H); }
+  } else {
+    /* body: words appear as they are spoken; the spoken word is yellow */
+    var big = !md && !mascot, pxMax = big ? 112 * u : 94 * u, boxTop = mascot ? 0.16 * H : md ? 0.47 * H : 0.28 * H, boxH = mascot ? 0.4 * H : md ? 0.3 * H : 0.44 * H;
+    var L2 = zgFitWords(ctx, words, ar, 800, pxMax, 50 * u, mw - (md ? 80 * u : 0), boxH, 1.16), bh = L2.lines.length * L2.px * 1.16, by0 = boxTop + (boxH - bh) / 2;
+    if (md || mascot) { var pin = zgEase(lt / 0.3), wmax = 0; L2.lines.forEach(function (l) { if (l.w > wmax) wmax = l.w; }); var pw = Math.min(mw, wmax + 90 * u), ph = bh + 64 * u; ctx.save(); ctx.globalAlpha = 0.86 * pin; ctx.fillStyle = "rgba(2,15,34,1)"; zvRound(ctx, (W - pw) / 2, by0 - 32 * u, pw, ph, 34 * u); ctx.fill(); ctx.globalAlpha = pin; ctx.fillStyle = ZG_Y; zvRound(ctx, (W - pw) / 2 + 34 * u, by0 - 32 * u - 6 * u, 120 * u, 12 * u, 6 * u); ctx.fill(); ctx.restore(); }
+    zgDrawWords(ctx, L2, words, ar, 800, x0 + (md ? 40 * u : 0), by0, mw - (md ? 80 * u : 0), 1.16, function (i) {
+      var w = words[i], since = T - (w.t0 - 0.06); if (since < 0) return null;
+      var on = T < w.t1 + 0.08 || (i === words.length - 1 && T < w.t1 + 0.6), e = zgBack(since / 0.22);
+      return { a: zvClamp(since / 0.12, 0, 1), s: 0.82 + 0.18 * e, c: on || w.hi ? ZG_Y : "#FFFFFF" };
+    }, true);
+    if (mascot) { var pose = M[ZG_POSES[(s.n || 1) % ZG_POSES.length]]; zgMascot(ctx, pose, ar ? W * 0.27 : W * 0.73, H * 0.95, H * 0.3, (lt - 0.1) / 0.5, T, ar); }
+    zgSweep(ctx, W, H, lt, u);
+  }
+  ctx.restore();
+}
+function zgEnd(ctx, spec, s, lt, W, H, res, u, T, mascot) {
+  var ar = spec.lang === "ar", M = res.mascot || {};
+  zgMotionBg(ctx, W, H, T, 0, u);
+  var ea = function (t0, len) { return zgEase((lt - t0) / (len || 0.45)); };
+  var row = function (t0, fn) { var p = ea(t0, 0.5); if (p <= 0) return; ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, 26 * u * (1 - p)); fn(); ctx.restore(); };
+  /* original logo on a white card */
+  var Y0 = (mascot ? 70 : 250) * u, lg = res.logos.blue, lp = zgBack((lt - 0.05) / 0.6);
+  if (lg) { var ls = 300 * u, lw = ls, lh = ls * lg.naturalHeight / lg.naturalWidth, cw = lw + 70 * u, chh = lh + 60 * u, cx = (W - cw) / 2, cy = Y0; ctx.save(); ctx.globalAlpha = zvClamp(lp * 1.5, 0, 1); ctx.translate(W / 2, cy + chh / 2); ctx.scale(0.75 + 0.25 * lp, 0.75 + 0.25 * lp); ctx.translate(-W / 2, -(cy + chh / 2)); ctx.shadowColor = "rgba(0,0,0,0.35)"; ctx.shadowBlur = 30 * u; ctx.fillStyle = "#FFFFFF"; zvRound(ctx, cx, cy, cw, chh, 40 * u); ctx.fill(); ctx.shadowBlur = 0; ctx.drawImage(lg, cx + 35 * u, cy + 30 * u, lw, lh); ctx.restore(); }
+  var cta = String(s.cta || ZG_CTA[ar ? "ar" : "en"]), car = zgArText(cta), y0 = Y0 + 450 * u;
+  row(0.45, function () { var f = zvFit(ctx, cta, car, 900, 120 * u, 60 * u, 0.86 * W, 150 * u, 1.05); var pulse = 1 + 0.03 * Math.sin(Math.max(0, lt - 1.2) * 5); ctx.translate(W / 2, y0 + 60 * u); ctx.scale(pulse, pulse); ctx.translate(-W / 2, -(y0 + 60 * u)); ctx.shadowColor = "rgba(0,0,0,0.5)"; ctx.shadowBlur = 16 * u; zvDrawLines(ctx, f, 0.07 * W, y0, 0.86 * W, { ar: car, weight: 900, th: ZV_THEMES.navy, color: ZG_Y, align: "center", lh: 1.05 }); });
+  var ey = y0 + 240 * u;
+  row(0.85, function () { ctx.font = zvFont(false, 800, 52 * u); ctx.fillStyle = "#FFFFFF"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.direction = "ltr"; ctx.fillText(ZG_CONTACT.email, W / 2, ey); });
+  ZG_CONTACT.phones.forEach(function (ph, i) {
+    row(1.15 + i * 0.22, function () {
+      var y = ey + (90 + i * 84) * u; ctx.direction = "ltr"; ctx.textBaseline = "middle";
+      ctx.font = zvFont(false, 800, 28 * u); var a = Math.max(ctx.measureText("EGYPT").width, ctx.measureText(ph[0]).width) + 34 * u; ctx.font = zvFont(false, 800, 48 * u); var b = ctx.measureText("+20 122 821 1154").width, x = (W - (a + 22 * u + b)) / 2;
+      ctx.fillStyle = ZG_Y; zvRound(ctx, x, y - 26 * u, a, 52 * u, 26 * u); ctx.fill(); ctx.fillStyle = "#000"; ctx.font = zvFont(false, 800, 28 * u); ctx.textAlign = "center"; ctx.fillText(ph[0], x + a / 2, y + 2 * u);
+      ctx.fillStyle = "#FFFFFF"; ctx.font = zvFont(false, 800, 48 * u); ctx.textAlign = "left"; ctx.fillText(ph[1], x + a + 22 * u, y + 2 * u);
+    });
+  });
+  var iy = ey + (90 + 3 * 84 + 30) * u, isz = 92 * u, gap = 30 * u, tw = ZG_ICON_ORDER.length * isz + (ZG_ICON_ORDER.length - 1) * gap, ix = (W - tw) / 2;
+  ZG_ICON_ORDER.forEach(function (k, i) {
+    var p = zgBack((lt - 1.9 - i * 0.09) / 0.4); if (p <= 0) return;
+    ctx.save(); var cx = ix + i * (isz + gap) + isz / 2, cy = iy + isz / 2; ctx.translate(cx, cy); ctx.scale(p, p); ctx.globalAlpha = zvClamp(p, 0, 1);
+    ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(0, 0, isz / 2, 0, Math.PI * 2); ctx.fill();
+    var path = zgIcon(k); if (path) { var sc = isz * 0.52 / 24; ctx.translate(-12 * sc, -12 * sc); ctx.scale(sc, sc); ctx.fillStyle = ZG_NAVY; ctx.fill(path); }
+    ctx.restore();
+  });
+  if (mascot) zgMascot(ctx, M.cheer, W / 2, H * 0.985, H * 0.22, (lt - 2.3) / 0.5, T, false);
+  var total = zvTotal(spec), te = total - T; if (te < 0.35) { ctx.fillStyle = "rgba(0,0,0," + (1 - te / 0.35).toFixed(3) + ")"; ctx.fillRect(0, 0, W, H); }
+}
+/* the original MINDz logo in the top-left corner for the whole video (fades out as the end card comes in) */
+function zvGenPost(ctx, spec, t, W, H, res) {
+  var lg = res.logos.blue; if (!lg) return;
+  var endAt = 0; spec.scenes.forEach(function (s) { if (s.role !== "end") endAt += +s.dur || 0; });
+  var a = t < endAt ? 1 : 1 - zvClamp((t - endAt) / 0.3, 0, 1); if (a <= 0) return;
+  var u = Math.min(W / 1080, H / 1920), lw = 132 * u, lh = lw * lg.naturalHeight / lg.naturalWidth;
+  ctx.save(); ctx.globalAlpha = 0.97 * a; ctx.fillStyle = "#FFFFFF"; ctx.shadowColor = "rgba(0,0,0,0.25)"; ctx.shadowBlur = 14 * u; zvRound(ctx, 40 * u, 40 * u, lw + 36 * u, lh + 30 * u, 22 * u); ctx.fill(); ctx.shadowBlur = 0; ctx.drawImage(lg, 58 * u, 55 * u, lw, lh); ctx.restore();
+}
+var zgMascotP = null;
+function zgLoadMascots() {
+  if (zgMascotP) return zgMascotP;
+  var out = {};
+  zgMascotP = Promise.all(["hero"].concat(ZG_POSES).map(function (k) {
+    return new Promise(function (r) { try { var src = typeof jb !== "undefined" && jb[k]; if (!src) { r(); return; } var im = new Image(); im.onload = function () { out[k] = im; r(); }; im.onerror = function () { r(); }; im.src = src; } catch (_) { r(); } });
+  })).then(function () { return out; });
+  return zgMascotP;
+}
+
+/* ----- data ----- */
+async function zgBrands(ws) {
+  var names = {};
+  var add = function (n) { n = String(n || "").trim(); if (n && n.length < 80) names[n.toLowerCase()] = n; };
+  try { var a = await ve.from("crm_clients").select("company,name").eq("workspace_id", ws).limit(500); (a.data || []).forEach(function (r) { add(r.company || r.name); }); } catch (_) { /* no access */ }
+  try { var b = await ve.from("briefs").select("code,client,project").eq("workspace_id", ws).order("created_at", { ascending: false }).limit(200); (b.data || []).forEach(function (r) { add(r.client); if (r.project) add((r.code ? r.code + " · " : "") + r.project); }); } catch (_) { /* no access */ }
+  try { var c = await ve.from("zs_vprojects").select("brief").eq("workspace_id", ws).eq("kind", "gen").limit(200); (c.data || []).forEach(function (r) { if (r.brief && r.brief.brand) add(r.brief.brand); }); } catch (_) { /* none */ }
+  return Object.keys(names).sort().map(function (k) { return names[k]; });
+}
+function zgB64ToBlob(b64, type) { var bin = atob(b64), n = bin.length, a = new Uint8Array(n); for (var i = 0; i < n; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: type }); }
+async function zgVoice(ws, text, gender, lang) {
+  var r = await ve.functions.invoke("zs-gen-voice", { body: { text: text, gender: gender, lang: lang } });
+  if (r.error) {
+    var code = "", st = 0; try { st = r.error.context && r.error.context.status; var j = await r.error.context.json(); code = j && (j.detail || j.error); } catch (_) { /* no body */ }
+    if (code === "voice_offline") throw new Error("The voice-over isn't switched on yet: the ElevenLabs key is missing on the server. Ask the Director to add it.");
+    if (code === "credits") throw new Error("ElevenLabs is out of credits for this month. Top up the ElevenLabs plan, then try again.");
+    if (st === 401 || code === "sign_in") throw new Error("Please sign in again, then try once more.");
+    throw new Error("The voice-over couldn't be made just now (" + (code || st || "network") + "). Try again in a minute.");
+  }
+  var d = r.data || {}; if (!d.audio_base64) throw new Error("The voice-over came back empty. Try again.");
+  var blob = zgB64ToBlob(d.audio_base64, "audio/mpeg"), f;
+  try { f = new File([blob], "minzy-vo-" + Date.now() + ".mp3", { type: "audio/mpeg" }); } catch (_) { f = blob; f.name = "minzy-vo-" + Date.now() + ".mp3"; }
+  var row = await zvUpload(ws, f, "voice", { name: "VO · " + (d.voice || gender) + " · " + text.slice(0, 40), tags: ["MINZy quick video"] });
+  var dur = 0; try { var AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); dur = (await zvDecode(ac, blob)).duration; ac.close(); } catch (_) { /* estimate */ }
+  return { row: row, alignment: d.alignment, voice: d.voice, dur: dur };
+}
+
+/* ----- the 4-step screen ----- */
+function ZvGen(p) {
+  var med = zvUseMedia(p.ws);
+  var S = function (v) { return la.useState(v); };
+  var a1 = S(1), step = a1[0], setStep = a1[1], a2 = S(""), brand = a2[0], setBrand = a2[1], a3 = S([]), brands = a3[0], setBrands = a3[1];
+  var a4 = S([]), vis = a4[0], setVis = a4[1], a5 = S(""), script = a5[0], setScript = a5[1], a6 = S(""), cta = a6[0], setCta = a6[1];
+  var a7 = S("male"), gender = a7[0], setGender = a7[1], a8 = S("eg"), lang = a8[0], setLang = a8[1], a9 = S("motion"), tpl = a9[0], setTpl = a9[1], a10 = S("auto"), musicId = a10[0], setMusicId = a10[1];
+  var b1 = S(null), job = b1[0], setJob = b1[1], b2 = S(null), out = b2[0], setOut = b2[1], b3 = S(false), pick = b3[0], setPick = b3[1], b4 = S(null), recent = b4[0], setRecent = b4[1];
+  var cancel = la.useRef(null);
+  var loadRecent = function () { ve.from("zs_vprojects").select("id,title,spec,brief,created_at,updated_at").eq("workspace_id", p.ws).eq("kind", "gen").order("created_at", { ascending: false }).limit(12).then(function (r) { setRecent(r.error ? [] : r.data || []); }); };
+  la.useEffect(function () { zgStyle(); zgBrands(p.ws).then(setBrands, function () {}); loadRecent(); zgLoadMascots(); }, [p.ws]);
+  la.useEffect(function () { return function () { if (out && out.url) URL.revokeObjectURL(out.url); }; }, [out]);
+  var ar = ZG_LANGS[lang].ar, chunks = zgChunks(script), nWords = zgVoText(chunks).split(" ").filter(Boolean).length, estSec = Math.round(nWords / (ar ? 2.2 : 2.5) + ZG_END + 1);
+  var musicRows = zgMusicRows(med.rows);
+  var steps = [["Brand", "1"], ["Visuals", "2"], ["Script", "3"], ["Voice", "4"]];
+  var next = function () {
+    if (step === 1 && !brand.trim()) { p.toast.push("error", "Choose the company or brief, or type a new name."); return; }
+    if (step === 3) { if (nWords < 4) { p.toast.push("error", "Write the script first: what the voice should say. The first sentence is the hook."); return; } if (zgVoText(chunks).length >= 2500) { p.toast.push("error", "The script is too long. Keep it under about 350 words (around 2 minutes)."); return; } }
+    setStep(step + 1);
+  };
+  var upload = async function (files, asLogo) {
+    var rows = [];
+    for (var i = 0; i < files.length; i++) { var f = files[i], k = asLogo ? "logo" : zvKindOfFile(f); if (k !== "image" && k !== "video" && k !== "logo") { p.toast.push("error", f.name + " isn't a photo or video."); continue; } try { setJob({ msg: "Uploading " + (i + 1) + " of " + files.length + ": " + f.name, pct: 0.1 }); rows.push(await zvUpload(p.ws, f, k, { tags: ["MINZy quick video"].concat(brand ? [brand] : []) })); } catch (e) { p.toast.push("error", zvErr(e)); } }
+    setJob(null); await zvMediaFetch(p.ws); if (rows.length) setVis(vis.concat(rows));
+  };
+  var generate = async function () {
+    var c = { stop: false }; cancel.current = c; setOut(null);
+    var prog = function (pct, msg) { if (!c.stop) setJob({ pct: pct, msg: msg }); };
+    try {
+      prog(0.03, "1/4 · Making the voice-over with " + ZG_VOICE_NAMES[gender][lang] + "…");
+      var text = zgVoText(chunks), vo = await zgVoice(p.ws, text, gender, lang);
+      if (c.stop) throw new Error("Export cancelled");
+      prog(0.18, "2/4 · Picking the music and building the scenes…");
+      var times = zgTimes(text, vo.alignment, vo.dur);
+      var mus = musicId === "auto" ? zgPickMusic(med.rows, lang, tpl) : musicRows.filter(function (r) { return r.id === musicId; })[0] || zgPickMusic(med.rows, lang, tpl);
+      var spec = zgBuild({ chunks: chunks, times: times, visuals: vis, lang: lang, gender: gender, tpl: tpl, brand: brand.trim(), cta: cta.trim(), vo: vo.row, music: mus, voiceName: vo.voice });
+      var res = { media: {}, logos: {}, mascot: tpl === "mascot" ? await zgLoadMascots() : {} };
+      var blob = await zvEncode(spec, "mp4", { format: "story", fps: 30, bitrate: 7000000, res: res }, function (q, m) { prog(0.2 + 0.7 * q, "3/4 · " + (m || "Rendering…")); }, c);
+      prog(0.93, "4/4 · Saving to the library…");
+      var title = brand.trim() + " · " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + new Date().toTimeString().slice(0, 5);
+      var saved = null, name = zvSafeName("MINDz_" + brand.trim() + "_" + Date.now()) + ".mp4";
+      if (blob.size < 52428800) { try { var f; try { f = new File([blob], name, { type: "video/mp4" }); } catch (_) { f = blob; f.name = name; } saved = await zvUpload(p.ws, f, "video", { name: "MINZy · " + title, tags: ["MINZy quick video"].concat([brand.trim()]) }); } catch (e) { zvLog("zg-save-fail", zvErr(e)); } }
+      try { await zvProjCreate(p.ws, title, spec, "gen", { brand: brand.trim(), script: script, cta: cta.trim(), video: saved ? { id: saved.id, path: saved.path } : null }); } catch (e) { zvLog("zg-proj-fail", zvErr(e)); }
+      setOut({ blob: blob, url: URL.createObjectURL(blob), name: name, saved: !!saved, secs: zvTotal(spec), music: mus ? mus.name : "", voice: vo.voice, audio: blob.zvAudio });
+      setJob(null); loadRecent();
+    } catch (e) { setJob(null); if (!c.stop) p.toast.push("error", zvErr(e)); }
+  };
+  var rerender = async function (row) {
+    var c = { stop: false }; cancel.current = c; setOut(null);
+    try {
+      setJob({ pct: 0.05, msg: "Rendering " + row.title + " again…" });
+      var res = { media: {}, logos: {}, mascot: row.spec.gen && row.spec.gen.tpl === "mascot" ? await zgLoadMascots() : {} };
+      var blob = await zvEncode(row.spec, "mp4", { format: "story", fps: 30, bitrate: 7000000, res: res }, function (q, m) { setJob({ pct: 0.05 + 0.9 * q, msg: m || "Rendering…" }); }, c);
+      setOut({ blob: blob, url: URL.createObjectURL(blob), name: zvSafeName("MINDz_" + row.title) + ".mp4", saved: false, secs: zvTotal(row.spec), again: true });
+      setJob(null);
+    } catch (e) { setJob(null); if (!c.stop) p.toast.push("error", zvErr(e)); }
+  };
+  var head = zvH("div", { className: "zg-steps" }, steps.map(function (s, i) { var n = i + 1; return zvH("button", { key: n, type: "button", className: "zg-step" + (step === n ? " on" : step > n ? " done" : ""), disabled: !!job || n > step, onClick: function () { setStep(n); } }, zvH("b", null, s[1]), zvH("span", null, s[0])); }));
+  var body;
+  if (step === 1) body = zvH("div", null,
+    zvH("h3", null, "Who is the video for?"),
+    zvH("p", { className: "hint" }, "Choose the company or brief, or type a new name. It shows on the opening scene."),
+    zvH("input", { className: "zg-in", list: "zg-brands", value: brand, onChange: function (e) { setBrand(e.target.value); }, placeholder: "e.g. MINDz, Servier, Ramadan booth brief", dir: "auto", "data-testid": "zg-brand" }),
+    zvH("datalist", { id: "zg-brands" }, ["MINDz"].concat(brands).map(function (n) { return zvH("option", { key: n, value: n }); })),
+    brands.length ? zvH("div", { className: "zv-chips", style: { marginTop: 10 } }, ["MINDz"].concat(brands.slice(0, 8)).map(function (n) { return zvH("button", { type: "button", key: n, className: "zv-chip" + (brand === n ? " on" : ""), onClick: function () { setBrand(n); } }, n); })) : null);
+  else if (step === 2) body = zvH("div", null,
+    zvH("h3", null, "Add the visuals"),
+    zvH("p", { className: "hint" }, "Photos and video clips play behind the words, in this order. A logo shows on the opening scene. No visuals? The video uses MINDz motion graphics."),
+    zvH("div", { className: "zv-row", style: { gap: 8 } },
+      zvH(ZvFileBtn, { label: "Upload photos or videos", accept: "image/*,video/*", multi: true, primary: true, onFiles: function (f) { upload(f, false); } }),
+      zvH(ZvFileBtn, { label: "Upload a logo", accept: "image/*", onFiles: function (f) { upload(f, true); } }),
+      zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { setPick(true); } }, "Choose from our library")),
+    job ? zvH("p", { className: "hint" }, job.msg) : null,
+    vis.length ? zvH("div", { className: "zg-vis" }, vis.map(function (r, i) { return zvH("div", { key: r.id + i, className: "zg-v" }, zvH("div", { className: "zv-th" }, zvH(ZvThumb, { row: r })), zvH("span", null, (r.kind === "logo" ? "Logo" : (i + 1) + ". " + (r.kind === "video" ? "Video" : "Photo"))), zvH("button", { type: "button", className: "btn btn-sm btn-quiet", "aria-label": "Remove", onClick: function () { setVis(vis.filter(function (_, j) { return j !== i; })); } }, "✕")); })) : zvH("p", { className: "zg-empty" }, "Nothing added yet. That's fine: you'll get a motion graphics video."));
+  else if (step === 3) body = zvH("div", null,
+    zvH("h3", null, "Write the script"),
+    zvH("p", { className: "hint" }, "Write exactly what the voice should say. The first sentence is the hook, so make it strong. Put *stars* around a word to highlight it in yellow."),
+    zvH("textarea", { className: "zg-in", rows: 8, dir: "auto", value: script, onChange: function (e) { setScript(e.target.value); }, placeholder: ar ? "مثال: عندك منتج حلو بس محدش شايفه؟ في MINDz بنعمل الفكرة والتصميم والتنفيذ في مكان واحد. كلّمنا النهارده ونبدأ." : "Example: Your product is great, but is anyone *seeing* it? At MINDz we plan, design and produce under one roof. Talk to us today.", "data-testid": "zg-script" }),
+    zvH("p", { className: "hint" }, nWords ? nWords + " words · " + chunks.length + " scenes · about " + estSec + " seconds with the end card" : "About 2.5 words make one second of video."),
+    zvH("label", { className: "zv-f" }, zvH("span", null, "Call to action on the last scene"), zvH("input", { className: "zg-in", dir: "auto", value: cta, onChange: function (e) { setCta(e.target.value); }, placeholder: ZG_CTA[ar ? "ar" : "en"] })),
+    zvH("p", { className: "hint" }, "The last scene always has the MINDz logo, the email, the UAE, KSA and Egypt numbers and the social icons."));
+  else body = zvH("div", null,
+    zvH("h3", null, "Voice, language and template"),
+    zvH("div", { className: "zg-grid" },
+      zvH(ZvFld, { label: "Voice" }, zvChips(gender, setGender, [["male", "Male · " + ZG_VOICE_NAMES.male[lang]], ["female", "Female · " + ZG_VOICE_NAMES.female[lang]]])),
+      zvH(ZvFld, { label: "Language" }, zvChips(lang, setLang, Object.keys(ZG_LANGS).map(function (k) { return [k, ZG_LANGS[k].l]; }))),
+      zvH(ZvFld, { label: "Template" }, zvChips(tpl, setTpl, [["motion", "Motion graphics"], ["mascot", "With the MINZy mascot"]])),
+      zvH(ZvFld, { label: "Music (Pixabay, MINDz library)" }, zvSelect(musicId, setMusicId, [["auto", "Pick for me"]].concat(musicRows.map(function (r) { return [r.id, r.name]; }))))),
+    !musicRows.length ? zvH("p", { className: "field-error" }, "There are no Pixabay tracks in the music library yet, so the video will have voice only. Add tracks in the Music tab.") : null,
+    zvH("p", { className: "hint" }, "Write the script in the language you pick: the voice reads it as written. Making the voice uses the MINDz ElevenLabs credits (about " + zgVoText(chunks).length + " characters)."));
+  var foot = zvH("div", { className: "zv-row", style: { justifyContent: "space-between", marginTop: 16 } },
+    step > 1 ? zvH("button", { type: "button", className: "btn", disabled: !!job, onClick: function () { setStep(step - 1); } }, "Back") : zvH("span"),
+    step < 4 ? zvH("button", { type: "button", className: "btn btn-primary", disabled: !!job, onClick: next, "data-testid": "zg-next" }, "Next") :
+      zvH("button", { type: "button", className: "btn btn-primary", disabled: !!job, onClick: generate, "data-testid": "zg-go" }, "✦ Generate the video"));
+  return zvH("div", { className: "zg" },
+    zvH("section", { className: "zv-hero zg-hero" }, zvH("div", null, zvH("h2", null, "Quick video: ", zvH("span", { className: "zv-y" }, "4 steps"), ", MINDz standards built in."), zvH("p", null, "Pick the brand, add visuals, write the script, pick the voice. MINZy Studio makes the video with the MINDz templates, Pixabay music, the Hazem voice, the corner logo and the standard end card."))),
+    head,
+    zvH("div", { className: "zv-panel zg-card" }, job && step === 4 ? zvH("div", { className: "zg-job" }, zvH("b", null, job.msg), zvH("div", { className: "zv-prog" }, zvH("i", { style: { width: Math.round(job.pct * 100) + "%" } })), zvH("p", { className: "hint" }, "Keep this tab open while it renders. On a laptop it takes about as long as the video."), zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { if (cancel.current) cancel.current.stop = true; setJob(null); } }, "Cancel")) : zvH(la.Fragment, null, body, foot)),
+    out ? zvH("div", { className: "zv-panel zg-out" },
+      zvH("video", { src: out.url, controls: true, playsInline: true, className: "zg-player" }),
+      zvH("div", null, zvH("h3", null, "Your video is ready"), zvH("p", { className: "hint" }, [zvFmtT(out.secs), (out.blob.size / 1048576).toFixed(1) + " MB", out.voice ? "Voice: " + out.voice : "", out.music ? "Music: " + out.music : ""].filter(Boolean).join(" · ")),
+        out.audio === "dropped" ? zvH("p", { className: "field-error" }, "This browser could not add the sound. Use Chrome or Edge on a computer.") : null,
+        zvH("p", { className: "hint" }, out.saved ? "Saved in the Library (Video clips). Proofread every word before it goes on social media." : out.again ? "Rendered again from the saved version." : "Too big to save in the library, so download it now."),
+        zvH("div", { className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-primary", onClick: function () { zvSave(out.name, out.blob); } }, "Download MP4"), zvH("button", { type: "button", className: "btn", onClick: function () { setStep(3); setOut(null); } }, "Edit the script"), zvH("button", { type: "button", className: "btn", onClick: function () { setOut(null); setStep(1); setScript(""); setVis([]); setCta(""); } }, "Make another")))) : null,
+    recent && recent.length ? zvH("div", null, zvH("h3", null, "Made with Quick video"), zvH("div", { className: "zv-plist" }, recent.map(function (r) {
+      return zvH("div", { key: r.id, className: "zv-pcard" }, zvH("b", null, r.title), zvH("span", { className: "zv-meta" }, [r.spec && r.spec.gen ? (r.spec.gen.tpl === "mascot" ? "Mascot" : "Motion graphics") : "", r.spec && r.spec.gen ? (ZG_LANGS[r.spec.gen.lang] || {}).l : "", zvFmtT(zvTotal(r.spec || {}))].filter(Boolean).join(" · ")),
+        zvH("div", { className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-sm", disabled: !!job, onClick: function () { rerender(r); } }, "Render again"), zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { var b = r.brief || {}; setBrand(b.brand || ""); setScript(b.script || ""); setCta(b.cta || ""); if (r.spec && r.spec.gen) { setGender(r.spec.gen.gender || "male"); setLang(r.spec.gen.lang || "eg"); setTpl(r.spec.gen.tpl || "motion"); } setStep(3); window.scrollTo(0, 0); } }, "Reuse the script")));
+    }))) : null,
+    pick ? zvH(ZvPicker, { ws: p.ws, toast: p.toast, kinds: ["image", "video", "logo"], multi: true, title: "Choose photos, videos or a logo, in order", onClose: function () { setPick(false); }, onPick: function (rs) { setPick(false); setVis(vis.concat(rs)); } }) : null);
+}
+function zgStyle() { zvStyle(); zvFonts(); if (document.getElementById("zg-css")) return; var st = document.createElement("style"); st.id = "zg-css"; st.textContent = ZG_CSS; document.head.appendChild(st); }
+var ZG_CSS = ".zg-steps{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}.zg-step{flex:1;min-width:120px;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer;text-align:left}.zg-step b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--line);font-weight:800}.zg-step.on{border-color:#0D5FB3;box-shadow:0 0 0 2px #0D5FB3 inset}.zg-step.on b{background:#FCFF59;color:#000}.zg-step.done b{background:#0D5FB3;color:#fff}.zg-step:disabled{cursor:default;opacity:.6}.zg-step.on:disabled{opacity:1}.zg-card h3{margin-top:0}.zg-in{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:1.05rem;background:var(--card);color:var(--ink)}textarea.zg-in{line-height:1.6}.zg-vis{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px}.zg-v{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);display:flex;flex-direction:column}.zg-v .zv-th{aspect-ratio:1;display:grid;place-items:center;background:#111;overflow:hidden}.zg-v .zv-th img,.zg-v .zv-th video{width:100%;height:100%;object-fit:cover}.zg-v span{padding:6px 8px;font-size:.85rem}.zg-v button{align-self:flex-end;margin:0 6px 6px}.zg-empty{padding:18px;border:1px dashed var(--line);border-radius:12px;text-align:center;opacity:.8}.zg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 18px}.zg-job b{display:block;margin-bottom:10px}.zg-out{display:grid;grid-template-columns:minmax(200px,300px) 1fr;gap:18px;align-items:start;margin-top:14px}.zg-player{width:100%;aspect-ratio:9/16;background:#000;border-radius:14px}.zg-hero{grid-template-columns:1fr}@media(max-width:640px){.zg-out{grid-template-columns:1fr}.zg-player{max-height:70vh}}";
 
 /* vendored, MIT licence: mp4-muxer 5.2.2, webm-muxer 5.1.4 (Vanilagy), gifenc 1.0.3 (Matt DesLauriers) */
 var zvMp4Lib=(function(){var c=null;return function(){if(!c){c=(function(){var module=void 0;"use strict";var Mp4Muxer=(()=>{var we=Object.defineProperty,at=Object.getOwnPropertyDescriptor,nt=Object.getOwnPropertyNames,ot=Object.prototype.hasOwnProperty,ht=(e,t)=>{for(var r in t)we(e,r,{get:t[r],enumerable:!0})},lt=(e,t,r,s)=>{if(t&&typeof t=="object"||typeof t=="function")for(let a of nt(t))!ot.call(e,a)&&a!==r&&we(e,a,{get:()=>t[a],enumerable:!(s=at(t,a))||s.enumerable});return e},ft=e=>lt(we({},"__esModule",{value:!0}),e),ve=(e,t,r)=>{if(!t.has(e))throw TypeError("Cannot "+r)},i=(e,t,r)=>(ve(e,t,"read from private field"),r?r.call(e):t.get(e)),d=(e,t,r)=>{if(t.has(e))throw TypeError("Cannot add the same private member more than once");t instanceof WeakSet?t.add(e):t.set(e,r)},S=(e,t,r,s)=>(ve(e,t,"write to private field"),s?s.call(e,r):t.set(e,r),r),ut=(e,t,r,s)=>({set _(a){S(e,t,a,r)},get _(){return i(e,t,s)}}),m=(e,t,r)=>(ve(e,t,"access private method"),r),Re={};ht(Re,{ArrayBufferTarget:()=>qe,FileSystemWritableFileStreamTarget:()=>Xe,Muxer:()=>vi,StreamTarget:()=>Te});var p=new Uint8Array(8),A=new DataView(p.buffer),C=e=>[(e%256+256)%256],w=e=>(A.setUint16(0,e,!1),[p[0],p[1]]),dt=e=>(A.setInt16(0,e,!1),[p[0],p[1]]),Pe=e=>(A.setUint32(0,e,!1),[p[1],p[2],p[3]]),o=e=>(A.setUint32(0,e,!1),[p[0],p[1],p[2],p[3]]),mt=e=>(A.setInt32(0,e,!1),[p[0],p[1],p[2],p[3]]),x=e=>(A.setUint32(0,Math.floor(e/2**32),!1),A.setUint32(4,e,!1),[p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]]),ge=e=>(A.setInt16(0,2**8*e,!1),[p[0],p[1]]),O=e=>(A.setInt32(0,2**16*e,!1),[p[0],p[1],p[2],p[3]]),ye=e=>(A.setInt32(0,2**30*e,!1),[p[0],p[1],p[2],p[3]]),z=(e,t=!1)=>{let r=Array(e.length).fill(null).map((s,a)=>e.charCodeAt(a));return t&&r.push(0),r},re=e=>e&&e[e.length-1],Ce=e=>{let t;for(let r of e)(!t||r.presentationTimestamp>t.presentationTimestamp)&&(t=r);return t},M=(e,t,r=!0)=>{let s=e*t;return r?Math.round(s):s},Le=e=>{let t=e*(Math.PI/180),r=Math.cos(t),s=Math.sin(t);return[r,s,0,-s,r,0,0,0,1]},Ve=Le(0),je=e=>[O(e[0]),O(e[1]),ye(e[2]),O(e[3]),O(e[4]),ye(e[5]),O(e[6]),O(e[7]),ye(e[8])],X=e=>!e||typeof e!="object"?e:Array.isArray(e)?e.map(X):Object.fromEntries(Object.entries(e).map(([t,r])=>[t,X(r)])),V=e=>e>=0&&e<2**32,y=(e,t,r)=>({type:e,contents:t&&new Uint8Array(t.flat(10)),children:r}),v=(e,t,r,s,a)=>y(e,[C(t),Pe(r),s!=null?s:[]],a),pt=e=>{let t=512;return e.fragmented?y("ftyp",[z("iso5"),o(t),z("iso5"),z("iso6"),z("mp41")]):y("ftyp",[z("isom"),o(t),z("isom"),e.holdsAvc?z("avc1"):[],z("mp41")])},Se=e=>({type:"mdat",largeSize:e}),ct=e=>({type:"free",size:e}),se=(e,t,r=!1)=>y("moov",null,[wt(t,e),...e.map(s=>vt(s,t)),r?Gt(e):null]),wt=(e,t)=>{let r=M(Math.max(0,...t.filter(h=>h.samples.length>0).map(h=>{const l=Ce(h.samples);return l.presentationTimestamp+l.duration})),Ae),s=Math.max(...t.map(h=>h.id))+1,a=!V(e)||!V(r),n=a?x:o;return v("mvhd",+a,0,[n(e),n(e),o(Ae),n(r),O(1),ge(1),Array(10).fill(0),je(Ve),Array(24).fill(0),o(s)])},vt=(e,t)=>y("trak",null,[gt(e,t),yt(e,t)]),gt=(e,t)=>{let r=Ce(e.samples),s=M(r?r.presentationTimestamp+r.duration:0,Ae),a=!V(t)||!V(s),n=a?x:o,h;return e.info.type==="video"?h=typeof e.info.rotation=="number"?Le(e.info.rotation):e.info.rotation:h=Ve,v("tkhd",+a,3,[n(t),n(t),o(e.id),o(0),n(s),Array(8).fill(0),w(0),w(0),ge(e.info.type==="audio"?1:0),w(0),je(h),O(e.info.type==="video"?e.info.width:0),O(e.info.type==="video"?e.info.height:0)])},yt=(e,t)=>y("mdia",null,[Ct(e,t),St(e.info.type==="video"?"vide":"soun"),Tt(e)]),Ct=(e,t)=>{let r=Ce(e.samples),s=M(r?r.presentationTimestamp+r.duration:0,e.timescale),a=!V(t)||!V(s),n=a?x:o;return v("mdhd",+a,0,[n(t),n(t),o(e.timescale),n(s),w(21956),w(0)])},St=e=>v("hdlr",0,0,[z("mhlr"),z(e),o(0),o(0),o(0),z("mp4-muxer-hdlr",!0)]),Tt=e=>y("minf",null,[e.info.type==="video"?bt():_t(),kt(),At(e)]),bt=()=>v("vmhd",0,1,[w(0),w(0),w(0),w(0)]),_t=()=>v("smhd",0,0,[w(0),w(0)]),kt=()=>y("dinf",null,[Et()]),Et=()=>v("dref",0,0,[o(1)],[zt()]),zt=()=>v("url ",0,1),At=e=>{const t=e.compositionTimeOffsetTable.length>1||e.compositionTimeOffsetTable.some(r=>r.sampleCompositionTimeOffset!==0);return y("stbl",null,[Ot(e),Vt(e),jt(e),$t(e),Ht(e),qt(e),t?Xt(e):null])},Ot=e=>v("stsd",0,0,[o(1)],[e.info.type==="video"?Mt(si[e.info.codec],e):Rt(ni[e.info.codec],e)]),Mt=(e,t)=>y(e,[Array(6).fill(0),w(1),w(0),w(0),Array(12).fill(0),w(t.info.width),w(t.info.height),o(4718592),o(4718592),o(0),w(1),Array(32).fill(0),w(24),dt(65535)],[ai[t.info.codec](t),t.info.decoderConfig.colorSpace?Ut(t):null]),Bt={bt709:1,bt470bg:5,smpte170m:6},It={bt709:1,smpte170m:6,"iec61966-2-1":13},Dt={rgb:0,bt709:1,bt470bg:5,smpte170m:6},Ut=e=>y("colr",[z("nclx"),w(Bt[e.info.decoderConfig.colorSpace.primaries]),w(It[e.info.decoderConfig.colorSpace.transfer]),w(Dt[e.info.decoderConfig.colorSpace.matrix]),C((e.info.decoderConfig.colorSpace.fullRange?1:0)<<7)]),xt=e=>e.info.decoderConfig&&y("avcC",[...new Uint8Array(e.info.decoderConfig.description)]),Wt=e=>e.info.decoderConfig&&y("hvcC",[...new Uint8Array(e.info.decoderConfig.description)]),Ft=e=>{if(!e.info.decoderConfig)return null;let t=e.info.decoderConfig;if(!t.colorSpace)throw new Error("'colorSpace' is required in the decoder config for VP9.");let r=t.codec.split("."),s=Number(r[1]),a=Number(r[2]),l=(Number(r[3])<<4)+(0<<1)+Number(t.colorSpace.fullRange);return v("vpcC",1,0,[C(s),C(a),C(l),C(2),C(2),C(2),w(0)])},Nt=()=>{let r=(1<<7)+1;return y("av1C",[r,0,0,0])},Rt=(e,t)=>y(e,[Array(6).fill(0),w(1),w(0),w(0),o(0),w(t.info.numberOfChannels),w(16),w(0),w(0),O(t.info.sampleRate)],[oi[t.info.codec](t)]),Pt=e=>{let t=new Uint8Array(e.info.decoderConfig.description);return v("esds",0,0,[o(58753152),C(32+t.byteLength),w(1),C(0),o(75530368),C(18+t.byteLength),C(64),C(21),Pe(0),o(130071),o(130071),o(92307584),C(t.byteLength),...t,o(109084800),C(1),C(2)])},Lt=e=>{var a;let t=3840,r=0;const s=(a=e.info.decoderConfig)==null?void 0:a.description;if(s){if(s.byteLength<18)throw new TypeError("Invalid decoder description provided for Opus; must be at least 18 bytes long.");const n=ArrayBuffer.isView(s)?new DataView(s.buffer,s.byteOffset,s.byteLength):new DataView(s);t=n.getUint16(10,!0),r=n.getInt16(14,!0)}return y("dOps",[C(0),C(e.info.numberOfChannels),w(t),o(e.info.sampleRate),ge(r),C(0)])},Vt=e=>v("stts",0,0,[o(e.timeToSampleTable.length),e.timeToSampleTable.map(t=>[o(t.sampleCount),o(t.sampleDelta)])]),jt=e=>{if(e.samples.every(r=>r.type==="key"))return null;let t=[...e.samples.entries()].filter(([,r])=>r.type==="key");return v("stss",0,0,[o(t.length),t.map(([r])=>o(r+1))])},$t=e=>v("stsc",0,0,[o(e.compactlyCodedChunkTable.length),e.compactlyCodedChunkTable.map(t=>[o(t.firstChunk),o(t.samplesPerChunk),o(1)])]),Ht=e=>v("stsz",0,0,[o(0),o(e.samples.length),e.samples.map(t=>o(t.size))]),qt=e=>e.finalizedChunks.length>0&&re(e.finalizedChunks).offset>=2**32?v("co64",0,0,[o(e.finalizedChunks.length),e.finalizedChunks.map(t=>x(t.offset))]):v("stco",0,0,[o(e.finalizedChunks.length),e.finalizedChunks.map(t=>o(t.offset))]),Xt=e=>v("ctts",0,0,[o(e.compositionTimeOffsetTable.length),e.compositionTimeOffsetTable.map(t=>[o(t.sampleCount),o(t.sampleCompositionTimeOffset)])]),Gt=e=>y("mvex",null,e.map(Zt)),Zt=e=>v("trex",0,0,[o(e.id),o(1),o(0),o(0),o(0)]),$e=(e,t)=>y("moof",null,[Kt(e),...t.map(Qt)]),Kt=e=>v("mfhd",0,0,[o(e)]),He=e=>{let t=0,r=0,s=0,a=0,n=e.type==="delta";return r|=+n,n?t|=1:t|=2,t<<24|r<<16|s<<8|a},Qt=e=>y("traf",null,[Jt(e),Yt(e),ei(e)]),Jt=e=>{var a;let t=0;t|=8,t|=16,t|=32,t|=131072;let r=(a=e.currentChunk.samples[1])!=null?a:e.currentChunk.samples[0],s={duration:r.timescaleUnitsToNextSample,size:r.size,flags:He(r)};return v("tfhd",0,t,[o(e.id),o(s.duration),o(s.size),o(s.flags)])},Yt=e=>v("tfdt",1,0,[x(M(e.currentChunk.startTimestamp,e.timescale))]),ei=e=>{let t=e.currentChunk.samples.map(U=>U.timescaleUnitsToNextSample),r=e.currentChunk.samples.map(U=>U.size),s=e.currentChunk.samples.map(He),a=e.currentChunk.samples.map(U=>M(U.presentationTimestamp-U.decodeTimestamp,e.timescale)),n=new Set(t),h=new Set(r),l=new Set(s),c=new Set(a),g=l.size===2&&s[0]!==s[1],E=n.size>1,ie=h.size>1,rt=!g&&l.size>1,st=c.size>1||[...c].some(U=>U!==0),L=0;return L|=1,L|=4*+g,L|=256*+E,L|=512*+ie,L|=1024*+rt,L|=2048*+st,v("trun",1,L,[o(e.currentChunk.samples.length),o(e.currentChunk.offset-e.currentChunk.moofOffset||0),g?o(s[0]):[],e.currentChunk.samples.map((U,ce)=>[E?o(t[ce]):[],ie?o(r[ce]):[],rt?o(s[ce]):[],st?mt(a[ce]):[]])])},ti=e=>y("mfra",null,[...e.map(ii),ri()]),ii=(e,t)=>v("tfra",1,0,[o(e.id),o(63),o(e.finalizedChunks.length),e.finalizedChunks.map(s=>[x(M(s.startTimestamp,e.timescale)),x(s.moofOffset),o(t+1),o(1),o(1)])]),ri=()=>v("mfro",0,0,[o(0)]),si={avc:"avc1",hevc:"hvc1",vp9:"vp09",av1:"av01"},ai={avc:xt,hevc:Wt,vp9:Ft,av1:Nt},ni={aac:"mp4a",opus:"Opus"},oi={aac:Pt,opus:Lt},hi=Symbol("isTarget"),ae=class{},qe=class extends ae{constructor(){super(...arguments),this.buffer=null}},Te=class extends ae{constructor(e){if(super(),this.options=e,typeof e!="object")throw new TypeError("StreamTarget requires an options object to be passed to its constructor.");if(e.onData){if(typeof e.onData!="function")throw new TypeError("options.onData, when provided, must be a function.");if(e.onData.length<2)throw new TypeError("options.onData, when provided, must be a function that takes in at least two arguments (data and position). Ignoring the position argument, which specifies the byte offset at which the data is to be written, can lead to broken outputs.")}if(e.chunked!==void 0&&typeof e.chunked!="boolean")throw new TypeError("options.chunked, when provided, must be a boolean.");if(e.chunkSize!==void 0&&(!Number.isInteger(e.chunkSize)||e.chunkSize<1024))throw new TypeError("options.chunkSize, when provided, must be an integer and not smaller than 1024.")}},Xe=class extends ae{constructor(e,t){if(super(),this.stream=e,this.options=t,!(e instanceof FileSystemWritableFileStream))throw new TypeError("FileSystemWritableFileStreamTarget requires a FileSystemWritableFileStream instance.");if(t!==void 0&&typeof t!="object")throw new TypeError("FileSystemWritableFileStreamTarget's options, when provided, must be an object.");if(t&&t.chunkSize!==void 0&&(!Number.isInteger(t.chunkSize)||t.chunkSize<=0))throw new TypeError("options.chunkSize, when provided, must be a positive integer")}},W,j,Ge=class{constructor(){this.pos=0,d(this,W,new Uint8Array(8)),d(this,j,new DataView(i(this,W).buffer)),this.offsets=new WeakMap}seek(e){this.pos=e}writeU32(e){i(this,j).setUint32(0,e,!1),this.write(i(this,W).subarray(0,4))}writeU64(e){i(this,j).setUint32(0,Math.floor(e/2**32),!1),i(this,j).setUint32(4,e,!1),this.write(i(this,W).subarray(0,8))}writeAscii(e){for(let t=0;t<e.length;t++)i(this,j).setUint8(t%8,e.charCodeAt(t)),t%8===7&&this.write(i(this,W));e.length%8!==0&&this.write(i(this,W).subarray(0,e.length%8))}writeBox(e){var t,r;if(this.offsets.set(e,this.pos),e.contents&&!e.children)this.writeBoxHeader(e,(t=e.size)!=null?t:e.contents.byteLength+8),this.write(e.contents);else{let s=this.pos;if(this.writeBoxHeader(e,0),e.contents&&this.write(e.contents),e.children)for(let h of e.children)h&&this.writeBox(h);let a=this.pos,n=(r=e.size)!=null?r:a-s;this.seek(s),this.writeBoxHeader(e,n),this.seek(a)}}writeBoxHeader(e,t){this.writeU32(e.largeSize?1:t),this.writeAscii(e.type),e.largeSize&&this.writeU64(t)}measureBoxHeader(e){return 8+(e.largeSize?8:0)}patchBox(e){let t=this.pos;this.seek(this.offsets.get(e)),this.writeBox(e),this.seek(t)}measureBox(e){if(e.contents&&!e.children)return this.measureBoxHeader(e)+e.contents.byteLength;{let t=this.measureBoxHeader(e);if(e.contents&&(t+=e.contents.byteLength),e.children)for(let r of e.children)r&&(t+=this.measureBox(r));return t}}};W=new WeakMap,j=new WeakMap;var ne,F,G,Z,oe,be,li=class extends Ge{constructor(e){super(),d(this,oe),d(this,ne,void 0),d(this,F,new ArrayBuffer(2**16)),d(this,G,new Uint8Array(i(this,F))),d(this,Z,0),S(this,ne,e)}write(e){m(this,oe,be).call(this,this.pos+e.byteLength),i(this,G).set(e,this.pos),this.pos+=e.byteLength,S(this,Z,Math.max(i(this,Z),this.pos))}finalize(){m(this,oe,be).call(this,this.pos),i(this,ne).buffer=i(this,F).slice(0,Math.max(i(this,Z),this.pos))}};ne=new WeakMap,F=new WeakMap,G=new WeakMap,Z=new WeakMap,oe=new WeakSet,be=function(e){let t=i(this,F).byteLength;for(;t<e;)t*=2;if(t===i(this,F).byteLength)return;let r=new ArrayBuffer(t),s=new Uint8Array(r);s.set(i(this,G),0),S(this,F,r),S(this,G,s)};var fi=2**24,ui=2,K,N,Q,I,_,he,_e,ke,Ze,Ee,Ke,J,le,ze=class extends Ge{constructor(e){var t,r,s,a;super(),d(this,he),d(this,ke),d(this,Ee),d(this,J),d(this,K,void 0),d(this,N,[]),d(this,Q,void 0),d(this,I,void 0),d(this,_,[]),S(this,K,e),S(this,Q,(r=(t=e.options)==null?void 0:t.chunked)!=null?r:!1),S(this,I,(a=(s=e.options)==null?void 0:s.chunkSize)!=null?a:fi)}write(e){i(this,N).push({data:e.slice(),start:this.pos}),this.pos+=e.byteLength}flush(){var r,s;if(i(this,N).length===0)return;let e=[],t=[...i(this,N)].sort((a,n)=>a.start-n.start);e.push({start:t[0].start,size:t[0].data.byteLength});for(let a=1;a<t.length;a++){let n=e[e.length-1],h=t[a];h.start<=n.start+n.size?n.size=Math.max(n.size,h.start+h.data.byteLength-n.start):e.push({start:h.start,size:h.data.byteLength})}for(let a of e){a.data=new Uint8Array(a.size);for(let n of i(this,N))a.start<=n.start&&n.start<a.start+a.size&&a.data.set(n.data,n.start-a.start);i(this,Q)?(m(this,he,_e).call(this,a.data,a.start),m(this,J,le).call(this)):(s=(r=i(this,K).options).onData)==null||s.call(r,a.data,a.start)}i(this,N).length=0}finalize(){i(this,Q)&&m(this,J,le).call(this,!0)}};K=new WeakMap,N=new WeakMap,Q=new WeakMap,I=new WeakMap,_=new WeakMap,he=new WeakSet,_e=function(e,t){let r=i(this,_).findIndex(l=>l.start<=t&&t<l.start+i(this,I));r===-1&&(r=m(this,Ee,Ke).call(this,t));let s=i(this,_)[r],a=t-s.start,n=e.subarray(0,Math.min(i(this,I)-a,e.byteLength));s.data.set(n,a);let h={start:a,end:a+n.byteLength};if(m(this,ke,Ze).call(this,s,h),s.written[0].start===0&&s.written[0].end===i(this,I)&&(s.shouldFlush=!0),i(this,_).length>ui){for(let l=0;l<i(this,_).length-1;l++)i(this,_)[l].shouldFlush=!0;m(this,J,le).call(this)}n.byteLength<e.byteLength&&m(this,he,_e).call(this,e.subarray(n.byteLength),t+n.byteLength)},ke=new WeakSet,Ze=function(e,t){let r=0,s=e.written.length-1,a=-1;for(;r<=s;){let n=Math.floor(r+(s-r+1)/2);e.written[n].start<=t.start?(r=n+1,a=n):s=n-1}for(e.written.splice(a+1,0,t),(a===-1||e.written[a].end<t.start)&&a++;a<e.written.length-1&&e.written[a].end>=e.written[a+1].start;)e.written[a].end=Math.max(e.written[a].end,e.written[a+1].end),e.written.splice(a+1,1)},Ee=new WeakSet,Ke=function(e){let r={start:Math.floor(e/i(this,I))*i(this,I),data:new Uint8Array(i(this,I)),written:[],shouldFlush:!1};return i(this,_).push(r),i(this,_).sort((s,a)=>s.start-a.start),i(this,_).indexOf(r)},J=new WeakSet,le=function(e=!1){var t,r;for(let s=0;s<i(this,_).length;s++){let a=i(this,_)[s];if(!(!a.shouldFlush&&!e)){for(let n of a.written)(r=(t=i(this,K).options).onData)==null||r.call(t,a.data.subarray(n.start,n.end),a.start+n.start);i(this,_).splice(s--,1)}}};var di=class extends ze{constructor(e){var t;super(new Te({onData:(r,s)=>e.stream.write({type:"write",data:r,position:s}),chunked:!0,chunkSize:(t=e.options)==null?void 0:t.chunkSize}))}},Ae=1e3,mi=["avc","hevc","vp9","av1"],pi=["aac","opus"],ci=2082844800,wi=["strict","offset","cross-track-offset"],f,u,fe,k,b,T,$,H,Oe,R,P,Y,Me,Qe,Be,Je,Ie,Ye,De,et,Ue,tt,ue,xe,B,D,We,it,ee,de,me,Fe,q,te,pe,Ne,vi=class{constructor(e){if(d(this,Me),d(this,Be),d(this,Ie),d(this,De),d(this,Ue),d(this,ue),d(this,B),d(this,We),d(this,ee),d(this,me),d(this,q),d(this,pe),d(this,f,void 0),d(this,u,void 0),d(this,fe,void 0),d(this,k,void 0),d(this,b,null),d(this,T,null),d(this,$,Math.floor(Date.now()/1e3)+ci),d(this,H,[]),d(this,Oe,1),d(this,R,[]),d(this,P,[]),d(this,Y,!1),m(this,Me,Qe).call(this,e),e.video=X(e.video),e.audio=X(e.audio),e.fastStart=X(e.fastStart),this.target=e.target,S(this,f,{firstTimestampBehavior:"strict",...e}),e.target instanceof qe)S(this,u,new li(e.target));else if(e.target instanceof Te)S(this,u,new ze(e.target));else if(e.target instanceof Xe)S(this,u,new di(e.target));else throw new Error(`Invalid target: ${e.target}`);m(this,De,et).call(this),m(this,Be,Je).call(this)}addVideoChunk(e,t,r,s){if(!(e instanceof EncodedVideoChunk))throw new TypeError("addVideoChunk's first argument (sample) must be of type EncodedVideoChunk.");if(t&&typeof t!="object")throw new TypeError("addVideoChunk's second argument (meta), when provided, must be an object.");if(r!==void 0&&(!Number.isFinite(r)||r<0))throw new TypeError("addVideoChunk's third argument (timestamp), when provided, must be a non-negative real number.");if(s!==void 0&&!Number.isFinite(s))throw new TypeError("addVideoChunk's fourth argument (compositionTimeOffset), when provided, must be a real number.");let a=new Uint8Array(e.byteLength);e.copyTo(a),this.addVideoChunkRaw(a,e.type,r!=null?r:e.timestamp,e.duration,t,s)}addVideoChunkRaw(e,t,r,s,a,n){if(!(e instanceof Uint8Array))throw new TypeError("addVideoChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addVideoChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(r)||r<0)throw new TypeError("addVideoChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(s)||s<0)throw new TypeError("addVideoChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addVideoChunkRaw's fifth argument (meta), when provided, must be an object.");if(n!==void 0&&!Number.isFinite(n))throw new TypeError("addVideoChunkRaw's sixth argument (compositionTimeOffset), when provided, must be a real number.");if(m(this,pe,Ne).call(this),!i(this,f).video)throw new Error("No video track declared.");if(typeof i(this,f).fastStart=="object"&&i(this,b).samples.length===i(this,f).fastStart.expectedVideoChunks)throw new Error(`Cannot add more video chunks than specified in 'fastStart' (${i(this,f).fastStart.expectedVideoChunks}).`);let h=m(this,ue,xe).call(this,i(this,b),e,t,r,s,a,n);if(i(this,f).fastStart==="fragmented"&&i(this,T)){for(;i(this,P).length>0&&i(this,P)[0].decodeTimestamp<=h.decodeTimestamp;){let l=i(this,P).shift();m(this,B,D).call(this,i(this,T),l)}h.decodeTimestamp<=i(this,T).lastDecodeTimestamp?m(this,B,D).call(this,i(this,b),h):i(this,R).push(h)}else m(this,B,D).call(this,i(this,b),h)}addAudioChunk(e,t,r){if(!(e instanceof EncodedAudioChunk))throw new TypeError("addAudioChunk's first argument (sample) must be of type EncodedAudioChunk.");if(t&&typeof t!="object")throw new TypeError("addAudioChunk's second argument (meta), when provided, must be an object.");if(r!==void 0&&(!Number.isFinite(r)||r<0))throw new TypeError("addAudioChunk's third argument (timestamp), when provided, must be a non-negative real number.");let s=new Uint8Array(e.byteLength);e.copyTo(s),this.addAudioChunkRaw(s,e.type,r!=null?r:e.timestamp,e.duration,t)}addAudioChunkRaw(e,t,r,s,a){if(!(e instanceof Uint8Array))throw new TypeError("addAudioChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addAudioChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(r)||r<0)throw new TypeError("addAudioChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(s)||s<0)throw new TypeError("addAudioChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addAudioChunkRaw's fifth argument (meta), when provided, must be an object.");if(m(this,pe,Ne).call(this),!i(this,f).audio)throw new Error("No audio track declared.");if(typeof i(this,f).fastStart=="object"&&i(this,T).samples.length===i(this,f).fastStart.expectedAudioChunks)throw new Error(`Cannot add more audio chunks than specified in 'fastStart' (${i(this,f).fastStart.expectedAudioChunks}).`);let n=m(this,ue,xe).call(this,i(this,T),e,t,r,s,a);if(i(this,f).fastStart==="fragmented"&&i(this,b)){for(;i(this,R).length>0&&i(this,R)[0].decodeTimestamp<=n.decodeTimestamp;){let h=i(this,R).shift();m(this,B,D).call(this,i(this,b),h)}n.decodeTimestamp<=i(this,b).lastDecodeTimestamp?m(this,B,D).call(this,i(this,T),n):i(this,P).push(n)}else m(this,B,D).call(this,i(this,T),n)}finalize(){if(i(this,Y))throw new Error("Cannot finalize a muxer more than once.");if(i(this,f).fastStart==="fragmented"){for(let t of i(this,R))m(this,B,D).call(this,i(this,b),t);for(let t of i(this,P))m(this,B,D).call(this,i(this,T),t);m(this,me,Fe).call(this,!1)}else i(this,b)&&m(this,ee,de).call(this,i(this,b)),i(this,T)&&m(this,ee,de).call(this,i(this,T));let e=[i(this,b),i(this,T)].filter(Boolean);if(i(this,f).fastStart==="in-memory"){let t;for(let s=0;s<2;s++){let a=se(e,i(this,$)),n=i(this,u).measureBox(a);t=i(this,u).measureBox(i(this,k));let h=i(this,u).pos+n+t;for(let l of i(this,H)){l.offset=h;for(let{data:c}of l.samples)h+=c.byteLength,t+=c.byteLength}if(h<2**32)break;t>=2**32&&(i(this,k).largeSize=!0)}let r=se(e,i(this,$));i(this,u).writeBox(r),i(this,k).size=t,i(this,u).writeBox(i(this,k));for(let s of i(this,H))for(let a of s.samples)i(this,u).write(a.data),a.data=null}else if(i(this,f).fastStart==="fragmented"){let t=i(this,u).pos,r=ti(e);i(this,u).writeBox(r);let s=i(this,u).pos-t;i(this,u).seek(i(this,u).pos-4),i(this,u).writeU32(s)}else{let t=i(this,u).offsets.get(i(this,k)),r=i(this,u).pos-t;i(this,k).size=r,i(this,k).largeSize=r>=2**32,i(this,u).patchBox(i(this,k));let s=se(e,i(this,$));if(typeof i(this,f).fastStart=="object"){i(this,u).seek(i(this,fe)),i(this,u).writeBox(s);let a=t-i(this,u).pos;i(this,u).writeBox(ct(a))}else i(this,u).writeBox(s)}m(this,q,te).call(this),i(this,u).finalize(),S(this,Y,!0)}};return f=new WeakMap,u=new WeakMap,fe=new WeakMap,k=new WeakMap,b=new WeakMap,T=new WeakMap,$=new WeakMap,H=new WeakMap,Oe=new WeakMap,R=new WeakMap,P=new WeakMap,Y=new WeakMap,Me=new WeakSet,Qe=function(e){if(typeof e!="object")throw new TypeError("The muxer requires an options object to be passed to its constructor.");if(!(e.target instanceof ae))throw new TypeError("The target must be provided and an instance of Target.");if(e.video){if(!mi.includes(e.video.codec))throw new TypeError(`Unsupported video codec: ${e.video.codec}`);if(!Number.isInteger(e.video.width)||e.video.width<=0)throw new TypeError(`Invalid video width: ${e.video.width}. Must be a positive integer.`);if(!Number.isInteger(e.video.height)||e.video.height<=0)throw new TypeError(`Invalid video height: ${e.video.height}. Must be a positive integer.`);const t=e.video.rotation;if(typeof t=="number"&&![0,90,180,270].includes(t))throw new TypeError(`Invalid video rotation: ${t}. Has to be 0, 90, 180 or 270.`);if(Array.isArray(t)&&(t.length!==9||t.some(r=>typeof r!="number")))throw new TypeError(`Invalid video transformation matrix: ${t.join()}`);if(e.video.frameRate!==void 0&&(!Number.isInteger(e.video.frameRate)||e.video.frameRate<=0))throw new TypeError(`Invalid video frame rate: ${e.video.frameRate}. Must be a positive integer.`)}if(e.audio){if(!pi.includes(e.audio.codec))throw new TypeError(`Unsupported audio codec: ${e.audio.codec}`);if(!Number.isInteger(e.audio.numberOfChannels)||e.audio.numberOfChannels<=0)throw new TypeError(`Invalid number of audio channels: ${e.audio.numberOfChannels}. Must be a positive integer.`);if(!Number.isInteger(e.audio.sampleRate)||e.audio.sampleRate<=0)throw new TypeError(`Invalid audio sample rate: ${e.audio.sampleRate}. Must be a positive integer.`)}if(e.firstTimestampBehavior&&!wi.includes(e.firstTimestampBehavior))throw new TypeError(`Invalid first timestamp behavior: ${e.firstTimestampBehavior}`);if(typeof e.fastStart=="object"){if(e.video){if(e.fastStart.expectedVideoChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedVideoChunks'.");if(!Number.isInteger(e.fastStart.expectedVideoChunks)||e.fastStart.expectedVideoChunks<0)throw new TypeError("'expectedVideoChunks' must be a non-negative integer.")}if(e.audio){if(e.fastStart.expectedAudioChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedAudioChunks'.");if(!Number.isInteger(e.fastStart.expectedAudioChunks)||e.fastStart.expectedAudioChunks<0)throw new TypeError("'expectedAudioChunks' must be a non-negative integer.")}}else if(![!1,"in-memory","fragmented"].includes(e.fastStart))throw new TypeError("'fastStart' option must be false, 'in-memory', 'fragmented' or an object.");if(e.minFragmentDuration!==void 0&&(!Number.isFinite(e.minFragmentDuration)||e.minFragmentDuration<0))throw new TypeError("'minFragmentDuration' must be a non-negative number.")},Be=new WeakSet,Je=function(){var e;if(i(this,u).writeBox(pt({holdsAvc:((e=i(this,f).video)==null?void 0:e.codec)==="avc",fragmented:i(this,f).fastStart==="fragmented"})),S(this,fe,i(this,u).pos),i(this,f).fastStart==="in-memory")S(this,k,Se(!1));else if(i(this,f).fastStart!=="fragmented"){if(typeof i(this,f).fastStart=="object"){let t=m(this,Ie,Ye).call(this);i(this,u).seek(i(this,u).pos+t)}S(this,k,Se(!0)),i(this,u).writeBox(i(this,k))}m(this,q,te).call(this)},Ie=new WeakSet,Ye=function(){if(typeof i(this,f).fastStart!="object")return;let e=0,t=[i(this,f).fastStart.expectedVideoChunks,i(this,f).fastStart.expectedAudioChunks];for(let r of t)r&&(e+=8*Math.ceil(.6666666666666666*r),e+=4*r,e+=12*Math.ceil(.6666666666666666*r),e+=4*r,e+=8*r);return e+=4096,e},De=new WeakSet,et=function(){var e,t;if(i(this,f).video&&S(this,b,{id:1,info:{type:"video",codec:i(this,f).video.codec,width:i(this,f).video.width,height:i(this,f).video.height,rotation:(e=i(this,f).video.rotation)!=null?e:0,decoderConfig:null},timescale:(t=i(this,f).video.frameRate)!=null?t:57600,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,f).audio&&(S(this,T,{id:i(this,f).video?2:1,info:{type:"audio",codec:i(this,f).audio.codec,numberOfChannels:i(this,f).audio.numberOfChannels,sampleRate:i(this,f).audio.sampleRate,decoderConfig:null},timescale:i(this,f).audio.sampleRate,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,f).audio.codec==="aac")){let r=m(this,Ue,tt).call(this,2,i(this,f).audio.sampleRate,i(this,f).audio.numberOfChannels);i(this,T).info.decoderConfig={codec:i(this,f).audio.codec,description:r,numberOfChannels:i(this,f).audio.numberOfChannels,sampleRate:i(this,f).audio.sampleRate}}},Ue=new WeakSet,tt=function(e,t,r){let a=[96e3,88200,64e3,48e3,44100,32e3,24e3,22050,16e3,12e3,11025,8e3,7350].indexOf(t),n=r,h="";h+=e.toString(2).padStart(5,"0"),h+=a.toString(2).padStart(4,"0"),a===15&&(h+=t.toString(2).padStart(24,"0")),h+=n.toString(2).padStart(4,"0");let l=Math.ceil(h.length/8)*8;h=h.padEnd(l,"0");let c=new Uint8Array(h.length/8);for(let g=0;g<h.length;g+=8)c[g/8]=parseInt(h.slice(g,g+8),2);return c},ue=new WeakSet,xe=function(e,t,r,s,a,n,h){let l=s/1e6,c=(s-(h!=null?h:0))/1e6,g=a/1e6,E=m(this,We,it).call(this,l,c,e);return l=E.presentationTimestamp,c=E.decodeTimestamp,n!=null&&n.decoderConfig&&(e.info.decoderConfig===null?e.info.decoderConfig=n.decoderConfig:Object.assign(e.info.decoderConfig,n.decoderConfig)),{presentationTimestamp:l,decodeTimestamp:c,duration:g,data:t,size:t.byteLength,type:r,timescaleUnitsToNextSample:M(g,e.timescale)}},B=new WeakSet,D=function(e,t){var a,n;i(this,f).fastStart!=="fragmented"&&e.samples.push(t);const r=M(t.presentationTimestamp-t.decodeTimestamp,e.timescale);if(e.lastTimescaleUnits!==null){let h=M(t.decodeTimestamp,e.timescale,!1),l=Math.round(h-e.lastTimescaleUnits);if(e.lastTimescaleUnits+=l,e.lastSample.timescaleUnitsToNextSample=l,i(this,f).fastStart!=="fragmented"){let c=re(e.timeToSampleTable);c.sampleCount===1?(c.sampleDelta=l,c.sampleCount++):c.sampleDelta===l?c.sampleCount++:(c.sampleCount--,e.timeToSampleTable.push({sampleCount:2,sampleDelta:l}));const g=re(e.compositionTimeOffsetTable);g.sampleCompositionTimeOffset===r?g.sampleCount++:e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:r})}}else e.lastTimescaleUnits=0,i(this,f).fastStart!=="fragmented"&&(e.timeToSampleTable.push({sampleCount:1,sampleDelta:M(t.duration,e.timescale)}),e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:r}));e.lastSample=t;let s=!1;if(!e.currentChunk)s=!0;else{let h=t.presentationTimestamp-e.currentChunk.startTimestamp;if(i(this,f).fastStart==="fragmented"){let l=(a=i(this,b))!=null?a:i(this,T);const c=(n=i(this,f).minFragmentDuration)!=null?n:1;e===l&&t.type==="key"&&h>=c&&(s=!0,m(this,me,Fe).call(this))}else s=h>=.5}s&&(e.currentChunk&&m(this,ee,de).call(this,e),e.currentChunk={startTimestamp:t.presentationTimestamp,samples:[]}),e.currentChunk.samples.push(t)},We=new WeakSet,it=function(e,t,r){var h,l,c,g;const s=i(this,f).firstTimestampBehavior==="strict",a=r.lastDecodeTimestamp===-1;if(s&&a&&t!==0)throw new Error(`The first chunk for your media track must have a timestamp of 0 (received DTS=${t}).Non-zero first timestamps are often caused by directly piping frames or audio data from a MediaStreamTrack into the encoder. Their timestamps are typically relative to the age of thedocument, which is probably what you want.
