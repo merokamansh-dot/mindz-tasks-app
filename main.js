@@ -7342,7 +7342,99 @@ function zgSweep(ctx, W, H, lt, u) {
   ctx.save(); ctx.fillStyle = ZG_Y; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + W * 0.42, 0); ctx.lineTo(x + W * 0.2, H); ctx.lineTo(x - W * 0.22, H); ctx.closePath(); ctx.fill();
   ctx.fillStyle = ZG_CYAN; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(x - W * 0.12, 0); ctx.lineTo(x - W * 0.04, 0); ctx.lineTo(x - W * 0.26, H); ctx.lineTo(x - W * 0.34, H); ctx.closePath(); ctx.fill(); ctx.restore();
 }
+/* ----- Kinetic template (2026-12-16): big type on beige, yellow highlight wipe, logo in the corner ----- */
+var ZG_BEIGE = "#DFD9C8";
+function zgKinLatin(w) { return /[A-Za-z0-9]/.test(w) && !zgArText(w); }
+function zgKinOrder(items, words, ar) {
+  if (!ar) return items;
+  var out = [], run = [];
+  items.forEach(function (it) { if (zgKinLatin(words[it.i].w)) run.push(it); else { if (run.length) { out = out.concat(run.reverse()); run = []; } out.push(it); } });
+  if (run.length) out = out.concat(run.reverse());
+  return out;
+}
+function zgKinText(ctx, words, ar, x, y, w, h, maxPx, u, vis) {
+  if (!words.length) return;
+  var lh = 1.42, pad = 16 * u, L = zgFitWords(ctx, words, ar, 900, maxPx, 50 * u, w - 2 * pad, h, lh), px = L.px;
+  ctx.font = zvFont(ar, zvWeight(ar, 900), px); ctx.textBaseline = "alphabetic";
+  var top = y + Math.max(0, (h - L.lines.length * px * lh) / 2);
+  L.lines.forEach(function (ln, li) {
+    var by = top + px * (1.0 + li * lh), cx = ar ? x + w - pad : x + pad, pos = [];
+    zgKinOrder(ln.items, words, ar).forEach(function (it) {
+      pos.push({ it: it, x0: ar ? cx - it.w : cx }); cx = ar ? cx - it.w - L.sp : cx + it.w + L.sp;
+    });
+    /* highlight blocks first, so one word's block never covers its neighbour */
+    pos.forEach(function (q) {
+      var st = vis(q.it.i); if (!st || st.hi <= 0 || st.a <= 0.01) return;
+      var bw = (q.it.w + 2 * pad) * st.hi; ctx.save(); ctx.globalAlpha *= st.a; ctx.fillStyle = ZG_Y;
+      ctx.fillRect(ar ? q.x0 + q.it.w + pad - bw : q.x0 - pad, by - px * 0.88 + st.dy, bw, px * 1.24); ctx.restore();
+    });
+    pos.forEach(function (q) {
+      var st = vis(q.it.i); if (!st || st.a <= 0.01) return;
+      var t = words[q.it.i].w; ctx.save(); ctx.globalAlpha *= st.a;
+      ctx.fillStyle = ar && zgKinLatin(t) && !st.hi ? ZG_BLUE : "#000000";
+      ctx.direction = ar ? "rtl" : "ltr"; ctx.textAlign = ar ? "right" : "left";
+      ctx.fillText(t, ar ? q.x0 + q.it.w : q.x0, by + st.dy); ctx.restore();
+    });
+  });
+}
+function zgKinDraw(ctx, spec, s, lt, W, H, res) {
+  var g = spec.gen || {}, ar = spec.lang === "ar", u = Math.min(W / 1080, H / 1920), T = (+s.t0 || 0) + lt, dur = +s.dur || 1;
+  var x = 72 * u, w = W - 72 * u - (ar ? 140 : 150) * u;
+  ctx.save(); ctx.fillStyle = ZG_BEIGE; ctx.fillRect(0, 0, W, H);
+  if (s.role === "end") { zgKinEnd(ctx, spec, s, lt, W, H, u, T, ar, x, w); ctx.restore(); return; }
+  var endAt = 0; spec.scenes.forEach(function (q) { if (q.role !== "end") endAt += +q.dur || 0; });
+  ctx.fillStyle = "#000000"; ctx.fillRect(ar ? W - 26 * u : 0, H * 0.31, 26 * u, H * 0.29 * zvClamp(T / Math.max(0.1, endAt), 0, 1));
+  var md = s.media && res.media[s.media.id], words = s.words || [];
+  var anyHi = words.some(function (q) { return q.hi; }), auto = anyHi ? -1 : words.length - 1;
+  var out = zvClamp((dur - lt) / 0.22, 0, 1), hook = s.role === "hook";
+  if (md) {
+    var mx = 72 * u, my = H * 0.555, mw = W - 144 * u, mh = H * 0.33, me = zgEase(lt / 0.5);
+    ctx.save(); ctx.globalAlpha = me * out; ctx.beginPath(); ctx.rect(mx, my, mw, mh); ctx.clip(); ctx.translate(mx, my); zgMedia(ctx, md, mw, mh, lt / dur, s.n || 0); ctx.restore();
+  }
+  var cl = hook && s.clientLogo && res.media[s.clientLogo.id];
+  if (cl) {
+    var ch = 120 * u, cw = Math.min(300 * u, ch * (cl.naturalWidth || cl.width) / (cl.naturalHeight || cl.height));
+    ctx.save(); ctx.globalAlpha = zgEase((lt - 0.2) / 0.4) * out; ctx.fillStyle = "#FFFFFF"; ctx.fillRect(W - 72 * u - cw - 40 * u, 140 * u, cw + 40 * u, ch + 40 * u);
+    try { ctx.drawImage(cl, W - 72 * u - cw - 20 * u, 160 * u, cw, ch); } catch (_) { /* not ready */ } ctx.restore();
+  }
+  zgKinText(ctx, words, ar, x, md ? H * 0.215 : H * 0.28, w, md ? H * 0.31 : H * 0.43, (md ? 112 : 138) * u, u, function (i) {
+    var wd = words[i], at = wd.t0 - 0.08; if (hook) at = Math.min(at, 0.05 + i * 0.13);
+    var since = T - at; if (since < 0) return null;
+    var e = zgEase(since / 0.45);
+    return { a: e * out, dy: (1 - e) * 60 * u, hi: wd.hi || i === auto ? zgEase((since - 0.25) / 0.45) : 0 };
+  });
+  ctx.restore();
+}
+function zgKinEnd(ctx, spec, s, lt, W, H, u, T, ar, x, w) {
+  var cta = String(s.cta || ZG_CTA[ar ? "ar" : "en"]), words = zgWords(cta);
+  var anyHi = words.some(function (q) { return q.hi; });
+  zgKinText(ctx, words, ar, x, H * 0.25, w, H * 0.23, 130 * u, u, function (i) {
+    var since = lt - 0.3 - i * 0.14; if (since < 0) return null;
+    var e = zgEase(since / 0.5);
+    return { a: e, dy: (1 - e) * 60 * u, hi: words[i].hi || (!anyHi && i === words.length - 1) ? zgEase((since - 0.25) / 0.45) : 0 };
+  });
+  var row = function (t0, fn) { var p = zgEase((lt - t0) / 0.5); if (p <= 0) return; ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, 26 * u * (1 - p)); fn(); ctx.restore(); };
+  var ex = ar ? x + w - 16 * u : x + 16 * u, ey = H * 0.545;
+  var txt = function (t, y) { ctx.font = zvFont(false, 700, 40 * u); ctx.fillStyle = "#000000"; ctx.textBaseline = "alphabetic"; ctx.direction = "ltr"; ctx.textAlign = ar ? "right" : "left"; ctx.fillText(t, ex, y); };
+  row(1.0, function () { txt(ZG_CONTACT.email, ey); });
+  ZG_CONTACT.phones.forEach(function (ph, i) { row(1.25 + i * 0.2, function () { txt(ph[0] + "  " + ph[1], ey + (76 + i * 62) * u); }); });
+  var iy = ey + (76 + 3 * 62 + 24) * u, isz = 58 * u, gap = 40 * u, n = ZG_ICON_ORDER.length, tw = n * isz + (n - 1) * gap, ix = ar ? ex - tw : ex;
+  ZG_ICON_ORDER.forEach(function (k, i) {
+    row(2.0 + i * 0.09, function () {
+      var path = zgIcon(k); if (!path) return;
+      ctx.translate(ix + i * (isz + gap), iy); ctx.scale(isz / 24, isz / 24); ctx.fillStyle = "#000000"; ctx.fill(path);
+    });
+  });
+  var total = zvTotal(spec), te = total - T; if (te < 0.35) { ctx.fillStyle = "rgba(0,0,0," + (1 - te / 0.35).toFixed(3) + ")"; ctx.fillRect(0, 0, W, H); }
+}
+function zgKinPost(ctx, spec, t, W, H, res) {
+  var lg = res.logos.blue; if (!lg) return;
+  var a = zvClamp((zvTotal(spec) - t) / 0.35, 0, 1);
+  var u = Math.min(W / 1080, H / 1920), lw = 215 * u, lh = lw * lg.naturalHeight / lg.naturalWidth;
+  ctx.save(); ctx.globalAlpha = a; ctx.drawImage(lg, 72 * u, 130 * u, lw, lh); ctx.restore();
+}
 function zvGenDraw(ctx, spec, s, lt, W, H, res) {
+  if (spec.gen && spec.gen.tpl === "kinetic") { zgKinDraw(ctx, spec, s, lt, W, H, res); return; }
   var g = spec.gen || {}, ar = spec.lang === "ar", u = Math.min(W / 1080, H / 1920), T = (+s.t0 || 0) + lt, mascot = g.tpl === "mascot", M = res.mascot || {};
   var md = s.media && res.media[s.media.id], dur = +s.dur || 1;
   ctx.save();
@@ -7421,6 +7513,7 @@ function zgEnd(ctx, spec, s, lt, W, H, res, u, T, mascot) {
 }
 /* the original MINDz logo in the top-left corner for the whole video (fades out as the end card comes in) */
 function zvGenPost(ctx, spec, t, W, H, res) {
+  if (spec.gen.tpl === "kinetic") { zgKinPost(ctx, spec, t, W, H, res); return; }
   var lg = res.logos.blue; if (!lg) return;
   var endAt = 0; spec.scenes.forEach(function (s) { if (s.role !== "end") endAt += +s.dur || 0; });
   var a = t < endAt ? 1 : 1 - zvClamp((t - endAt) / 0.3, 0, 1); if (a <= 0) return;
@@ -7588,7 +7681,7 @@ function ZvGen(p) {
     if (!brand.trim()) { p.toast.push("error", "Choose the company or brief first (step 1)."); return; }
     setAiBusy(true);
     try {
-      var d = await zgWriteAI({ workspace_id: p.ws, brand: brand.trim(), topic: aiTopic.trim(), lang: lang, seconds: +aiSecs, vo: voOn, tpl: tpl });
+      var d = await zgWriteAI({ workspace_id: p.ws, brand: brand.trim(), topic: aiTopic.trim(), lang: lang, seconds: +aiSecs, vo: voOn, tpl: tpl === "kinetic" ? "motion" : tpl });
       if (!d.script) throw new Error("The AI writer sent back an empty script. Try again.");
       setAiPrev({ script: script, cta: cta }); setScript(d.script); if (d.cta) setCta(d.cta);
       p.toast.push("success", "Script written" + (d.used_brief ? " from the brief in Z Cloud" : "") + ". Read it and fix anything before you generate.");
@@ -7670,7 +7763,7 @@ function ZvGen(p) {
       zvH(ZvFld, { label: "Voice-over" }, zvChips(voOn ? "on" : "off", function (v) { setVoOn(v === "on"); }, [["on", "With voice-over"], ["off", "No voice-over"]])),
       voOn ? zvH(ZvFld, { label: "Voice" }, zvChips(gender, setGender, [["male", "Male · " + ZG_VOICE_NAMES.male[lang]], ["female", "Female · " + ZG_VOICE_NAMES.female[lang]]])) : null,
       zvH(ZvFld, { label: "Language" }, zvChips(lang, setLang, Object.keys(ZG_LANGS).map(function (k) { return [k, ZG_LANGS[k].l]; }))),
-      zvH(ZvFld, { label: "Template" }, zvChips(tpl, setTpl, [["motion", "Motion graphics"], ["mascot", "With the MINZy mascot"]]))),
+      zvH(ZvFld, { label: "Template" }, zvChips(tpl, setTpl, [["motion", "Motion graphics"], ["mascot", "With the MINZy mascot"], ["kinetic", "Kinetic text (Motion Forge)"]]))),
     zvH(ZgMusic, { ws: p.ws, rows: musicRows, value: musicRows.some(function (r) { return r.id === musicId; }) ? musicId : "auto", onChange: setMusicId, toast: p.toast }),
     !musicRows.length && med.loaded ? zvH("p", { className: "field-error" }, "There are no Pixabay tracks in the music library yet, so the video will have voice only. Upload a track above.") : null,
     voKey === false ? zvH("p", { className: "field-error", "data-testid": "zg-vo-off" }, "The voice-over isn't connected yet: the ElevenLabs key still has to be added on the server. Until then, make videos with no voice-over (music and captions).") : null,
@@ -7691,7 +7784,7 @@ function ZvGen(p) {
         zvH("p", { className: "hint" }, out.saved ? "Saved in the Library (Video clips). Proofread every word before it goes on social media." : out.again ? "Rendered again from the saved version." : "Too big to save in the library, so download it now."),
         zvH("div", { className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-primary", onClick: function () { zvSave(out.name, out.blob); } }, "Download MP4"), zvH("button", { type: "button", className: "btn", onClick: function () { setStep(3); setOut(null); } }, "Edit the script"), zvH("button", { type: "button", className: "btn", onClick: function () { setOut(null); setStep(1); setScript(""); setVis([]); setCta(""); } }, "Make another")))) : null,
     recent && recent.length ? zvH("div", null, zvH("h3", null, "Made with Quick video"), zvH("div", { className: "zv-plist" }, recent.map(function (r) {
-      return zvH("div", { key: r.id, className: "zv-pcard" }, zvH("b", null, r.title), zvH("span", { className: "zv-meta" }, [r.spec && r.spec.gen ? (r.spec.gen.tpl === "mascot" ? "Mascot" : "Motion graphics") : "", r.spec && r.spec.gen ? (ZG_LANGS[r.spec.gen.lang] || {}).l : "", zvFmtT(zvTotal(r.spec || {}))].filter(Boolean).join(" · ")),
+      return zvH("div", { key: r.id, className: "zv-pcard" }, zvH("b", null, r.title), zvH("span", { className: "zv-meta" }, [r.spec && r.spec.gen ? (r.spec.gen.tpl === "mascot" ? "Mascot" : r.spec.gen.tpl === "kinetic" ? "Kinetic text" : "Motion graphics") : "", r.spec && r.spec.gen ? (ZG_LANGS[r.spec.gen.lang] || {}).l : "", zvFmtT(zvTotal(r.spec || {}))].filter(Boolean).join(" · ")),
         zvH("div", { className: "zv-row" }, zvH("button", { type: "button", className: "btn btn-sm", disabled: !!job, onClick: function () { rerender(r); } }, "Render again"), zvH("button", { type: "button", className: "btn btn-sm", onClick: function () { var b = r.brief || {}; setBrand(b.brand || ""); setScript(b.script || ""); setCta(b.cta || ""); if (r.spec && r.spec.gen) { setGender(r.spec.gen.gender || "male"); setLang(r.spec.gen.lang || "eg"); setTpl(r.spec.gen.tpl || "motion"); } setStep(3); window.scrollTo(0, 0); } }, "Reuse the script")));
     }))) : null,
     pick ? zvH(ZvPicker, { ws: p.ws, toast: p.toast, kinds: ["image", "video", "logo"], multi: true, title: "Choose photos, videos or a logo, in order", onClose: function () { setPick(false); }, onPick: function (rs) { setPick(false); setVis(vis.concat(rs)); } }) : null);
