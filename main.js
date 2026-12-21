@@ -9876,7 +9876,23 @@ var ZP_CSS = [
   ".zp-ls li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}",
   ".zp-rf{margin-top:12px}.zp-rf .btn{min-height:40px}",
   ".zp-dry{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 12px;margin-bottom:12px;border:1px dashed var(--line);border-radius:8px;font-size:.9rem}",
-  ".zp-dry.on{border-color:#d99a00;background:#fff8e1}.zp-dry input{width:18px;height:18px;vertical-align:-3px}"
+  ".zp-dry.on{border-color:#d99a00;background:#fff8e1}.zp-dry input{width:18px;height:18px;vertical-align:-3px}",
+  ".zp-tg{background:#021b47;color:#fff;border-radius:var(--radius,10px);padding:16px 16px 14px;margin-bottom:4px}",
+  ".zp-tg h2{margin:0 0 2px;font-size:clamp(18px,2.4vw,22px);color:#fff}",
+  ".zp-tg>p{margin:0 0 12px;color:#c9dcf5;font-size:.88rem}",
+  ".zp-tgs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}",
+  ".zp-tgc{background:#0b3a7a;border-radius:10px;padding:12px 14px}",
+  ".zp-tgc.me{background:#1765b2}",
+  ".zp-tgc h3{margin:0;font-size:1rem;color:#fff;display:flex;justify-content:space-between;gap:8px;align-items:baseline}",
+  ".zp-tgc h3 span{font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#021b47;background:#fec423;border-radius:999px;padding:2px 8px}",
+  ".zp-tgk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 8px}",
+  ".zp-tgk small{display:block;color:#c9dcf5;font-size:.72rem}",
+  ".zp-tgk b{display:block;color:#fec423;font-size:clamp(17px,2.2vw,22px);line-height:1.15}",
+  ".zp-tgbar{height:8px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}",
+  ".zp-tgbar i{display:block;height:100%;background:#fec423}",
+  ".zp-tgn{margin:8px 0 0;color:#e8f1fd;font-size:.8rem}",
+  ".zp-tgm{display:block;width:100%;height:auto;margin-top:8px}",
+  ".zp-tgm text{font-size:9px;fill:#c9dcf5}"
 ].join("\n");
 function zpStyle() { if (document.getElementById("zp-css")) return; var s = document.createElement("style"); s.id = "zp-css"; s.textContent = ZP_CSS; document.head.appendChild(s); }
 var ZP_COL = ["#0d5fb3", "#020f22", "#c9b400", "#5fa3e6", "#8a8370", "#07264a", "#9fc2ea", "#dfd9c8", "#3d6ea8", "#b5ad94", "#6e6a5c"];
@@ -9889,7 +9905,7 @@ function ZpSales() {
   var auth = ba();
   var st = la.useState(function () { try { return localStorage.getItem("zp_sales_view") || "deals"; } catch (e) { return "deals"; } });
   la.useEffect(function () { zpStyle(); }, []);
-  if (auth.isDirector !== true) return zsH(WM, null);
+  if (auth.isDirector !== true) return zsH(la.Fragment, null, zsH(ZpTargets, { isDir: false }), zsH(WM, null));
   var view = st[0];
   function pick(v) { st[1](v); try { localStorage.setItem("zp_sales_view", v); } catch (e) {} }
   var nav = zsH("div", { className: "zp-sw noprint" },
@@ -9897,7 +9913,7 @@ function ZpSales() {
       [["deals", "Deals"], ["plan", "2027 Plan"], ["track", "Plan tracker"]].map(function (x) {
         return zsH("button", { key: x[0], type: "button", className: view === x[0] ? "active" : "", "aria-current": view === x[0] ? "page" : void 0, onClick: function () { pick(x[0]); }, "data-testid": "zp-tab-" + x[0] }, x[1]);
       })));
-  return zsH(la.Fragment, null, nav, view === "plan" ? zsH(ZpPlan, null) : view === "track" ? zsH(ZpTrack, null) : zsH(WM, null));
+  return zsH(la.Fragment, null, nav, view === "plan" ? zsH(ZpPlan, null) : view === "track" ? zsH(ZpTrack, null) : zsH(la.Fragment, null, zsH(ZpTargets, { isDir: true }), zsH(WM, null)));
 }
 
 function zpUseActuals(ws, year) {
@@ -10400,6 +10416,81 @@ function ZpTrackBody(props) {
       zsH("tbody", null, bRows)))),
     zsH("p", { className: "hint" }, "Management figures, not a tax filing. Values are as entered in Z Cloud.")
   );
+}
+
+/* ===== Sales targets inside the Sales tab. Targets live in table sales_targets and are read through rpc sales_target_progress:
+   each seller gets only their own target and progress; directors get every seller. No numbers are in this public bundle. ===== */
+var ZP_TG_YEAR = 2027;
+var ZP_MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function zpUseTargets(ws, year) {
+  var st = la.useState({ loading: true, rows: [], err: "" }), s = st[0], set = st[1];
+  la.useEffect(function () {
+    var dead = false;
+    ve.rpc("sales_target_progress", { p_workspace: ws, p_year: year }).then(function (r) {
+      if (dead) return;
+      if (r.error) set({ loading: false, rows: [], err: r.error.message || "Could not read the targets." });
+      else set({ loading: false, rows: Array.isArray(r.data) ? r.data : [], err: "" });
+    }, function (e) { if (!dead) set({ loading: false, rows: [], err: String(e && e.message || e) }); });
+    return function () { dead = true; };
+  }, [ws, year]);
+  return s;
+}
+function zpTgCalc(row, year, now) {
+  var mo = (row.monthly || []).map(Number), won = (row.won || []).map(Number);
+  var y = now.getFullYear(), L = y < year ? -1 : y > year ? 11 : now.getMonth();
+  var dim = new Date(year, L + 1, 0).getDate(), part = y === year ? now.getDate() / dim : 1;
+  var toDate = 0, wonY = 0;
+  for (var m = 0; m <= L; m++) toDate += m === L ? mo[m] * part : mo[m];
+  for (var k = 0; k < 12; k++) wonY += won[k] || 0;
+  var q = L < 0 ? 0 : Math.floor(L / 3), qT = 0, qW = 0;
+  for (var j = q * 3; j < q * 3 + 3; j++) { qT += mo[j]; qW += won[j] || 0; }
+  return { mo: mo, won: won, L: L, year: zpSum(mo), wonY: wonY, toDate: toDate, pace: toDate > 0 ? wonY / toDate * 100 : null,
+    yearPct: zpSum(mo) > 0 ? wonY / zpSum(mo) * 100 : 0, mT: L < 0 ? mo[0] : mo[L], mW: L < 0 ? 0 : won[L] || 0, q: q, qT: qT, qW: qW };
+}
+function zpTgBars(c) {
+  var W = 300, H = 64, max = 0, i;
+  for (i = 0; i < 12; i++) max = Math.max(max, c.mo[i], c.won[i] || 0);
+  max = max || 1;
+  var bw = W / 12, kids = [];
+  for (i = 0; i < 12; i++) {
+    var th = c.mo[i] / max * (H - 14), wh = (c.won[i] || 0) / max * (H - 14), x = i * bw + 3;
+    kids.push(zsH("rect", { key: "t" + i, x: x, y: H - 12 - th, width: bw - 6, height: Math.max(th, c.mo[i] ? 1 : 0), rx: 2, fill: "rgba(255,255,255,.22)" }));
+    if (wh > 0) kids.push(zsH("rect", { key: "w" + i, x: x + 2, y: H - 12 - wh, width: bw - 10, height: wh, rx: 2, fill: "#fec423" }));
+    kids.push(zsH("text", { key: "l" + i, x: x + (bw - 6) / 2, y: H - 2, textAnchor: "middle", fontWeight: i === c.L ? 700 : 400 }, ZP_MN[i][0]));
+  }
+  return zsH("svg", { className: "zp-tgm", viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Target and won value by month" }, kids);
+}
+function ZpTargetCard(props) {
+  var r = props.row, c = zpTgCalc(r, props.year, props.now), K = function (x) { return x ? zpM(x) : "0"; };
+  var started = c.L >= 0, startM = (r.start || 1) - 1, mI = !started || c.L < startM ? startM : c.L;
+  var note = !started ? "Counting starts 1 January " + props.year + "." + (startM > 0 ? " This target starts in " + ZP_MN[startM] + "." : "")
+    : startM > c.L ? "This target starts in " + ZP_MN[startM] + "."
+    : (c.pace == null ? "" : Math.round(c.pace) + "% of the target to date (" + K(c.toDate) + ").") + " " + r.deals + " won deal" + (r.deals === 1 ? "" : "s") + " so far.";
+  if (!r.linked) note += " Not linked to a Z Cloud account yet; it moves to that person once they join.";
+  var label = props.isDir ? r.seller : "My " + props.year + " target";
+  return zsH("div", { className: "zp-tgc" + (r.me ? " me" : ""), "data-testid": "zp-tg-card" },
+    zsH("h3", null, label, r.me && props.isDir ? zsH("span", null, "You") : !r.linked ? zsH("span", null, "From " + ZP_MN[startM]) : null),
+    zsH("div", { className: "zp-tgk" },
+      zsH("div", null, zsH("small", null, props.year + " target"), zsH("b", null, K(c.year))),
+      zsH("div", null, zsH("small", null, "Won so far"), zsH("b", null, K(c.wonY))),
+      zsH("div", null, zsH("small", null, ZP_MN[mI] + " target"), zsH("b", null, K(c.mo[mI])))),
+    zsH("div", { className: "zp-tgbar", "aria-hidden": "true" }, zsH("i", { style: { width: Math.min(100, Math.max(0, c.yearPct)) + "%" } })),
+    zsH("p", { className: "zp-tgn" }, Math.round(c.yearPct) + "% of the year's target won. Q" + (c.q + 1) + ": " + K(c.qW) + " of " + K(c.qT) + ". " + note),
+    zpTgBars(c));
+}
+function ZpTargets(props) {
+  var auth = ba(), ws = auth.membership && auth.membership.workspace_id;
+  la.useEffect(function () { zpStyle(); }, []);
+  var T = zpUseTargets(ws, ZP_TG_YEAR), now = new Date();
+  if (T.loading || T.err || !T.rows.length) return null;
+  var rows = props.isDir ? T.rows : T.rows.filter(function (r) { return r.me; });
+  if (!rows.length) return null;
+  return zsH("div", { className: "zp-sw noprint", "data-testid": "zp-targets" },
+    zsH("section", { className: "zp-tg", "aria-label": "Sales targets" },
+      zsH("h2", null, props.isDir ? ZP_TG_YEAR + " sales targets" : "My " + ZP_TG_YEAR + " sales target"),
+      zsH("p", null, props.isDir ? "Each seller sees only their own card. Won deals count by the deal owner's name, as in the Plan tracker. Yellow bars: won; light bars: target."
+        : "Your won deals in Z Cloud count towards it. Yellow bars: won; light bars: target."),
+      zsH("div", { className: "zp-tgs" }, rows.map(function (r) { return zsH(ZpTargetCard, { key: r.seller, row: r, year: ZP_TG_YEAR, now: now, isDir: props.isDir }); }))));
 }
 /*ZPLAN_END*/
 /*ZSTUDIO_END*/
