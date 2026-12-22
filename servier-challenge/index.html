@@ -51,7 +51,7 @@ font-family:'Poppins','Segoe UI',Arial,sans-serif;color:var(--ink);background:va
 #rdc .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 #rdc .disc{font-size:12.5px;color:var(--mut);border-top:1px solid var(--line);margin-top:22px;padding-top:12px}
 #rdc .rv h3{margin:0 0 4px;color:var(--brand)}
-#rdc label{display:block;font-size:14px;font-weight:600;margin:10px 0 0}#rdc input[type=text],#rdc input:not([type=checkbox]){width:100%;padding:12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;margin-top:4px;color:var(--ink);background:#fff}#rdc input:focus{outline:3px solid var(--soft);border-color:var(--brand2)}#rdc label.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13px;margin:14px 0}#rdc label.chk input{width:20px;height:20px;margin-top:2px}#rdc .errm{color:var(--bad);font-size:14px;min-height:20px;margin:8px 0}#rdc .btn:disabled{opacity:.6}#rdc .tline{display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px;font-size:13px;color:var(--mut)}#rdc .tm{font-size:24px;color:var(--brand)}#rdc .tm.low{color:var(--bad)}#rdc .tb i{background:var(--accent)!important;transition:none!important}#rdc .ptsb{background:var(--ok);color:#fff;border-radius:20px;padding:2px 10px;font-size:13px;margin-left:6px}#rdc .opt:disabled{opacity:1}
+#rdc label{display:block;font-size:14px;font-weight:600;margin:10px 0 0}#rdc input[type=text],#rdc input:not([type=checkbox]){width:100%;padding:12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;margin-top:4px;color:var(--ink);background:#fff}#rdc input:focus{outline:3px solid var(--soft);border-color:var(--brand2)}#rdc label.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13px;margin:14px 0}#rdc label.chk input{width:20px;height:20px;margin-top:2px}#rdc .errm{color:var(--bad);font-size:14px;min-height:20px;margin:8px 0}#rdc .btn:disabled{opacity:.6}#rdc .ar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:10px 12px;margin-top:8px;border-radius:10px;border:1px solid #dfe5f2;background:#fff}#rdc .ar.ok{border-left:5px solid var(--ok)}#rdc .ar.no{border-left:5px solid var(--bad)}#rdc .ar .an{font-weight:700;color:var(--brand);min-width:60px}#rdc .ar .av{margin-left:auto;font-weight:700}#rdc .ar.ok .av{color:var(--ok)}#rdc .ar.no .av{color:var(--bad)}#rdc .tline{display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px;font-size:13px;color:var(--mut)}#rdc .tm{font-size:24px;color:var(--brand)}#rdc .tm.low{color:var(--bad)}#rdc .tb i{background:var(--accent)!important;transition:none!important}#rdc .ptsb{background:var(--ok);color:#fff;border-radius:20px;padding:2px 10px;font-size:13px;margin-left:6px}#rdc .opt:disabled{opacity:1}
 @media(max-width:560px){#rdc .wrap{padding:14px 10px}#rdc .btn{width:100%}#rdc .opt{font-size:15px}}
 @media(prefers-reduced-motion:reduce){#rdc *{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -63,32 +63,27 @@ const CASES=[
  meds:["Glimepiride 4 mg once daily, taken at Suhoor","Metformin 1000 mg twice daily"],
  sc:["Ahmed has been fasting during Ramadan for five days.","At approximately 1:30 PM, he starts experiencing sweating, dizziness, palpitations, and intense hunger.","He checks his blood glucose and finds it to be 58 mg/dL.","He is concerned about breaking his fast and asks whether he can wait until Iftar."],
  q:"What is the most appropriate immediate management for Ahmed?",
- o:["Continue fasting and monitor blood glucose every 30 minutes.","Break the fast immediately and consume 15–20 g of fast-acting carbohydrates.","Take an additional dose of Metformin.","Reduce physical activity and wait until Iftar.","Drink water only and repeat the glucose measurement after one hour."],c:1,
- ex:["Ahmed is experiencing hypoglycemia, with blood glucose below 70 mg/dL.","He must immediately break his fast and consume 15–20 g of fast-acting carbohydrates, such as glucose tablets or sugary juice.","Blood glucose should be rechecked after 15 minutes, and treatment repeated if it remains below 70 mg/dL.","Glimepiride increases the risk of hypoglycemia, particularly during prolonged fasting. His medication regimen should be reviewed before continuing to fast."]},
+ o:["Continue fasting and monitor blood glucose every 30 minutes.","Break the fast immediately and consume 15–20 g of fast-acting carbohydrates.","Take an additional dose of Metformin.","Reduce physical activity and wait until Iftar.","Drink water only and repeat the glucose measurement after one hour."]},
 {id:2,tag:"Type 1 Diabetes and Insulin Adjustment During Ramadan",name:"Mariam",age:"24 years",type:"Type 1 Diabetes Mellitus",dur:"10 years",hx:"—",
  meds:["Insulin Glargine (basal insulin)","Insulin Lispro (rapid-acting insulin before meals)"],
  sc:["Mariam wants to fast throughout Ramadan.","She usually takes her basal insulin in the evening and rapid-acting insulin before breakfast, lunch, and dinner.","During Ramadan, she plans to have two meals: Suhoor at 3:30 AM and Iftar at 6:00 PM.","She asks her physician how she should adjust her insulin regimen to reduce the risk of hypoglycemia while maintaining adequate glucose control."],
  q:"Which of the following is the most appropriate approach to insulin management during Ramadan?",
- o:["Stop basal insulin completely during Ramadan.","Continue the usual insulin doses without any modifications.","Individualize the basal insulin dose and timing, adjust rapid-acting insulin according to Suhoor and Iftar meals, and increase glucose monitoring.","Take all daily insulin doses at Iftar.","Replace insulin with oral antidiabetic medications."],c:2,
- ex:["Patients with Type 1 Diabetes require continuous basal insulin to prevent diabetic ketoacidosis.","During Ramadan, insulin doses and timing should be individualized according to glucose patterns, meal composition, physical activity, and hypoglycemia risk.","Continuous glucose monitoring or frequent blood glucose testing is particularly important.","Patients with Type 1 Diabetes are generally considered high-risk for fasting complications, and fasting may not be medically advisable."]},
+ o:["Stop basal insulin completely during Ramadan.","Continue the usual insulin doses without any modifications.","Individualize the basal insulin dose and timing, adjust rapid-acting insulin according to Suhoor and Iftar meals, and increase glucose monitoring.","Take all daily insulin doses at Iftar.","Replace insulin with oral antidiabetic medications."]},
 {id:3,tag:"SGLT2 Inhibitors and Dehydration During Ramadan",name:"Hassan",age:"62 years",type:"Type 2 Diabetes Mellitus",dur:"8 years",hx:"Heart failure and hypertension",
  meds:["Empagliflozin 10 mg daily","Metformin 1000 mg twice daily","Ramipril 5 mg daily"],
  sc:["Hassan has been fasting for ten days.","He works outdoors and experiences excessive sweating during the afternoon.","Two hours before Iftar, he develops: severe dizziness, dry mouth, general weakness, and reduced urine output.","His blood pressure is 95/60 mmHg, compared with his usual 130/80 mmHg.","He asks whether he should continue fasting."],
  q:"What is the most appropriate clinical recommendation?",
- o:["Continue fasting because Empagliflozin does not cause hypoglycemia.","Drink large amounts of water immediately at Iftar and continue the same medication regimen.","Break the fast, assess hydration status and renal function, and review the suitability of Empagliflozin during fasting.","Increase the Empagliflozin dose to improve glucose control.","Stop monitoring blood glucose because the patient is taking Empagliflozin."],c:2,
- ex:["Hassan presents with symptoms suggestive of dehydration and hypotension.","SGLT2 inhibitors, including Empagliflozin, increase urinary glucose and fluid loss, potentially increasing dehydration risk during prolonged fasting.","There is also a risk of euglycemic diabetic ketoacidosis, particularly during dehydration, acute illness, or reduced carbohydrate intake.","The patient should break his fast and receive appropriate clinical assessment.","Medication suitability should be reviewed by his treating physician, particularly considering his heart failure and cardiovascular benefits from Empagliflozin."]},
+ o:["Continue fasting because Empagliflozin does not cause hypoglycemia.","Drink large amounts of water immediately at Iftar and continue the same medication regimen.","Break the fast, assess hydration status and renal function, and review the suitability of Empagliflozin during fasting.","Increase the Empagliflozin dose to improve glucose control.","Stop monitoring blood glucose because the patient is taking Empagliflozin."]},
 {id:4,tag:"Poor Glycemic Control Before Ramadan",name:"Fatma",age:"55 years",type:"Type 2 Diabetes Mellitus",dur:"15 years",hx:"Obesity and hypertension",
  meds:["Metformin 1000 mg twice daily","Insulin Glargine 24 units at bedtime"],
  sc:["Fatma visits her diabetes specialist three weeks before Ramadan.","Her latest investigations show: HbA1c 10.2%, fasting blood glucose 240 mg/dL, BMI 34 kg/m².","She reports frequently missing her medication doses and experiencing significant fluctuations in blood glucose.","She is highly motivated to fast every day during Ramadan."],
  q:"What is the most appropriate recommendation regarding Fatma's decision to fast?",
- o:["Encourage fasting because Ramadan fasting improves glucose control in all diabetic patients.","Recommend fasting but reduce her insulin dose by 50% without further assessment.","Perform a comprehensive pre-Ramadan assessment, optimize diabetes management, and strongly advise against fasting because of her high-risk profile.","Stop insulin and continue Metformin alone during Ramadan.","Recommend fasting only on weekends."],c:2,
- ex:["Fatma has poorly controlled diabetes, with HbA1c of 10.2%, and significant glucose fluctuations.","These factors increase her risk of severe hyperglycemia, hypoglycemia, and other complications during fasting.","She requires a comprehensive pre-Ramadan assessment, medication optimization, and education.","Given her current glycemic control, she is considered high-risk, and fasting should be strongly discouraged until her clinical situation is reassessed."]},
+ o:["Encourage fasting because Ramadan fasting improves glucose control in all diabetic patients.","Recommend fasting but reduce her insulin dose by 50% without further assessment.","Perform a comprehensive pre-Ramadan assessment, optimize diabetes management, and strongly advise against fasting because of her high-risk profile.","Stop insulin and continue Metformin alone during Ramadan.","Recommend fasting only on weekends."]},
 {id:5,tag:"Post-Iftar Hyperglycemia and Dietary Management",name:"Mohamed",age:"49 years",type:"Type 2 Diabetes Mellitus",dur:"6 years",hx:"Overweight and dyslipidemia",
  meds:["Metformin 1000 mg twice daily","Sitagliptin 100 mg once daily"],
  sc:["Mohamed has been fasting throughout Ramadan.","His blood glucose readings before Iftar are usually between 110–130 mg/dL.","However, approximately two hours after Iftar, his glucose frequently rises to 260–290 mg/dL.","His usual Iftar meal includes: three dates, a large portion of white rice, fried sambousek, sweetened Ramadan drinks, and traditional Ramadan desserts.","He believes that taking an additional dose of Metformin before Iftar will solve the problem."],
  q:"What is the most appropriate intervention to address Mohamed's post-Iftar hyperglycemia?",
- o:["Increase Metformin independently before Iftar.","Eliminate Suhoor to reduce total daily carbohydrate intake.","Reduce high-glycemic carbohydrates and sugary drinks, control portion sizes, encourage balanced meals, and review his glucose-lowering treatment.","Consume more dates because they provide natural sugar.","Stop all diabetes medications during Ramadan."],c:2,
- ex:["Mohamed's post-Iftar hyperglycemia is likely related to excessive carbohydrate intake, sugary beverages, and large meal portions.","Recommended interventions include: reducing sugary Ramadan drinks; controlling rice and dessert portions; choosing high-fiber carbohydrates; including lean protein and vegetables; avoiding excessive fried foods; and monitoring post-Iftar glucose levels.","His physician should review his overall glycemic control and medication regimen if hyperglycemia persists."]}
+ o:["Increase Metformin independently before Iftar.","Eliminate Suhoor to reduce total daily carbohydrate intake.","Reduce high-glycemic carbohydrates and sugary drinks, control portion sizes, encourage balanced meals, and review his glucose-lowering treatment.","Consume more dates because they provide natural sugar.","Stop all diabetes medications during Ramadan."]}
 ];
 const L="ABCDE",DISC="This educational activity is intended for healthcare professionals. It does not replace individual clinical assessment or professional medical judgment.";
 const LEVELS={5:"Excellent Clinical Knowledge",4:"Very Good Clinical Knowledge",3:"Good – Room for Improvement",2:"Needs More Practice",1:"Further Learning Recommended",0:"Further Learning Recommended"};
@@ -100,17 +95,16 @@ function mount(el,opts){
  async function rpc(fn,args){
   const r=await fetch(CFG.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:{"apikey":CFG.key,"Authorization":"Bearer "+CFG.key,"Content-Type":"application/json"},body:JSON.stringify(args||{})});
   if(!r.ok)throw new Error("http "+r.status);return r.json();}
- let st={view:"intro",i:0,score:0,points:0,ans:[],locked:false,mode:"live",token:store.get("rdc_token")};
+ let st={view:"intro",i:0,score:0,points:0,ans:[],locked:false,mode:"live",key:null,det:null,token:store.get("rdc_token")};
  let tick=null,dl=0;const DUR=30000;
- const bonus=ms=>100+Math.round(50*Math.max(0,Math.min(ms,DUR))/DUR);
- const head=`<header class="top"><div class="logo" id="rdc-logo"><img src="${esc(logo)}" alt="Servier"></div><span style="font-size:13px;color:var(--accent);font-weight:600">Medical Education</span></header>`;
+  const head=`<header class="top"><div class="logo" id="rdc-logo"><img src="${esc(logo)}" alt="Servier"></div><span style="font-size:13px;color:var(--accent);font-weight:600">Medical Education</span></header>`;
  const foot=`<p class="disc">${DISC}</p>`;
  function shell(inner){el.innerHTML=head+`<div class="wrap">${inner}${foot}</div>`;}
  function busy(msg){shell(`<div class="slide card" style="text-align:center">${esc(msg)}</div>`);}
  function netErr(retry){shell(`<div class="slide card"><h2>Connection problem</h2><p>We could not reach the server. Your progress is saved. Check your connection and try again.</p><div class="row"><button class="btn" id="rt">Try again</button></div></div>`);el.querySelector("#rt").onclick=retry;}
  function intro(){st.view="intro";
   shell(`<div class="arc"></div><div class="slide"><span class="eyebrow">INTERACTIVE MEDICAL KNOWLEDGE CHALLENGE</span><h1>Ramadan Diabetes Challenge</h1><p class="sub">Test your clinical knowledge through five real-life diabetes management scenarios during Ramadan.</p>
-  <div class="card"><b>How it works</b><ul><li>5 clinical cases, one question each (A–E)</li><li>One answer per case: it locks once selected</li><li>Immediate feedback with a short clinical explanation</li><li>30 seconds per case: the clock starts when the case appears and the next case opens automatically when time runs out</li><li>Scoring: 1 point per correct answer (max 5). Ranking points: 100 per correct answer plus up to 50 speed bonus (max 750)</li></ul></div>
+  <div class="card"><b>How it works</b><ul><li>5 clinical cases, one question each (A–E)</li><li>One answer per case: it locks once selected</li><li>The next case opens right after you answer. Your results and the correct answers appear after the fifth case</li><li>30 seconds per case: the clock starts when the case appears and the next case opens automatically when time runs out</li><li>Scoring: 1 point per correct answer (max 5). Ranking points: 100 per correct answer plus up to 50 speed bonus (max 750)</li></ul></div>
   <button class="btn" id="go">${st.token?"Continue Challenge":"Start Challenge"}</button></div>`);
   el.querySelector("#go").onclick=begin;}
  async function begin(){
@@ -118,7 +112,7 @@ function mount(el,opts){
   busy("Loading your progress…");
   try{const p=await rpc("get_progress",{p_token:st.token});
    if(p.error){store.del("rdc_token");st.token=null;return register();}
-   st.ans=(p.answers||[]).map(a=>({k:a.option,ok:a.correct,pts:a.points,to:a.timed_out}));st.score=st.ans.filter(a=>a.ok).length;st.points=st.ans.reduce((x,a)=>x+(a.pts||0),0);st.mode="live";
+   st.ans=[];st.mode="live";
    if(p.finished){return finishLive();}
    st.i=p.answered;if(st.i>=5)return finishLive();st.view="case";caseView();
   }catch(e){netErr(begin);}}
@@ -141,7 +135,7 @@ function mount(el,opts){
   }catch(e){register("Connection problem. Please check your internet and try again.");}}
  function caseView(){const c=CASES[st.i];st.locked=false;
   const pct=(st.i/5)*100;
-  shell(`<div class="slide"><div class="prog"><span>Case ${st.i+1}/5${st.mode==="practice"?" · Practice (not recorded)":""}</span><span>Score: <span id="sc">${st.score}</span>/5 · <span id="pt">${st.points}</span> pts</span></div><div class="bar"><i style="width:${pct}%"></i></div><div class="tline"><span class="tlab">Time left</span><b id="tm" class="tm">30</b></div><div class="bar tb"><i id="tbar" style="width:100%"></i></div>
+  shell(`<div class="slide"><div class="prog"><span>Case ${st.i+1}/5${st.mode==="practice"?" · Practice (not recorded)":""}</span><span></span></div><div class="bar"><i style="width:${pct}%"></i></div><div class="tline"><span class="tlab">Time left</span><b id="tm" class="tm">30</b></div><div class="bar tb"><i id="tbar" style="width:100%"></i></div>
   <div class="card"><span class="tag">${esc(c.tag)}</span>
    <div class="prof"><div><b>Patient</b>${esc(c.name)}, ${esc(c.age)}</div><div><b>Diabetes type</b>${esc(c.type)}</div><div><b>Duration</b>${esc(c.dur)}</div><div><b>Medical history</b>${esc(c.hx)}</div></div>
    <b>Current medications</b><ul>${c.meds.map(m=>`<li>${esc(m)}</li>`).join("")}</ul>
@@ -157,39 +151,30 @@ function mount(el,opts){
   const upd=()=>{const left=Math.max(0,dl-performance.now());const t=el.querySelector("#tm");if(!t){clearInterval(tick);return;}
    t.textContent=Math.ceil(left/1000);t.className="tm"+(left<10000?" low":"");el.querySelector("#tbar").style.width=(left/DUR*100)+"%";
    if(left<=0){clearInterval(tick);answer(-1);}};upd();tick=setInterval(upd,100);}
- async function answer(k){if(st.locked)return;st.locked=true;clearInterval(tick);const c=CASES[st.i];const leftMs=Math.max(0,dl-performance.now());let pts=0,to=(k===-1);
+ async function answer(k){if(st.locked)return;st.locked=true;clearInterval(tick);
   el.querySelectorAll(".opt").forEach(b=>b.disabled=true);
-  let correctIdx=c.c;
+  const to=(k===-1);
   if(st.mode==="live"){
    try{const r=await rpc("submit_answer",{p_token:st.token,p_case:st.i+1,p_option:k});
     if(r.error==="order"){st.locked=false;return begin();}
     if(r.error){throw new Error(r.error);}
-    correctIdx=r.correct_option;pts=r.points;to=r.timed_out;
    }catch(e){st.locked=false;el.querySelectorAll(".opt").forEach(b=>b.disabled=false);el.querySelector("#fb").innerHTML=`<div class="fb no"><h3>Connection problem</h3><p>Your answer was not saved. Please select your answer again.</p></div>`;if(dl-performance.now()>0){tick=setInterval(()=>{const left=Math.max(0,dl-performance.now());const t=el.querySelector("#tm");if(t){t.textContent=Math.ceil(left/1000);el.querySelector("#tbar").style.width=(left/DUR*100)+"%"}if(left<=0){clearInterval(tick);answer(-1)}},100)}return;}}
-  else{pts=(!to&&k===correctIdx)?bonus(leftMs):0;}
-  const ok=!to&&k===correctIdx;st.ans.push({k,ok,pts,to});if(ok)st.score++;st.points+=pts;
-  el.querySelectorAll(".opt").forEach((b,j)=>{if(j===correctIdx)b.classList.add("right");else if(j===k)b.classList.add("wrong");else b.classList.add("dim");});
-  el.querySelector("#sc").textContent=st.score;el.querySelector("#pt").textContent=st.points;
-  const last=st.i===4;
-  el.querySelector("#fb").innerHTML=`<div class="fb ${ok?"ok":"no"}"><h3>${to?"⏱ Time's up":ok?"✓ Correct":"✗ Incorrect"}${ok?` <span class="ptsb">+${pts} points</span>`:""}</h3><p><b>Correct answer: ${L[correctIdx]}.</b> ${esc(c.o[correctIdx])}</p>${c.ex.map(e=>`<p>${esc(e)}</p>`).join("")}</div><div class="row"><button class="btn" id="nx">${last?"See Results":"Next Case"}</button></div>`;
-  const nx=el.querySelector("#nx");nx.onclick=()=>{if(last){finishLive()}else{st.i++;caseView();el.scrollIntoView&&el.scrollIntoView();}};nx.focus();}
+  st.ans.push({k:to?-1:k,to});
+  if(st.i===4){finishLive();}else{st.i++;caseView();window.scrollTo&&window.scrollTo(0,0);}}
  async function finishLive(){
-  if(st.mode==="practice"){st.view="result";return result();}
+  if(st.mode==="practice"){const kk=st.key||[];st.det=st.ans.map((a,n)=>({case:n+1,option:a.k,correct_option:kk[n],is_correct:a.k>=0&&a.k===kk[n],timed_out:a.to,points:0}));st.score=st.det.filter(d=>d.is_correct).length;st.points=0;st.view="result";return result();}
   busy("Saving your result…");
-  try{const r=await rpc("finish_challenge",{p_token:st.token});if(r.error)throw new Error(r.error);st.score=r.score;st.points=r.points;st.view="result";result();}
+  try{const r=await rpc("finish_challenge",{p_token:st.token});if(r.error)throw new Error(r.error);st.score=r.score;st.points=r.points;st.det=r.details;st.key=r.details.map(d=>d.correct_option);st.view="result";result();}
   catch(e){netErr(finishLive);}}
  function result(){const s=st.score,wrong=5-s;
   shell(`<div class="arc"></div><div class="slide"><span class="eyebrow">${st.mode==="practice"?"PRACTICE ROUND":"COMPLETE"}</span><h1>Your Ramadan Diabetes Challenge Results</h1>
-  <div class="card"><div class="stats"><div class="stat"><b>${s}/5</b>Total score</div><div class="stat"><b>${s*20}%</b>Percentage</div><div class="stat"><b>${s}</b>Correct</div><div class="stat"><b>${wrong}</b>Incorrect</div><div class="stat"><b>${st.points}</b>Points (max 750)</div></div>
-  <h2>${LEVELS[s]}</h2><p>${s===5?"You answered every case correctly. You apply Ramadan diabetes-management principles with confidence.":s>=3?"You have a solid base. Review the cases you missed to sharpen individualized decision-making.":"Use the case review to revisit the key principles: individualized risk assessment, hypoglycemia, dehydration and meal planning during Ramadan."}</p>
+  <div class="card"><div class="stats"><div class="stat"><b>${s}/5</b>Total score</div><div class="stat"><b>${s*20}%</b>Percentage</div><div class="stat"><b>${s}</b>Correct</div><div class="stat"><b>${wrong}</b>Incorrect</div>${st.mode==="live"?`<div class="stat"><b>${st.points}</b>Points (max 750)</div>`:""}</div>
+  <h2>${LEVELS[s]}</h2><p>${s===5?"You answered every case correctly. You apply Ramadan diabetes-management principles with confidence.":s>=3?"You have a solid base. Review the cases you missed below to sharpen individualized decision-making.":"Use the answers below to revisit the key principles: individualized risk assessment, hypoglycemia, dehydration and meal planning during Ramadan."}</p>
   ${st.mode==="live"?"<p style='color:var(--mut);font-size:14px'>Your result has been recorded. Thank you for participating.</p>":"<p style='color:var(--mut);font-size:14px'>Practice rounds are not recorded.</p>"}</div>
-  <div class="row"><button class="btn" id="rv">Review All Cases</button><button class="btn alt" id="rs">Restart Challenge</button></div></div>`);
-  el.querySelector("#rv").onclick=()=>{st.view="review";review()};el.querySelector("#rs").onclick=restart;}
+  ${answersTable()}<div class="row"><button class="btn alt" id="rs">Restart Challenge</button></div></div>`);
+  el.querySelector("#rs").onclick=restart;}
+ function answersTable(){const d=st.det||[];return `<div class="card"><b>Your answers</b>`+d.map((x,n)=>`<div class="ar ${x.is_correct?"ok":"no"}"><span class="an">Case ${n+1}</span><span>Your answer: <b>${x.option>=0?L[x.option]:"No answer (time expired)"}</b></span><span>Correct answer: <b>${L[x.correct_option]}</b></span><span class="av">${x.is_correct?"✓ Correct":"✗ Incorrect"}</span></div>`).join("")+`</div>`;}
  function restart(){clearInterval(tick);st.mode="practice";st.i=0;st.score=0;st.points=0;st.ans=[];st.view="case";caseView();}
- function review(){
-  shell(`<div class="slide"><h1>Case Review</h1><p class="sub">All five cases with the correct answers and explanations.</p>`+CASES.map((c,n)=>{const a=st.ans[n]||{k:-1,ok:false};return `<div class="card rv"><span class="tag">Case ${n+1}/5 · ${esc(c.tag)}</span><h3>${esc(c.name)}, ${esc(c.age)}</h3><p style="margin:4px 0">${esc(c.q)}</p>
-   <p style="margin:4px 0">Your answer: <b style="color:var(${a.ok?"--ok":"--bad"})">${a.k>=0?L[a.k]+" "+(a.ok?"✓":"✗"):"⏱ no answer (time expired)"}</b> · Points: <b>${a.pts||0}</b> · Correct answer: <b>${L[c.c]}</b></p><p style="margin:4px 0"><b>${L[c.c]}.</b> ${esc(c.o[c.c])}</p>${c.ex.map(e=>`<p style="margin:4px 0;font-size:14.5px">${esc(e)}</p>`).join("")}</div>`}).join("")+`<div class="row"><button class="btn alt" id="bk">Back to Results</button><button class="btn" id="rs">Restart Challenge</button></div></div>`);
-  el.querySelector("#bk").onclick=()=>{st.view="result";result()};el.querySelector("#rs").onclick=restart;}
  intro();}
 window.RamadanChallenge={mount,CASES};
 mount(document.getElementById("rdc"));
