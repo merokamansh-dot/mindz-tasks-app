@@ -105,7 +105,7 @@ function mount(el,opts){
  function netErr(retry){shell(`<div class="slide card"><h2>Connection problem</h2><p>We could not reach the server. Your progress is saved. Check your connection and try again.</p><div class="row"><button class="btn" id="rt">Try again</button></div></div>`);el.querySelector("#rt").onclick=retry;}
  function intro(){st.view="intro";
   shell(`<div class="arc"></div><div class="slide"><span class="eyebrow">INTERACTIVE MEDICAL KNOWLEDGE CHALLENGE</span><h1>Ramadan Diabetes Challenge</h1><p class="sub">Test your clinical knowledge through five real-life diabetes management scenarios during Ramadan.</p>
-  <div class="card"><b>How it works</b><ul><li>5 clinical cases, one question each (A–E)</li><li>One answer per case: it locks once selected</li><li>The next case opens right after you answer. Your results and the correct answers appear after the fifth case</li><li>30 seconds per case: the clock starts when the case appears and the next case opens automatically when time runs out</li><li>Scoring: 1 point per correct answer (max 5). Ranking points: 100 per correct answer plus up to 50 speed bonus (max 750)</li></ul></div>
+  <div class="card"><b>How it works</b><ul><li>5 clinical cases, one question each (A–E)</li><li>One answer per case: it locks once selected. Each participant can take the challenge once only</li><li>The next case opens right after you answer. Your results and the correct answers appear after the fifth case</li><li>30 seconds per case: the clock starts when the case appears and the next case opens automatically when time runs out</li><li>Scoring: 1 point per correct answer (max 5). Ranking points: 100 per correct answer plus up to 50 speed bonus (max 750)</li></ul></div>
   <button class="btn" id="go">${st.token?"Continue Challenge":"Start Challenge"}</button></div>`);
   el.querySelector("#go").onclick=begin;}
  async function begin(){
@@ -172,13 +172,14 @@ function mount(el,opts){
   <div class="card"><div class="stats"><div class="stat"><b>${s}/5</b>Total score</div><div class="stat"><b>${s*20}%</b>Percentage</div><div class="stat"><b>${s}</b>Correct</div><div class="stat"><b>${wrong}</b>Incorrect</div>${st.mode==="live"?`<div class="stat"><b>${st.points}</b>Points (max 750)</div>`:""}</div>
   <h2>${LEVELS[s]}</h2><p>${s===5?"You answered every case correctly. You apply Ramadan diabetes-management principles with confidence.":s>=3?"You have a solid base. Review the cases you missed below to sharpen individualized decision-making.":"Use the answers below to revisit the key principles: individualized risk assessment, hypoglycemia, dehydration and meal planning during Ramadan."}</p>
   ${st.mode==="live"?"<p style='color:var(--mut);font-size:14px'>Your result has been recorded. Thank you for participating.</p>":"<p style='color:var(--mut);font-size:14px'>Practice rounds are not recorded.</p>"}</div>
-  ${answersTable()}<div class="row"><button class="btn alt" id="rs">Restart Challenge</button></div></div>`);
-  el.querySelector("#rs").onclick=restart;}
+  ${answersTable()}<div class="row"><button class="btn" id="cl">Close this page</button></div></div>`);
+  el.querySelector("#cl").onclick=closePage;}
+ function closePage(){try{window.close()}catch(e){}
+  shell(`<div class="arc"></div><div class="slide" style="text-align:center;padding-top:30px"><span class="eyebrow">THANK YOU</span><h1>Thank you for participating</h1><p class="sub">Your result has been recorded. You can now close this page.</p></div>`);}
  function answersTable(){const d=st.det||[];const wrong=d.filter(x=>!x.is_correct).length;
   return `<div class="card"><b>Your answers</b>`+d.map((x,n)=>{const c=CASES[n];
    if(x.is_correct)return `<div class="ar ok"><span class="an">Case ${n+1}</span><span>Your answer: <b>${L[x.option]}</b></span><span class="av">✓ Correct</span></div>`;
    return `<div class="ar no wq"><div class="wh"><span class="an">Case ${n+1}</span><span class="av">✗ ${x.option>=0?"Incorrect":"Time expired"}</span></div><div class="wqt">${esc(c.q)}</div>${x.option>=0?`<div class="wy">Your answer: <b>${L[x.option]}.</b> ${esc(c.o[x.option])}</div>`:`<div class="wy">No answer was given in time.</div>`}<div class="wc">Correct answer: <b>${L[x.correct_option]}.</b> ${esc(c.o[x.correct_option])}</div></div>`;}).join("")+`</div>`;}
- function restart(){clearInterval(tick);st.mode="practice";st.i=0;st.score=0;st.points=0;st.ans=[];st.view="case";caseView();}
  intro();}
 window.RamadanChallenge={mount,CASES};
 mount(document.getElementById("rdc"));
