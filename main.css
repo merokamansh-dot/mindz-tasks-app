@@ -969,3 +969,4 @@ html.zx-on .topbar{padding-top:18px}
 .qe-tsw:focus-visible{outline:3px solid #3b82f6;outline-offset:3px;border-radius:8px}
 .qe-tsw-row .hint{margin:8px 0 0}
 @media (prefers-reduced-motion:reduce){.qe-tsw-k,.qe-tsw-k:after{transition:none}}
+/*PC_NOTES*/.pc-tablewrap{container-type:inline-size}.pc-note{display:flex;gap:8px;align-items:flex-start;margin:0;position:sticky;left:6px;width:100%;width:calc(100cqw - 12px);box-sizing:border-box}.pc-note>span{flex:none;padding-top:9px;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}.pc-note textarea{flex:1;min-width:0;min-height:36px;padding:.4rem .55rem;font-size:.85rem;line-height:1.45;font-weight:400;resize:none;overflow-y:auto;background:var(--soft0)}.pc-table .pc-noterow td{padding:0 6px 12px}@media screen{.pc-table .pc-item td{border-bottom:0;padding-top:10px}}
