@@ -10051,7 +10051,7 @@ function zg3Details(F) {
   return Object.assign({}, F, { need: n });
 }
 /* ----- company brand library ----- */
-var ZG3_PACK_V = "cda931d77f";
+var ZG3_PACK_V = "3d40ba153d";
 function zg3Bytes(b64) { var t = atob(b64), a = new Uint8Array(t.length), i = 0; for (; i < t.length; i++) a[i] = t.charCodeAt(i); return a; }
 /* The starter brands ship encrypted; only workspace members can read the key. */
 async function zg3Pack(ws) {
