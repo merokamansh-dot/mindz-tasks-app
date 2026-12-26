@@ -9176,7 +9176,7 @@ var ZG3_WH = [
   { code: "MZ-WH-0001", l: "LED bars", k: "ledbar", w: 0.08, h: 1.2, d: 0.08 }
 ];
 var ZG3_WHM = {}; ZG3_WH.forEach(function (x) { ZG3_WHM[x.code] = x; });
-function zg3Max(code, stock) { var st = (stock || []).filter(function (x) { return x.code === code; })[0]; return Math.min(12, st ? st.available : 1); }
+function zg3Max(code, stock) { var st = (stock || []).filter(function (x) { return x.code === code; })[0]; return Math.min(12, st ? st.available : (stock && stock.length ? 1 : 12)); }
 /* put the chosen warehouse items inside the footprint: each takes the first free spot of its preferred ones */
 function zg3Place(o, w, d, h, FH, bz) {
   var out = [], taken = [], sel = o.stock || {};
@@ -9588,7 +9588,8 @@ function zg3ReadImage(file, max, type) {
 var ZG3_KEY = "mindz_zg3_projects";
 function zg3Load(ws) { try { var a = JSON.parse(localStorage.getItem(ZG3_KEY + ":" + ws) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
 function zg3Store(ws, list) { for (var n = Math.min(8, list.length); n >= 0; n--) { try { localStorage.setItem(ZG3_KEY + ":" + ws, JSON.stringify(list.slice(0, n))); return n; } catch (_) { } } return 0; }
-function zg3Valid(p) { return !!p && p.zg3 === 1 && p.form && p.concept && Array.isArray(p.concept.recs) && p.concept.recs.every(function (r) { return r.rec && ZT3_B[r.rec.b] && r.rec.spec && r.rec.o; }); }
+function zg3Img(u) { return !u || /^data:image\//.test(u); }
+function zg3Valid(p) { return !!p && p.zg3 === 1 && p.form && zg3Img(p.form.logo) && zg3Img(p.form.visual) && p.concept && Array.isArray(p.concept.recs) && p.concept.recs.every(function (r) { return r.rec && ZT3_B[r.rec.b] && r.rec.spec && r.rec.o && zg3Img(r.rec.o.visual); }); }
 
 /* ----- live viewer ----- */
 function Zg3Viewer(p) {
@@ -9692,7 +9693,8 @@ function Zg3Editor(p) {
       zsH("button", { type: "button", className: "btn btn-sm", onClick: p.onBack, "data-testid": "zg3-back" }, "← The 5 designs"),
       zsH("h3", null, c.name),
       zsH("button", { type: "button", className: "btn btn-sm", onClick: undo, disabled: !hist.length, "data-testid": "zg3-undo" }, "Undo"),
-      zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: p.onSave, "data-testid": "zg3-save" }, "Save")),
+      zsH("button", { type: "button", className: "btn btn-sm", onClick: p.onSave, "data-testid": "zg3-save" }, "Save on this device"),
+      zsH("button", { type: "button", className: "btn btn-sm btn-primary", disabled: p.sharing, onClick: p.onShare, "data-testid": "zg3-share" }, p.sharing ? "Saving…" : "Save to team library")),
     c.recs.length > 1 ? zg3Chips(c.recs.map(function (r, i) { return [String(i), r.label]; }), function (k) { return +k === tab; }, function (k) { setTab(+k); }, "zg3-tab") : null,
     zsH("div", { className: "zg3-cols" },
       zsH("div", null,
@@ -9739,7 +9741,40 @@ function zg3Details(F) {
 function Zg3Gen(p) {
   var s1 = la.useState(function () { return JSON.parse(JSON.stringify(ZG3_DEF)); }), F = s1[0], setF = s1[1], s2 = la.useState(null), list = s2[0], setList = s2[1], s3 = la.useState([]), thumbs = s3[0], setThumbs = s3[1], s4 = la.useState(null), sel = s4[0], setSel = s4[1], s5 = la.useState(0), round = s5[0], setRound = s5[1];
   var s6 = la.useState(function () { return zg3Load(p.ws); }), saved = s6[0], setSaved = s6[1], s7 = la.useState([]), stock = s7[0], setStock = s7[1], s8 = la.useState("Reading the warehouse…"), stockNote = s8[0], setStockNote = s8[1], s9 = la.useState(""), brand = s9[0], setBrand = s9[1];
-  var job = la.useRef(0), projId = la.useRef(null), gl = zt3HasGL();
+  var job = la.useRef(0), projId = la.useRef(null), teamRef = la.useRef(null), gl = zt3HasGL();
+  var ctx = ba(), sT = la.useState(null), team = sT[0], setTeam = sT[1], sN = la.useState({}), names = sN[0], setNames = sN[1], sU = la.useState(""), uid = sU[0], setUid = sU[1], sB = la.useState(false), sharing = sB[0], setSharing = sB[1];
+  function loadTeam() {
+    ve.from("zs_designs").select("id,created_by,company,design_name,kind,thumb,updated_at").eq("workspace_id", p.ws).order("updated_at", { ascending: false }).limit(40).then(function (r) { setTeam(r.error ? "error" : r.data || []); });
+  }
+  la.useEffect(function () {
+    loadTeam();
+    ve.auth.getSession().then(function (r) { var s = r.data && r.data.session; if (s) setUid(s.user.id); });
+    ve.from("profiles").select("id,display_name").then(function (r) { var m = {}; (r.data || []).forEach(function (x) { m[x.id] = x.display_name; }); setNames(m); });
+  }, []);
+  function mine(row) { return row.created_by === uid || !!ctx.isDirector; }
+  async function share() {
+    if (sharing) return; setSharing(true);
+    try {
+      var rec = record(), thumb = await zt3Queue(function () { return zt3Snap(sel.recs[0].rec, F.logo, "", 240, 170, "hero", false, 2); });
+      var row = { company: String(F.company || "Design").slice(0, 80), design_name: String(sel.name || "").slice(0, 80), kind: F.what, thumb: thumb, data: rec, updated_at: new Date().toISOString() };
+      var cur = teamRef.current, r;
+      if (cur && mine(cur)) r = await ve.from("zs_designs").update(row).eq("id", cur.id).select("id,created_by");
+      if (!r || (!r.error && !(r.data || []).length)) r = await ve.from("zs_designs").insert(Object.assign({ workspace_id: p.ws }, row)).select("id,created_by");
+      if (r.error) throw r.error;
+      teamRef.current = r.data[0]; p.toast.push("success", "Saved to the team library"); loadTeam();
+    } catch (e) { p.toast.push("error", "Could not save to the team library: " + zsErr(e) + ". Use Save on this device or Project file."); }
+    setSharing(false);
+  }
+  async function openTeam(row) {
+    var r = await ve.from("zs_designs").select("data").eq("id", row.id).single();
+    if (r.error || !r.data || !zg3Valid(r.data.data)) { p.toast.push("error", "That design could not be opened."); return; }
+    open(r.data.data); teamRef.current = row;
+  }
+  async function delTeam(row) {
+    if (!window.confirm("Delete “" + row.company + " · " + row.design_name + "” from the team library? Everyone will lose it.")) return;
+    var r = await ve.from("zs_designs").delete().eq("id", row.id).select("id");
+    if (r.error || !(r.data || []).length) p.toast.push("error", "Could not delete it."); else loadTeam();
+  }
   function set(k, v) { setF(function (f) { var n = Object.assign({}, f); n[k] = v; return n; }); }
   la.useEffect(function () {
     var live = true;
@@ -9751,7 +9786,7 @@ function Zg3Gen(p) {
   function generate(r) {
     if (!F.company.trim() && !F.logo) { p.toast.push("info", "Add the company name or upload its logo first."); return; }
     var G = zg3Details(Object.assign({}, F, { company: F.company.trim() || "Your brand" })), cons = zg3Concepts(G, r), my = ++job.current;
-    setF(G); setRound(r); setSel(null); projId.current = null; setList(cons); setThumbs([]);
+    setF(G); setRound(r); setSel(null); projId.current = null; teamRef.current = null; setList(cons); setThumbs([]);
     var out = [];
     cons.reduce(function (pr, c, i) { return pr.then(function () { if (my !== job.current) return; return zt3Queue(function () { return my === job.current ? zg3Thumb(c, G.logo, 640, 460) : ""; }).then(function (u) { if (my === job.current) { out[i] = u; setThumbs(out.slice()); } }, function (e) { if (my === job.current) { out[i] = "error:" + zsErr(e); setThumbs(out.slice()); } }); }); }, Promise.resolve());
     setTimeout(function () { var el = document.getElementById("zg3-results"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
@@ -9762,13 +9797,13 @@ function Zg3Gen(p) {
     zt3Queue(function () { return zt3Snap(sel.recs[0].rec, F.logo, "", 240, 170, "hero", false, 2); }).then(function (u) { r.thumb = u; var next = [r].concat(zg3Load(p.ws).filter(function (x) { return x.id !== r.id; })), n = zg3Store(p.ws, next); setSaved(next.slice(0, n)); p.toast.push(n ? "success" : "error", n ? "Saved on this device" : "This device is out of space. Use Project file instead."); });
   }
   function fileOut() { zsDownload("MINDz-3D-" + (F.company || "design").replace(/[^\w\u0600-\u06ff]+/g, "-") + ".json", new Blob([JSON.stringify(record())], { type: "application/json" })); }
-  function open(pj) { job.current++; projId.current = pj.id; setF(Object.assign({}, ZG3_DEF, pj.form)); setList(null); setThumbs([]); setSel(pj.concept); window.scrollTo(0, 0); }
+  function open(pj) { job.current++; teamRef.current = null; projId.current = pj.id; setF(Object.assign({}, ZG3_DEF, pj.form)); setList(null); setThumbs([]); setSel(pj.concept); window.scrollTo(0, 0); }
   function fileIn(file) { if (!file) return; if (file.size > 12e6) { p.toast.push("error", "That file is too large."); return; }
     file.text().then(function (t) { var pj = JSON.parse(t); if (!zg3Valid(pj)) throw new Error("bad"); open(pj); }).catch(function () { p.toast.push("error", "That is not a MINDz 3D project file."); }); }
 
   var head = zsH("div", { className: "page-head" }, zsH(Zu, { title: "3D Design Generator", pose: "wave" }), zsH("div", { className: "sop-headbtn" }, zsH("a", { className: "btn btn-sm", href: "#/studio" }, "← MINZy Studio")));
   if (!gl) return zsH("div", { className: "zg3" }, head, zsH("p", { role: "alert" }, "3D is not available in this browser. Turn on hardware acceleration or try Chrome, Safari or Edge."));
-  if (sel) return zsH("div", { className: "zg3" }, head, zsH(Zg3Editor, { concept: sel, form: F, brand: brand, stock: stock, stockNote: stockNote, toast: p.toast, onChange: setSel, onBack: function () { if (!list) setList(zg3Concepts(F, round)); if (!thumbs.length) setTimeout(function () { generate(round); }, 0); setSel(null); }, onSave: save, onFile: fileOut }));
+  if (sel) return zsH("div", { className: "zg3" }, head, zsH(Zg3Editor, { concept: sel, form: F, brand: brand, stock: stock, stockNote: stockNote, toast: p.toast, onChange: setSel, onBack: function () { if (!list) setList(zg3Concepts(F, round)); if (!thumbs.length) setTimeout(function () { generate(round); }, 0); setSel(null); }, onSave: save, onShare: share, sharing: sharing, onFile: fileOut }));
   var isBooth = F.what === "booth";
   return zsH("div", { className: "zg3", "data-testid": "zg3" }, head,
     zsH("p", { className: "hint" }, "Upload the logo, pick a few options and get 5 designs. Choose one and change anything you like."),
@@ -9802,11 +9837,18 @@ function Zg3Gen(p) {
           zsH("b", null, (i + 1) + ". " + c.name), zsH("p", null, c.why),
           zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setSel(c); window.scrollTo(0, 0); }, "data-testid": "zg3-pick" }, "Choose & edit"));
       }))) : null,
+    zsH("section", { className: "zg3-saved", "data-testid": "zg3-team" },
+      zsH("div", { className: "zg3-edbar" }, zsH("h3", null, "Team designs"), zsH("button", { type: "button", className: "btn btn-sm", onClick: loadTeam }, "Refresh")),
+      team === null ? zsH("p", { className: "hint" }, "Loading…") : team === "error" ? zsH("p", { className: "hint", role: "alert" }, "The team library could not be loaded. Check your connection and press Refresh.") : team.length ? zsH("ul", null, team.map(function (row) {
+        return zsH("li", { key: row.id }, row.thumb && zg3Img(row.thumb) ? zsH("img", { src: row.thumb, alt: "" }) : null, zsH("span", null, zsH("b", null, row.company), zsH("small", null, row.design_name + " · " + (names[row.created_by] || "Team member") + " · " + new Date(row.updated_at).toLocaleDateString("en-GB"))),
+          zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { openTeam(row); }, "data-testid": "zg3-team-open" }, "Open"),
+          mine(row) ? zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete from team library", onClick: function () { delTeam(row); } }, "×") : null); }))
+        : zsH("p", { className: "hint" }, "No shared designs yet. Open a design and press “Save to team library”.")),
     zsH("section", { className: "zg3-saved" },
       zsH("div", { className: "zg3-edbar" }, zsH("h3", null, "My saved designs"), zsH("label", { className: "btn btn-sm" }, "Open project file", zsH("input", { type: "file", accept: ".json,application/json", onChange: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; fileIn(f); } }))),
       saved.length ? zsH("ul", null, saved.map(function (pj) { return zsH("li", { key: pj.id }, pj.thumb ? zsH("img", { src: pj.thumb, alt: "" }) : null, zsH("span", null, zsH("b", null, pj.company || "Design"), zsH("small", null, pj.concept.name + " · " + new Date(pj.at).toLocaleDateString("en-GB"))),
         zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { if (zg3Valid(pj)) open(pj); } }, "Open"),
-        zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete saved design", onClick: function () { var next = saved.filter(function (x) { return x.id !== pj.id; }); zg3Store(p.ws, next); setSaved(next); } }, "×")); })) : zsH("p", { className: "hint" }, "Nothing saved on this device yet. Use Project file to send a design to a colleague.")));
+        zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete saved design", onClick: function () { var next = saved.filter(function (x) { return x.id !== pj.id; }); zg3Store(p.ws, next); setSaved(next); } }, "×")); })) : zsH("p", { className: "hint" }, "Nothing saved on this device yet.")));
 }
 /*ZG3_END*/
 /* ---------- MINZy Studio: illustrated concept scenes, part 1: the hero illustrations (zsc) ---------- */
