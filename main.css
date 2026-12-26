@@ -1030,5 +1030,4 @@ html.zx-on .topbar{padding-top:18px}
 .zg3-qty{display:flex;align-items:center;gap:6px}
 .zg3-qty button{all:unset;cursor:pointer;width:24px;height:24px;border-radius:6px;background:var(--card);border:1px solid var(--line);text-align:center}
 .zg3-panel .zg3-wh{grid-template-columns:1fr;max-height:320px;overflow:auto}
-.zg3-parts textarea{width:100%;font-size:12px;direction:ltr}
 /*ZG3_CSS_END*/

@@ -674,30 +674,9 @@ function zg3Picker(sel, stock, onSet) {
   }));
 }
 
-/* ----- photoreal pass: the 3D view fixes the structure, a free image AI adds the photographic finish ----- */
-function zg3Prompt(F, rec) {
-  var o = rec.o, booth = rec.b === "zgbooth", col = rec.cs === "own" ? rec.spec.palette[2] : (F.brandHex || "the brand colour in the logo");
-  var place = (o.venue || "hotel") === "expo" ? "a modern exhibition hall with truss lighting" : (o.venue === "studio" ? "a clean photo studio" : "an elegant five-star hotel conference ballroom with patterned carpet and warm wall lights");
-  return "Turn the attached 3D mock-up into a photorealistic, high-end " + (booth ? "exhibition booth photograph" : "product photograph") + " for " + (F.company || "the client") + ".\n" +
-    "Keep the exact same structure, proportions, layout, camera angle and every element in the same place. Do not add or remove structures.\n" +
-    "Keep the logo exactly as it is in the attached logo file: same letters, shape and colours. Do not invent any other text.\n" +
-    "Brand colour: " + col + ".\n" +
-    (booth ? "Materials: glossy painted MDF, backlit fabric light boxes, acrylic lit signage, LED edge strips, chrome bar stools, glass table, real plants.\nSetting: " + place + ". Realistic soft lighting, contact shadows and floor reflections, 8k, shot on a 28mm lens." : "Realistic materials and print texture, soft studio lighting, natural shadows, 8k.");
-}
-function Zg3Real(p) {
-  var text = zg3Prompt(p.form, p.rec), s1 = la.useState(false), done = s1[0], setDone = s1[1];
-  return zsH("div", { className: "zg3-parts", "data-testid": "zg3-real" },
-    zsH("h3", null, "Photoreal render (free, in Gemini)"),
-    zsH("ol", null, zsH("li", null, "Press “Download HD image”."), zsH("li", null, "Open Gemini and attach that image and the client's logo."), zsH("li", null, "Paste the prompt below and send. Check the logo letter by letter before showing the client.")),
-    zsH("textarea", { readOnly: true, rows: 7, value: text, onFocus: function (e) { e.target.select(); }, "data-testid": "zg3-prompt" }),
-    zsH("div", { className: "zg3-views" },
-      zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { navigator.clipboard.writeText(text).then(function () { setDone(true); }, function () { p.toast.push("info", "Select the text and copy it."); }); } }, done ? "Copied" : "Copy prompt"),
-      zsH("a", { className: "btn", href: "https://gemini.google.com/app", target: "_blank", rel: "noopener noreferrer" }, "Open Gemini")));
-}
-
 /* ----- editor ----- */
 function Zg3Editor(p) {
-  var c = p.concept, F = p.form, s1 = la.useState(0), tab = s1[0], setTab = s1[1], s2 = la.useState([]), hist = s2[0], setHist = s2[1], s3 = la.useState(null), view = s3[0], setView = s3[1], s4 = la.useState(false), spin = s4[0], setSpin = s4[1], s5 = la.useState(""), busy = s5[0], setBusy = s5[1], s6 = la.useState(false), sheet = s6[0], setSheet = s6[1], s7 = la.useState(false), real = s7[0], setReal = s7[1];
+  var c = p.concept, F = p.form, s1 = la.useState(0), tab = s1[0], setTab = s1[1], s2 = la.useState([]), hist = s2[0], setHist = s2[1], s3 = la.useState(null), view = s3[0], setView = s3[1], s4 = la.useState(false), spin = s4[0], setSpin = s4[1], s5 = la.useState(""), busy = s5[0], setBusy = s5[1], s6 = la.useState(false), sheet = s6[0], setSheet = s6[1];
   var cur = c.recs[Math.min(tab, c.recs.length - 1)], rec = cur.rec, o = rec.o, booth = rec.b === "zgbooth", logo = rec.spec.logoOff ? "" : F.logo;
   function commit(next) { setHist(hist.concat([c]).slice(-30)); p.onChange(next); }
   function setRec(patch, all) { commit(Object.assign({}, c, { recs: c.recs.map(function (r, i) { return all || i === tab ? { label: r.label, rec: Object.assign({}, r.rec, patch(r.rec)) } : r; }) })); }
@@ -747,9 +726,7 @@ function Zg3Editor(p) {
           zsH("button", { type: "button", className: "btn btn-primary", disabled: !!busy, onClick: function () { exportPng("hero"); }, "data-testid": "zg3-png" }, busy === "png" ? "Rendering…" : "Download HD image"),
           zsH("button", { type: "button", className: "btn", disabled: !!busy, onClick: exportSheet, "data-testid": "zg3-sheet" }, busy === "sheet" ? "Rendering 4 views…" : "Presentation sheet"),
           booth ? zsH("button", { type: "button", className: "btn", onClick: function () { setSheet(!sheet); }, "data-testid": "zg3-parts" }, sheet ? "Hide build list" : "Build list") : null,
-          zsH("button", { type: "button", className: "btn", onClick: p.onFile }, "Project file"),
-          zsH("button", { type: "button", className: "btn" + (real ? " btn-primary" : ""), onClick: function () { setReal(!real); }, "data-testid": "zg3-real-btn" }, "Photoreal render")),
-        real ? zsH(Zg3Real, { form: Object.assign({}, F, { brandHex: p.brand }), rec: rec, toast: p.toast }) : null),
+          zsH("button", { type: "button", className: "btn", onClick: p.onFile }, "Project file"))),
       zsH("aside", { className: "zg3-panel" },
         zg3Field("Brand colour", zsH("input", { type: "color", value: colorNow, "data-testid": "zg3-color", onChange: function (e) { setColor(e.target.value); } })),
         zg3Field("Colour scheme", zg3Chips([["0", "White"], ["1", "Dark"], ["2", "Brand"]], function (k) { return +k === (rec.cw || 0); }, function (k) { setRec(function () { return { cw: +k }; }); }, "zg3-cw")),
