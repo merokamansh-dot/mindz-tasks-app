@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Put studio3d/generator.js and generator.css into main.js / main.css (idempotent)."""
+import pathlib, re
+
+root = pathlib.Path(__file__).resolve().parent.parent
+js_path, css_path = root / "main.js", root / "main.css"
+js = js_path.read_text(encoding="utf8")
+css = css_path.read_text(encoding="utf8")
+gen = (root / "studio3d" / "generator.js").read_text(encoding="utf8")
+style = (root / "studio3d" / "generator.css").read_text(encoding="utf8")
+
+
+def once(text, old, new):
+    if new in text:
+        return text
+    assert text.count(old) == 1, f"expected exactly one: {old[:60]!r} ({text.count(old)})"
+    return text.replace(old, new)
+
+
+block = "/*ZG3_START*/\n" + gen + "/*ZG3_END*/\n"
+if "/*ZG3_START*/" in js:
+    a, b = js.index("/*ZG3_START*/"), js.index("/*ZG3_END*/\n") + len("/*ZG3_END*/\n")
+    js = js[:a] + block + js[b:]
+else:
+    mark = "/* ---------- MINZy Studio: illustrated concept scenes, part 1"
+    assert js.count(mark) == 1
+    js = js.replace(mark, block + mark)
+
+# route
+js = once(js, "(?:\\/(new|s|manage|insp))?", "(?:\\/(new|s|manage|insp|design))?")
+js = once(js, 'else if (route.view === "insp") main =',
+          'else if (route.view === "design") main = zsH(Zg3Gen, { ws: ws, toast: toast });\n  else if (route.view === "insp") main =')
+# Studio home: the generator is the main button
+js = once(js, 'zsH("a", { className: "btn btn-sm", href: "#/studio/insp", "data-testid": "zs-insp-link" }, "Inspiration")',
+          'zsH("a", { className: "btn btn-sm btn-primary", href: "#/studio/design", "data-testid": "zg3-link" }, "3D Design Generator"), zsH("a", { className: "btn btn-sm", href: "#/studio/insp", "data-testid": "zs-insp-link" }, "Inspiration")')
+js = once(js, 'zsH("section", { className: "zs-hero" },\n      zsH("div", null, zsH("h2", null, "Brainstorm any brief',
+          'zsH("a", { className: "zg3-promo", href: "#/studio/design" }, zsH("b", null, "3D Design Generator"), zsH("span", null, "Booths, giveaways and event branding: upload a logo, get 5 designs, edit the one you like."), zsH("em", null, "Start")),\n    zsH("section", { className: "zs-hero" },\n      zsH("div", null, zsH("h2", null, "Brainstorm any brief')
+# the old 3D mockups tab now leads to the generator
+js = once(js, 'zsH("div", { className: "zt3-topbtn" },\n        zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { setLib(true); }',
+          'zsH("div", { className: "zt3-topbtn" },\n        zsH("a", { className: "btn btn-primary", href: "#/studio/design" }, "3D Design Generator"),\n        zsH("button", { type: "button", className: "btn", onClick: function () { setLib(true); }')
+# hidden models stay out of the library; an uploaded campaign visual replaces the drawn key visual
+js = once(js, "Object.keys(ZT3_B).forEach(function (b) { if (cat !== \"all\"",
+          "Object.keys(ZT3_B).forEach(function (b) { if (ZT3_B[b].hidden) return; if (cat !== \"all\"")
+js = once(js, ': await zbrArt(X, p);\n      var tx',
+          ': X.o && X.o.visual && p.role !== "plate" && !p.decal && !p.kind && !p.glow ? await zg3VisualPanel(X, p) : await zbrArt(X, p);\n      var tx')
+js_path.write_text(js, encoding="utf8")
+
+block = "/*ZG3_CSS_START*/\n" + style + "/*ZG3_CSS_END*/\n"
+if "/*ZG3_CSS_START*/" in css:
+    a, b = css.index("/*ZG3_CSS_START*/"), css.index("/*ZG3_CSS_END*/\n") + len("/*ZG3_CSS_END*/\n")
+    css = css[:a] + block + css[b:]
+else:
+    css = css.rstrip("\n") + "\n" + block
+css_path.write_text(css, encoding="utf8")
+print("ok", len(js), len(css))

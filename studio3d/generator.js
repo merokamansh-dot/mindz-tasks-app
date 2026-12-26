@@ -1,0 +1,691 @@
+/* ---------- MINZy 3D Design Generator (2026-12-26) ----------
+   Source of the ZG3 block inside main.js (run studio3d/build.py after editing).
+   Reuses the MINZy 3D engine: zt3Make / zt3Render / ZT3_B models and the brand engine (zbr). */
+ZT3_VIEWS.plan = [0, 1.45];
+var ZG3_LAYOUTS = [
+  { k: "flow", name: "Soft frame", why: "One thick rounded frame holds the hero message like a giant screen. Calm, premium and very photographable." },
+  { k: "halo", name: "Halo ring", why: "A hanging lit ring marks the stand from far away and gathers people in the middle." },
+  { k: "wave", name: "Curved wave", why: "A curved wall wraps the visitor in the campaign, with light ribbons that lead the eye." },
+  { k: "arches", name: "Arch walk-in", why: "Stepped arches create depth and pull visitors inward. A ready photo spot." },
+  { k: "stations", name: "Three stations", why: "Discover, Play, Win: a clear visitor journey the client can count and report." },
+  { k: "slats", name: "Fin wall", why: "Vertical fins with a round logo medallion: warm, textured and elegant." },
+  { k: "cube", name: "Modular grid", why: "A light frame of cubes with printed tiles. Reusable and easy to resize for the next event." },
+  { k: "portal", name: "Portal", why: "A framed entrance that reads from across the hall and pulls visitors to one hero message." },
+  { k: "canopy", name: "Canopy lounge", why: "A lit ceiling over an open floor: inviting, good for conversations with doctors and buyers." },
+  { k: "box", name: "Gallery box", why: "Three wrapped walls for a focused, premium space where products and screens get full attention." },
+  { k: "tower", name: "Brand tower", why: "A tall branded tower makes the stand easy to find, with a clear counter underneath." },
+  { k: "island", name: "Open island", why: "A central core with a high sign, open to traffic from every side." }
+];
+var ZG3_STYLES = [
+  { k: "mix", l: "Auto mix" }, { k: "clean", l: "Clean medical", floor: "light", cw: 0, sc: 0 }, { k: "bold", l: "Bold colour", floor: "carpet", cw: 2, sc: 0 },
+  { k: "premium", l: "Dark premium", floor: "dark", cw: 1, sc: 1 }, { k: "wood", l: "Warm wood", floor: "wood", cw: 0, sc: 0 }
+];
+var ZG3_SIZES = [["auto", "Auto"], ["3x2", "3 × 2 m"], ["3x3", "3 × 3 m"], ["6x3", "6 × 3 m"], ["6x4", "6 × 4 m"], ["custom", "Custom"]];
+var ZG3_NEEDS = [["counter", "Reception counter"], ["screen", "Screen"], ["shelves", "Product shelves"], ["meeting", "Meeting area"], ["game", "Game / activation"], ["storage", "Storage room"], ["plants", "Plants"]];
+var ZG3_ITEMS = {
+  giveaway: [["notebook", "Notebook", "notebook", 0], ["mug", "Mug", "cup", 0], ["papercup", "Paper cup", "cup", 1], ["tote", "Tote bag", "tote", 0], ["paperbag", "Paper bag", "tote", 1], ["tshirt", "T-shirt", "shirt", 0], ["polo", "Polo uniform", "shirt", 1], ["cap", "Cap", "cap", 0], ["bottle", "Bottle", "bottles", 0], ["badge", "Badge & lanyard", "badge", 0], ["usb", "USB drive", "usb", 0], ["powerbank", "Power bank", "usb", 1], ["giftbox", "Gift box", "giftbox", 1], ["kit", "Welcome kit", "giftbox", 0]],
+  event: [["backdrop", "Backdrop / photo wall", "backdrop", 0], ["stage", "Stage", "stage", 0], ["gate", "Entrance gate", "gate", 0], ["podium", "Podium", "podium", 0], ["rollup", "Roll-up", "rollup", 1], ["signage", "Direction signs", "signage", 0], ["regdesk", "Registration desk", "desk", 0], ["photocorner", "Photo corner", "photo360", 1], ["table", "Table setup", "table", 0], ["flags", "Flags", "flags", 0]]
+};
+var ZG3_DIRS = [
+  { name: "Clean white", why: "Logo first on white. Safe, corporate and easy to print.", cw: 0, sc: 0, art: "logo", shift: 0 },
+  { name: "Brand bold", why: "The brand colour carries every piece, so the set reads as one family.", cw: 2, sc: 0, art: "auto", shift: 0 },
+  { name: "Dark premium", why: "Deep base with the brand colour as accent, for VIP and launch events.", cw: 1, sc: 1, art: "auto", shift: 0 },
+  { name: "Key visual", why: "Campaign artwork leads and the logo signs it off.", cw: 0, sc: 2, art: "design", shift: 0 },
+  { name: "Alternative forms", why: "Different shapes of the same items, in case the client wants something less usual.", cw: 2, sc: 0, art: "auto", shift: 1 }
+];
+
+/* ----- warehouse items that can be placed in a design (sizes as listed in Z Cloud inventory) ----- */
+var ZG3_WH = [
+  { code: "MZ-WH-0005", l: "Entrance gate", k: "gate", w: 2.4, h: 2.25, d: 0.15, brand: true },
+  { code: "MZ-WH-0003", l: "Counter 1", k: "counter", w: 1.2, h: 0.9, d: 0.45, brand: true },
+  { code: "MZ-WH-0004", l: "Counter 2", k: "counter", w: 1.17, h: 0.81, d: 0.58, brand: true },
+  { code: "MZ-WH-0010", l: "Podium 1", k: "podium", w: 0.55, h: 1.38, d: 0.65, brand: true },
+  { code: "MZ-WH-0011", l: "Podium 2", k: "podium", w: 0.5, h: 1.27, d: 0.6, brand: true },
+  { code: "MZ-WH-0025", l: "Podium step", k: "step", w: 0.55, h: 0.14, d: 0.4 },
+  { code: "MZ-WH-0020", l: "Screen stand", k: "stand", w: 1.22, h: 1.7, d: 0.57, brand: true },
+  { code: "MZ-WH-0021", l: "Speaker tables", k: "side", w: 0.34, h: 0.62, d: 0.4, brand: true },
+  { code: "MZ-WH-0019", l: "Poufs", k: "pouf", w: 0.5, h: 0.4, d: 0.5, brand: true },
+  { code: "MZ-WH-0014", l: "Round tables", k: "table", w: 0.72, h: 0.75, d: 0.72 },
+  { code: "MZ-WH-0015", l: "High chairs, black", k: "chair", w: 0.4, h: 0.75, d: 0.4, color: "#15161a" },
+  { code: "MZ-WH-0036", l: "High chairs, white", k: "chair", w: 0.4, h: 0.75, d: 0.4, color: "#f3f3f1" },
+  { code: "MZ-WH-0016", l: "Low chairs", k: "low", w: 0.55, h: 0.75, d: 0.55 },
+  { code: "MZ-WH-0012", l: "Display base, large", k: "base", w: 2, h: 0.42, d: 1, brand: true },
+  { code: "MZ-WH-0013", l: "Display base, slim", k: "base", w: 1.5, h: 0.3, d: 0.4, brand: true },
+  { code: "MZ-WH-0022", l: "Direction signs", k: "dsign", w: 0.6, h: 1.25, d: 0.3, brand: true },
+  { code: "MZ-WH-0023", l: "Flower pots", k: "pot", w: 0.3, h: 0.9, d: 0.3 },
+  { code: "MZ-WH-0035", l: "Blue tree pots", k: "pot", w: 0.35, h: 1.1, d: 0.35, color: "#1f4fa8" },
+  { code: "MZ-WH-0001", l: "LED bars", k: "ledbar", w: 0.08, h: 1.2, d: 0.08 }
+];
+var ZG3_WHM = {}; ZG3_WH.forEach(function (x) { ZG3_WHM[x.code] = x; });
+function zg3Max(code, stock) { var st = (stock || []).filter(function (x) { return x.code === code; })[0]; return Math.min(12, st ? st.available : 1); }
+/* put the chosen warehouse items inside the footprint: each takes the first free spot of its preferred ones */
+function zg3Place(o, w, d, h, FH, bz) {
+  var out = [], taken = [], sel = o.stock || {};
+  function hit(x, z, iw, id) { return taken.some(function (t) { return Math.abs(t[0] - x) * 2 < t[2] + iw && Math.abs(t[1] - z) * 2 < t[3] + id; }); }
+  function spot(it, prefs) {
+    var iw = it.w, id = it.d, mx = Math.max(0, w / 2 - iw / 2 - 0.04), mz = Math.max(0, d / 2 - id / 2 - 0.04), i, x, z;
+    var all = prefs.slice(); for (z = mz; z >= -mz - 0.001; z -= 0.3) for (x = -mx; x <= mx + 0.001; x += 0.3) all.push([x / (mx || 1), z / (mz || 1)]);
+    for (i = 0; i < all.length; i++) { x = all[i][0] * mx; z = Math.max(all[i][1] * mz, -d / 2 + 0.35 + id / 2); if (!hit(x, z, iw, id)) { taken.push([x, z, iw, id]); return [x, z]; } }
+    return null;
+  }
+  var PREF = { counter: [[-0.8, 0.85], [0.8, 0.85], [0, 0.85]], podium: [[0.55, 0.8], [-0.55, 0.8]], step: [[0.55, 0.45]], stand: [[0.75, -0.3], [-0.75, -0.3]], base: [[0, 0.3], [0, -0.3], [0, 0.9]], table: [[0.6, 0.2], [-0.6, 0.2]],
+    chair: [[0.4, 0.2], [0.85, 0.2], [-0.4, 0.2], [-0.85, 0.2]], low: [[0.35, 0], [0.9, 0.1], [-0.35, 0], [-0.9, 0.1]], pouf: [[-0.5, 0.15], [-0.75, 0.35], [-0.3, 0.3], [0.5, 0.15], [0.75, 0.35], [0.3, 0.3]], side: [[0.95, -0.1], [-0.95, -0.1]],
+    dsign: [[-1, 1], [1, 1]], pot: [[-1, 1], [1, 1], [-1, -0.6], [1, -0.6]], ledbar: [[-1, 0.5], [1, 0.5], [-1, -0.5], [1, -0.5]] };
+  ZG3_WH.forEach(function (it) {
+    var n = Math.max(0, Math.min(12, +sel[it.code] || 0)), i;
+    for (i = 0; i < n; i++) {
+      if (it.k === "gate") { if (i) break; var gw = w >= 4 ? 3.6 : 2.4; gw = Math.min(gw, w); out.push({ t: "stock", code: it.code, k: "gate", name: it.l, w: gw, h: 2.25, d: 0.15, x: 0, y: FH, z: d / 2 - 0.1 }); taken.push([-gw / 2 + 0.3, d / 2 - 0.1, 0.6, 0.15], [gw / 2 - 0.3, d / 2 - 0.1, 0.6, 0.15]); continue; }
+      var q = spot(it, PREF[it.k] || []); if (q) out.push({ t: "stock", code: it.code, k: it.k, name: it.l, w: it.w, h: it.h, d: it.d, x: q[0], y: FH, z: q[1], color: it.color });
+      else out.push({ t: "nofit", code: it.code, name: it.l });
+    }
+  });
+  return out;
+}
+function zg3BuildStock(X, p) {
+  var T = X.T, wh = X.mat("#f4f5f7", { roughness: 0.35 }), ac = X.mat(X.ac, { roughness: 0.4 }), dk = X.mat("#16171c", { roughness: 0.5 }), x = p.x, y = p.y, z = p.z;
+  function face(W, H, fx, fy, fz) { zg3FacePanel(X, W, H, fx, fy, fz, 0, "plate"); }
+  if (p.k === "gate") { [-1, 1].forEach(function (s) { X.box(0.6, p.h, p.d, ac, x + s * (p.w / 2 - 0.3), y, z); face(0.5, 0.5, x + s * (p.w / 2 - 0.3), y + 1.2, z + p.d / 2 + 0.008); }); X.box(p.w, 0.6, p.d, wh, x, y + p.h, z); face(Math.min(1.8, p.w * 0.6), 0.48, x, y + p.h + 0.06, z + p.d / 2 + 0.008); }
+  else if (p.k === "counter" || p.k === "podium" || p.k === "side") { X.box(p.w, p.h, p.d, wh, x, y, z); X.box(p.w + 0.03, 0.03, p.d + 0.03, ac, x, y + p.h, z); face(p.w * 0.84, Math.min(p.h * 0.6, p.w * 0.7), x, y + p.h * 0.22, z + p.d / 2 + 0.008); }
+  else if (p.k === "base") { X.box(p.w, p.h, p.d, wh, x, y, z); face(Math.min(p.w * 0.6, p.h * 3.4), p.h * 0.7, x, y + p.h * 0.15, z + p.d / 2 + 0.008); [-0.3, 0.3].forEach(function (k) { zt3Spot(X, x + k * p.w, y + p.h + 0.05, z + p.d * 0.3, 0); }); }
+  else if (p.k === "step") X.box(p.w, p.h, p.d, ac, x, y, z);
+  else if (p.k === "stand") { X.box(0.55, 0.04, 0.45, wh, x, y, z); X.box(0.12, 1.1, 0.08, wh, x, y, z - 0.06); zt3Tv(X, p.w, 0.7, x, y + 0.95, z, 0); }
+  else if (p.k === "pouf") { X.rbox(p.w, p.h, p.d, 0.06, wh, x, y, z, 0); face(0.34, 0.2, x, y + 0.1, z + p.d / 2 + 0.008); }
+  else if (p.k === "table") { X.cyl(0.36, 0.36, 0.03, wh, x, y + 0.72, z, 40); X.cyl(0.035, 0.035, 0.72, X.metal(), x, y, z, 16); X.cyl(0.24, 0.24, 0.02, X.metal(), x, y, z, 32); }
+  else if (p.k === "chair") { zt3Stool(X, x, z, p.color); }
+  else if (p.k === "low") { var m = X.mat("#eceae5", { roughness: 0.6 }); X.rbox(0.48, 0.08, 0.46, 0.03, m, x, y + 0.4, z, 0); X.box(0.48, 0.36, 0.06, m, x, y + 0.46, z - 0.22); [[-0.2, -0.19], [0.2, -0.19], [-0.2, 0.19], [0.2, 0.19]].forEach(function (q) { X.cyl(0.018, 0.014, 0.4, X.metal(), x + q[0], y, z + q[1], 10); }); }
+  else if (p.k === "dsign") { X.box(0.4, 0.11, 0.3, dk, x, y, z); X.box(0.6, 1.1, 0.03, ac, x, y + 0.11, z); face(0.5, 0.3, x, y + 0.82, z + 0.025); }
+  else if (p.k === "pot") { X.cyl(p.w / 2, p.w / 3, p.h * 0.38, p.color ? X.mat(p.color) : wh, x, y, z, 24); [[0, 0.56, 0, 0.17], [-0.07, 0.48, 0.04, 0.11], [0.08, 0.5, -0.02, 0.11], [0, 0.73, 0.02, 0.11]].forEach(function (q) { X.sph(q[3] * p.h, X.mat("#3f7d46", { roughness: 0.8 }), x + q[0] * p.h, y + q[1] * p.h, z + q[2] * p.h); }); }
+  else if (p.k === "ledbar") { X.box(0.14, 0.05, 0.14, dk, x, y, z); X.box(0.06, p.h, 0.06, X.glow(X.ac), x, y + 0.05, z); }
+}
+
+/* ----- new shapes ----- */
+function zg3Frame(X, W, H, t, r, depth, mat, x, y, z, grp) { /* rounded rectangle frame standing on y */
+  var T = X.T; function rr(path, w, h, rad, y0) { var x0 = -w / 2; path.moveTo(x0 + rad, y0); path.lineTo(x0 + w - rad, y0); path.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + rad); path.lineTo(x0 + w, y0 + h - rad); path.quadraticCurveTo(x0 + w, y0 + h, x0 + w - rad, y0 + h); path.lineTo(x0 + rad, y0 + h); path.quadraticCurveTo(x0, y0 + h, x0, y0 + h - rad); path.lineTo(x0, y0 + rad); path.quadraticCurveTo(x0, y0, x0 + rad, y0); }
+  var s = new T.Shape(); rr(s, W, H, r, 0); var hole = new T.Path(); rr(hole, W - t * 2, H - t * 2, Math.max(0.05, r - t * 0.5), t); s.holes.push(hole);
+  var g = new T.ExtrudeGeometry(s, { depth: depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 24 }); g.translate(0, 0, -depth / 2);
+  return X.add(new T.Mesh(g, mat), x, y, z, 0, grp);
+}
+function zg3ArchShape(X, W, H, t, depth, mat, x, y, z) {
+  var T = X.T, R = W / 2, ri = R - t, top = Math.max(0.2, H - R), s = new T.Shape();
+  s.moveTo(-R, 0); s.lineTo(-R, top); s.absarc(0, top, R, Math.PI, 0, true); s.lineTo(R, 0); s.lineTo(ri, 0); s.lineTo(ri, top); s.absarc(0, top, ri, 0, Math.PI, false); s.lineTo(-ri, 0); s.lineTo(-R, 0);
+  var g = new T.ExtrudeGeometry(s, { depth: depth, bevelEnabled: false, curveSegments: 48 }); g.translate(0, 0, -depth / 2);
+  return X.add(new T.Mesh(g, mat), x, y, z);
+}
+function zg3Capsule(X, w, h, d, x, y, z) { /* rounded counter */
+  var G = new X.T.Group(); G.position.set(x, y, z); X.g.add(G);
+  function plan(W, D, hh, mat, yy) { var r = D / 2 - 0.001, g = new X.T.ExtrudeGeometry(X.rrect(W, D, r), { depth: hh, bevelEnabled: false, curveSegments: 24 }); g.rotateX(-Math.PI / 2); return X.add(new X.T.Mesh(g, mat), 0, yy, 0, 0, G); }
+  plan(w, d, h - 0.08, X.mat("#f4f5f7", { roughness: 0.25 }), 0.04); plan(w - 0.06, d - 0.06, 0.04, X.glow(X.ac), 0); plan(w + 0.05, d + 0.05, 0.04, X.mat(X.trim, { roughness: 0.25 }), h - 0.04);
+  var fw = (w - d) * 0.95; if (fw > 0.2) X.panel(fw, h * 0.52, X.art(fw / (h * 0.52), { role: "plate" }), 0, h * 0.22, d / 2 + 0.008, 0, { d: 0.01, grp: G });
+}
+function zg3Text(X, lines, ar, bg, fg) {
+  var am = X.art(ar, { role: "hero", draw: function () { var W = 512, H = Math.round(512 / ar), cv = document.createElement("canvas"); cv.width = W; cv.height = H; var g = cv.getContext("2d"); g.fillStyle = bg; g.fillRect(0, 0, W, H); g.fillStyle = fg; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "800 " + Math.round(H * 0.42) + "px 'Segoe UI',Arial"; g.fillText(lines[0], W / 2, H * 0.38, W * 0.9); g.font = "600 " + Math.round(H * 0.17) + "px 'Segoe UI',Arial"; g.fillText(lines[1], W / 2, H * 0.74, W * 0.9); return cv; } });
+  return am;
+}
+function zg3Shape(X, p) {
+  var T = X.T, wh = X.mat("#f4f5f7", { roughness: 0.3 }), tr = X.mat(X.trim, { roughness: 0.28 }), ac = X.mat(X.ac, { roughness: 0.35 }), mn = X.mat(X.main, { roughness: 0.3 }), wood = X.mat("#b98a5a", { roughness: 0.55 }), i;
+  var y = p.y, z = p.z, w = p.w, h = p.h;
+  if (p.t === "softframe") {
+    X.box(w - 0.3, h - 0.3, 0.06, X.mat(X.surf), 0, y + 0.15, z - 0.04);
+    zg3FacePanel(X, w - 0.6, h - 0.6, 0, y + 0.3, z + 0.01, 0, "hero", p.side);
+    zg3Frame(X, w, h, 0.3, 0.55, 0.34, tr, 0, y, z + 0.1);
+    zg3Frame(X, w - 0.58, h - 0.58, 0.035, 0.38, 0.03, X.glow("#ffffff"), 0, y + 0.29, z + 0.2);
+  } else if (p.t === "curve") {
+    var R = p.R, span = p.span, cz = z + R, pts = [], N = 48, th = 0.1, a;
+    for (i = 0; i <= N; i++) { a = Math.PI - span / 2 + span * i / N; pts.push([R * Math.sin(a), cz + R * Math.cos(a)]); }
+    for (i = N; i >= 0; i--) { a = Math.PI - span / 2 + span * i / N; pts.push([(R + th) * Math.sin(a), cz + (R + th) * Math.cos(a)]); }
+    zt3Prism(X, pts, h, X.mat(X.surf), y);
+    var ar = (R * span) / (h - 0.16), am = X.art(ar, { role: "hero", flipX: true, draw: function () { return X.o.visual ? zg3VisualPanel(X, { ar: ar }) : zg3Hero(X, ar, p.side || 0); } });
+    am.side = T.BackSide; var cm = new T.Mesh(new T.CylinderGeometry(R - 0.008, R - 0.008, h - 0.16, 64, 1, true, Math.PI - span / 2, span), am); X.add(cm, 0, y + 0.08 + (h - 0.16) / 2, cz); cm.castShadow = false;
+    [[R - 0.05, h + 0.04, 0.028], [R - 0.22, h + 0.2, 0.018]].forEach(function (q, k) { var t = new T.Mesh(new T.TorusGeometry(q[0], q[2], 10, 96, span), X.glow(k ? "#ffffff" : X.ac)); t.rotation.x = -Math.PI / 2; t.rotation.z = Math.PI / 2 - span / 2; X.add(t, 0, y + q[1], cz).castShadow = false; });
+  } else if (p.t === "halo") {
+    var Rr = p.R, s = new T.Shape(); s.absarc(0, 0, Rr, 0, Math.PI * 2, false); var hl = new T.Path(); hl.absarc(0, 0, Rr - 0.16, 0, Math.PI * 2, true); s.holes.push(hl);
+    var g = new T.ExtrudeGeometry(s, { depth: 0.36, bevelEnabled: false, curveSegments: 64 }); g.rotateX(-Math.PI / 2); X.add(new T.Mesh(g, wh), 0, y, z);
+    var band = X.art((Rr * 1.5) / 0.3, { role: "plate" }); X.add(new T.Mesh(new T.CylinderGeometry(Rr + 0.006, Rr + 0.006, 0.3, 64, 1, true, -0.75, 1.5), band), 0, y + 0.18, z);
+    [y, y + 0.36].forEach(function (yy) { var t = new T.Mesh(new T.TorusGeometry(Rr - 0.01, 0.018, 8, 96), X.glow(X.ac)); t.rotation.x = Math.PI / 2; X.add(t, 0, yy, z).castShadow = false; });
+    for (i = 0; i < 3; i++) { var an = i * 2.094 + 0.5; X.cyl(0.006, 0.006, 0.7, X.metal(), (Rr - 0.08) * Math.sin(an), y + 0.36, z + (Rr - 0.08) * Math.cos(an), 8); }
+    var disc = new T.Mesh(new T.TorusGeometry(Rr, 0.014, 8, 96), X.glow(X.ac)); disc.rotation.x = Math.PI / 2; X.add(disc, 0, p.floorY + 0.012, z).castShadow = false;
+  } else if (p.t === "arch") {
+    zg3ArchShape(X, w, h, p.tk, p.depth, p.i % 2 ? wh : ac, 0, y, z);
+    zg3ArchShape(X, w - p.tk * 2 + 0.01, h - p.tk + 0.005, 0.03, 0.04, X.glow("#ffffff"), 0, y, z + p.depth / 2);
+    if (p.i === 0) zg3FacePanel(X, Math.min(1.4, w * 0.36), p.tk * 0.9, 0, y + h - p.tk * 0.95, z + p.depth / 2 + 0.03, 0, "plate");
+  } else if (p.t === "fins") {
+    var n = Math.floor(w / 0.17); for (i = 0; i < n; i++) { var fx = -w / 2 + 0.08 + i * (w - 0.16) / (n - 1); X.box(0.05, h - (i % 3) * 0.05, 0.16, p.wood ? wood : tr, fx, y, z + 0.06); }
+    X.box(w, h, 0.05, mn, 0, y, z - 0.04);
+    var mr = Math.min(0.82, h * 0.3, w * 0.22), mx = p.side ? -p.side * w * 0.2 : 0, disc2 = X.cyl(mr, mr, 0.08, wh, mx, 0, 0, 64); disc2.rotation.x = Math.PI / 2; disc2.position.set(mx, y + h * 0.62, z + 0.2);
+    X.panel(mr * 1.5, mr * 0.9, X.art(1.667, { role: "plate" }), mx, y + h * 0.62 - mr * 0.45, z + 0.246, 0, { d: 0.008 });
+    var halo = new T.Mesh(new T.TorusGeometry(mr + 0.03, 0.018, 8, 80), X.glow("#ffffff")); X.add(halo, mx, y + h * 0.62, z + 0.2).castShadow = false;
+  } else if (p.t === "stations") {
+    var names = [["1", "DISCOVER"], ["2", "PLAY"], ["3", "WIN"]], cw3 = w / 3;
+    X.box(w, h, 0.08, X.mat(X.surf), 0, y, z - 0.03);
+    zg3FacePanel(X, Math.min(w * 0.5, 2.6), 0.42, 0, y + h - 0.5, z + 0.02, 0, "plate");
+    names.forEach(function (nm, k) { var x = -w / 2 + cw3 * (k + 0.5), aw = Math.min(cw3 - 0.14, 1.3), ah = Math.min(h - 0.6, 2.1);
+      zg3ArchShape(X, aw, ah, 0.09, 0.28, tr, x, y, z + 0.14); zg3ArchShape(X, aw - 0.17, ah - 0.085, 0.018, 0.02, X.glow("#ffffff"), x, y, z + 0.29);
+      X.panel(aw * 0.58, aw * 0.46, zg3Text(X, nm, 1.261, "#ffffff", X.ac), x, y + ah * 0.46, z + 0.04, 0, { d: 0.01 });
+      X.cyl(aw * 0.2, aw * 0.24, 0.82, wh, x, y, z + 0.5, 32); X.cyl(aw * 0.22, aw * 0.22, 0.025, ac, x, y + 0.82, z + 0.5, 32); X.box(0.24, 0.015, 0.17, X.mat("#14161c"), x, y + 0.85, z + 0.5);
+    });
+  } else if (p.t === "grid") {
+    var cols = Math.max(3, Math.round(w / 0.75)), rows = Math.max(3, Math.round(h / 0.75)), cx = w / cols, cy = h / rows, m = X.mat("#e9ebef", { roughness: 0.3, metalness: 0.4 }), j;
+    for (i = 0; i <= cols; i++) [0, 0.34].forEach(function (dz) { X.box(0.045, h, 0.045, m, -w / 2 + i * cx, y, z + dz); });
+    for (j = 1; j <= rows; j++) [0, 0.34].forEach(function (dz) { X.box(w, 0.045, 0.045, m, 0, y + j * cy - 0.022, z + dz); });
+    for (i = 0; i <= cols; i++) for (j = 1; j <= rows; j++) X.box(0.045, 0.045, 0.34, m, -w / 2 + i * cx, y + j * cy - 0.022, z + 0.17);
+    zg3FacePanel(X, cx * Math.min(cols - 1, 3) - 0.06, cy * 2 - 0.06, 0, y + cy * (rows - 2), z + 0.1, 0, "hero", 0);
+    for (i = 0; i < cols; i++) for (j = 0; j < rows; j++) { var mid = Math.abs(i + 0.5 - cols / 2) < Math.min(cols - 1, 3) / 2 && j >= rows - 2; if (mid) continue; var k = (i * 7 + j * 5) % 6;
+      if (k === 0) X.box(cx - 0.07, cy - 0.07, 0.3, ac, -w / 2 + (i + 0.5) * cx, y + j * cy + 0.02, z + 0.17); else if (k === 2) zg3FacePanel(X, cx - 0.09, cy - 0.09, -w / 2 + (i + 0.5) * cx, y + j * cy + 0.045, z + 0.3, 0, "plate"); else if (k === 4) X.box(cx - 0.07, 0.035, 0.32, wh, -w / 2 + (i + 0.5) * cx, y + j * cy + 0.01, z + 0.17); }
+  }
+}
+
+/* ----- booth plan: one list of real parts, used by both the 3D model and the build sheet ----- */
+function zg3Clamp(v, a, b, d) { v = +v; return isFinite(v) && v > 0 ? Math.max(a, Math.min(b, v)) : d; }
+function zg3Plan(o) {
+  var w = zg3Clamp(o.w, 2, 12, 3), d = zg3Clamp(o.d, 1.5, 10, 3), h = zg3Clamp(o.h, 2.2, 5, 2.8), open = o.open || 1, lay = o.layout || "portal";
+  var P = [], need = o.need || {}, bz = -d / 2 + 0.06, FH = 0.1, i;
+  function add(p) { P.push(p); return p; }
+  function wall(name, W, H, x, z, ry, art, mat, y) { return add({ t: "wall", name: name, w: W, h: H, d: 0.1, x: x, y: y == null ? FH : y, z: z, ry: ry || 0, art: art, mat: mat || "surf" }); }
+  add({ t: "floor", name: "Floor platform", w: w, d: d, kind: o.floor || "light" });
+  var sideD = Math.min(d * 0.55, 2), SHAPE = { flow: 1, halo: 1, wave: 1, arches: 1, stations: 1, slats: 1, cube: 1 }[lay], setup = lay === "setup";
+  var leftWall = open <= (SHAPE ? 1 : 2) && lay !== "island" && !setup, rightWall = open <= 1 && lay !== "island" && !setup;
+  if (SHAPE) {
+    var sc = o.screenPos === "left" ? -1 : o.screenPos === "center" ? 0 : 1, hs = need.screen && (lay === "flow" || lay === "arches") ? -sc : 0;
+    if (lay === "flow") add({ t: "softframe", name: "Rounded frame wall", w: w - 0.04, h: h - 0.1, y: FH, z: bz + 0.04, side: hs });
+    if (lay === "wave" || lay === "halo") { var span = lay === "wave" ? 1.75 : 1.2, chord = w - 0.2, R = chord / (2 * Math.sin(span / 2)), sag = R * (1 - Math.cos(span / 2)), mx = Math.min(1.2, d * 0.45);
+      if (sag > mx) { R = (chord * chord / 4 + mx * mx) / (2 * mx); span = 2 * Math.asin(chord / (2 * R)); }
+      add({ t: "curve", name: "Curved wall", w: chord, h: lay === "wave" ? h - 0.35 : Math.min(2.3, h - 0.6), R: R, span: span, y: FH, z: bz + 0.06, side: 0 }); }
+    if (lay === "halo") add({ t: "halo", name: "Hanging ring sign", R: Math.max(0.6, Math.min(w, d) * 0.36), y: FH + h - 0.36, floorY: FH, z: 0.1 });
+    if (lay === "arches") { var tk = Math.min(0.3, w * 0.08), ww = w, hh = h, zz = d / 2 - Math.max(0.9, d * 0.36);
+      wall("Back wall", w - tk * 4, h - 0.55, 0, bz, 0, "hero", "surf");
+      for (i = 0; i < 2; i++) add({ t: "arch", name: "Arch " + (i + 1), w: ww - i * tk * 1.6, h: hh - i * 0.22, tk: tk, depth: 0.22, y: FH, z: zz - i * Math.max(0.35, (zz - bz) * 0.45), i: i }); }
+    if (lay === "stations") add({ t: "stations", name: "Three-station wall", w: w - 0.04, h: h - 0.15, y: FH, z: bz + 0.04 });
+    if (lay === "slats") add({ t: "fins", name: "Fin wall with logo medallion", w: w - 0.04, h: h - 0.15, y: FH, z: bz + 0.04, wood: o.floor === "wood", side: need.screen ? sc : 0 });
+    if (lay === "cube") add({ t: "grid", name: "Modular cube frame", w: w - 0.1, h: h - 0.1, y: FH, z: bz + 0.02 });
+    if (leftWall) wall("Left wall", sideD, Math.min(h - 0.4, 2.4), -w / 2 + 0.05, bz + sideD / 2 + 0.3, Math.PI / 2, "plate", "main");
+    if (rightWall) wall("Right wall", sideD, Math.min(h - 0.4, 2.4), w / 2 - 0.05, bz + sideD / 2 + 0.3, -Math.PI / 2, "plate", "main");
+  } else if (lay !== "island" && !setup) {
+    var backH = lay === "tower" ? Math.min(h, 2.6) : h - 0.1;
+    wall("Back wall", w - 0.04, backH - (lay === "portal" ? 0.25 : 0), 0, bz, 0, "hero", "surf");
+    if (leftWall) wall("Left wall", sideD, Math.min(backH, 2.5), -w / 2 + 0.05, bz + sideD / 2, Math.PI / 2, lay === "box" ? "hero" : "plate", "main");
+    if (rightWall) wall("Right wall", sideD, Math.min(backH, 2.5), w / 2 - 0.05, bz + sideD / 2, -Math.PI / 2, lay === "box" ? "hero" : "plate", "main");
+  }
+  if (SHAPE || setup) { /* built above */ } else if (lay === "portal") {
+    var fz = bz + Math.min(0.9, d * 0.3), tk = 0.26;
+    add({ t: "block", name: "Portal column L", w: tk, h: h, d: 0.5, x: -w / 2 + tk / 2, y: FH, z: fz, mat: "trim" });
+    add({ t: "block", name: "Portal column R", w: tk, h: h, d: 0.5, x: w / 2 - tk / 2, y: FH, z: fz, mat: "trim" });
+    add({ t: "block", name: "Portal beam", w: w - tk * 2, h: 0.42, d: 0.5, x: 0, y: FH + h - 0.42, z: fz, mat: "trim", face: "plate" });
+    add({ t: "led", name: "LED line under beam", w: w - tk * 2 - 0.1, h: 0.03, d: 0.05, x: 0, y: FH + h - 0.45, z: fz + 0.2 });
+  } else if (lay === "canopy") {
+    var cd = Math.min(d * 0.7, 2.6);
+    add({ t: "block", name: "Canopy ceiling", w: w, h: 0.28, d: cd, x: 0, y: FH + h - 0.28, z: bz + cd / 2, mat: "white", face: "plate" });
+    add({ t: "block", name: "Canopy edge", w: w + 0.02, h: 0.04, d: cd + 0.02, x: 0, y: FH + h - 0.28, z: bz + cd / 2, mat: "trim" });
+    add({ t: "block", name: "Support column", w: 0.34, h: h - 0.28, d: 0.34, x: w / 2 - 0.2, y: FH, z: bz + cd - 0.25, mat: "trim" });
+    for (i = -1; i <= 1; i++) add({ t: "spot", name: "Spot light", x: i * w * 0.27, y: FH + h - 0.36, z: bz + cd - 0.3 });
+  } else if (lay === "box") {
+    add({ t: "block", name: "Front header", w: w, h: 0.36, d: 0.14, x: 0, y: FH + h - 0.36, z: bz + sideD, mat: "white", face: "plate" });
+    [-1, 1].forEach(function (s) { add({ t: "block", name: "Ceiling rail", w: 0.1, h: 0.1, d: sideD, x: s * (w / 2 - 0.05), y: FH + h - 0.1, z: bz + sideD / 2, mat: "trim" });
+      add({ t: "led", name: "Corner LED", w: 0.03, h: h - 0.4, d: 0.03, x: s * (w / 2 - 0.13), y: FH + 0.02, z: bz + 0.1 }); });
+  } else if (lay === "tower") {
+    var tw = Math.min(0.9, w * 0.24), side = o.towerSide === "right" ? 1 : -1;
+    add({ t: "tower", name: "Brand tower", w: tw, h: h + 0.5, d: 0.6, x: side * (w / 2 - tw / 2), y: FH, z: bz + 0.38 });
+    add({ t: "block", name: "Lit header", w: Math.min(2.4, w * 0.6), h: 0.45, d: 0.14, x: -side * w * 0.1, y: FH + Math.min(h, 2.6) - 0.1, z: bz + 0.12, mat: "dark", face: "plate" });
+  } else {
+    var cw = Math.min(w * 0.4, 2), cz = -d * 0.08;
+    wall("Core front", cw, Math.min(2.4, h - 0.3), 0, cz + 0.2, 0, "hero", "surf");
+    wall("Core back", cw, Math.min(2.4, h - 0.3), 0, cz - 0.2, Math.PI, "hero", "surf");
+    add({ t: "block", name: "Core pillar", w: 0.3, h: h, d: 0.3, x: 0, y: FH, z: cz, mat: "trim" });
+    add({ t: "sign", name: "Hanging box sign", w: Math.min(w * 0.55, 2.6), h: 0.55, d: Math.min(w * 0.55, 2.6) * 0.6, x: 0, y: FH + h, z: cz });
+  }
+  var front = d / 2 - 0.55, cpos = o.counterPos || "left", sel = o.stock || {};
+  function has(k) { return ZG3_WH.some(function (x) { return x.k === k && +sel[x.code] > 0; }); }
+  var whCounter = has("counter"), whSeat = has("table") || has("chair") || has("low") || has("pouf"), whPot = has("pot"), whStand = has("stand");
+  if (setup) need = {};
+  if (need.counter !== false && !whCounter && !setup) {
+    var soft = lay === "flow" || lay === "wave" || lay === "halo" || lay === "arches", cx = cpos === "center" ? 0 : (cpos === "right" ? 1 : -1) * Math.max(0, w / 2 - 0.85);
+    add({ t: "counter", soft: soft, name: soft ? "Rounded counter" : "Reception counter", w: 1.2, h: 0.9, d: 0.45, x: cx, y: FH, z: front, ry: 0 });
+    if (w >= 5 && cpos !== "center") add({ t: "counter", soft: soft, name: soft ? "Rounded counter" : "Second counter", w: 1.2, h: 0.9, d: 0.45, x: -cx, y: FH, z: front, ry: 0 });
+  }
+  var free = cpos === "right" ? -1 : 1, backFace = lay === "island" ? -d * 0.08 + 0.29 : lay === "slats" ? bz + 0.22 : bz + 0.09;
+  if (need.screen && !whStand && (lay === "wave" || lay === "halo" || lay === "stations" || lay === "cube")) add({ t: "screenstand", name: "Screen on stand", w: 1.22, h: 0.7, x: (o.screenPos === "left" ? -1 : 1) * Math.max(0, w / 2 - 0.66), y: FH, z: lay === "stations" ? Math.max(bz + 1, d / 2 - 1.3) : Math.max(bz + 0.9, -d * 0.05) });
+  else if (need.screen && !whStand) add({ t: "screen", name: "Screen 55 in", w: 1.22, h: 0.7, x: lay === "island" ? 0 : (o.screenPos === "left" ? -1 : o.screenPos === "center" ? 0 : 1) * w * 0.22, y: FH + 0.95, z: backFace });
+  if (need.shelves) {
+    if (lay === "island") add({ t: "shelves", name: "Product shelves", w: 0.9, h: 1.3, d: 0.28, x: -free * Math.max(0.5, w / 2 - 0.7), y: FH + 0.55, z: front - 0.2, ry: 0 });
+    else add({ t: "shelves", name: "Product shelves", w: 0.9, h: 1.3, d: 0.28, x: -free * (w / 2 - 0.26), y: FH + 0.55, z: (free > 0 ? leftWall : rightWall) ? bz + 0.65 : 0, ry: free * Math.PI / 2 });
+  }
+  if (need.meeting && !whSeat) add({ t: "meeting", name: "Meeting set", x: free * Math.max(0.3, w / 2 - 0.85), y: FH, z: d >= 3 ? 0.15 : front - 0.35 });
+  if (need.game) add({ t: "game", name: "Prize wheel", x: (need.meeting ? -free : free) * Math.max(0.4, w / 2 - 0.5), y: FH, z: front - (need.counter !== false ? 0.75 : 0) });
+  if (need.storage && lay !== "island") add({ t: "storage", name: "Storage room", w: 0.9, h: Math.min(2.4, h - 0.2), d: 0.8, x: free * (w / 2 - 0.55), y: FH, z: bz + 0.46 });
+  if (need.plants && !whPot) { add({ t: "plant", name: "Plant pot", x: -w / 2 + 0.28, y: FH, z: d / 2 - 0.28 }); add({ t: "plant", name: "Plant pot", x: w / 2 - 0.28, y: FH, z: d / 2 - 0.28 }); }
+  zg3Place(o, w, d, h, FH, bz).forEach(add);
+  return { w: w, d: d, h: h, open: open, parts: P };
+}
+/* large wall artwork: logo and headline kept inside the free part of the wall (side: -1 left, 0 middle, 1 right) */
+function zg3Hero(X, ar, side) {
+  var W = ar >= 1 ? 1600 : Math.max(64, Math.round(1600 * ar)), H = ar >= 1 ? Math.max(64, Math.round(1600 / ar)) : 1600;
+  var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var g = cv.getContext("2d"), light = X.artMode === "logo", brand = X.brand;
+  if (light) { g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H); g.fillStyle = brand; g.fillRect(0, H * 0.86, W, H * 0.14); }
+  else { var gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, brand); gr.addColorStop(1, zsMix(brand, "#0b1220", 0.45)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgba(255,255,255,.13)"; g.lineWidth = Math.max(2, H * 0.012); for (var i = 1; i <= 5; i++) { g.beginPath(); g.arc(side > 0 ? 0 : W, H, H * 0.22 * i, 0, Math.PI * 2); g.stroke(); } }
+  var split = side !== 0 && ar > 1.05, bw = split ? W * 0.56 : W * 0.84, cx = split ? (side < 0 ? W * 0.31 : W * 0.69) : W / 2;
+  var head = X.spec.headline || "", sub = X.spec.sub || "", L = X.br && X.br.cv, showHead = head && !(L && X.artMode === "logo"), y = H * 0.1;
+  if (L) {
+    var mh = H * (showHead ? 0.28 : 0.42), lw = bw * 0.86, lh = lw * L.height / L.width; if (lh > mh) { lh = mh; lw = lh * L.width / L.height; }
+    var pad = Math.min(W, H) * 0.035; if (!light) { g.fillStyle = "#ffffff"; g.fillRect(cx - lw / 2 - pad, y, lw + pad * 2, lh + pad * 2); }
+    if (!showHead) y = H * 0.4 - lh / 2; g.drawImage(L, cx - lw / 2, y + (showHead ? pad : 0), lw, lh); y += lh + pad * 2 + H * 0.06;
+  } else y = H * 0.24;
+  g.textAlign = "center"; g.textBaseline = "top"; g.direction = /[\u0600-\u06ff]/.test(head) ? "rtl" : "ltr"; g.fillStyle = light ? "#15171c" : "#ffffff";
+  function lines(text, size, max) { g.font = "800 " + size + "px 'Segoe UI',Tahoma,Arial"; var words = String(text).split(/\s+/).filter(Boolean), out = [], cur = ""; words.forEach(function (w) { var t = cur ? cur + " " + w : w; if (g.measureText(t).width <= max || !cur) cur = t; else { out.push(cur); cur = w; } }); if (cur) out.push(cur); return out; }
+  if (showHead) {
+    var fs = Math.round(H * 0.15), ls = lines(head, fs, bw); while (fs > 20 && (ls.length > 3 || ls.some(function (t) { return g.measureText(t).width > bw; }) || y + ls.length * fs * 1.12 > H * (sub ? 0.72 : 0.82))) { fs = Math.round(fs * 0.9); ls = lines(head, fs, bw); }
+    ls.forEach(function (t) { g.fillText(t, cx, y); y += fs * 1.12; });
+  }
+  if (sub && showHead) { var ss = Math.round(H * 0.055); g.font = "500 " + ss + "px 'Segoe UI',Tahoma,Arial"; g.direction = /[\u0600-\u06ff]/.test(sub) ? "rtl" : "ltr"; g.fillText(sub, cx, Math.min(y + H * 0.02, H * 0.8), bw); }
+  return cv;
+}
+function zg3FacePanel(X, W, H, x, y, z, ry, role, side) {
+  var am = role === "hero" ? X.art(W / H, { role: role, draw: function () { return X.o.visual ? zg3VisualPanel(X, { ar: W / H }) : zg3Hero(X, W / H, side || 0); } }) : X.art(W / H, { role: role });
+  return X.panel(W, H, am, x, y, z, ry, { d: 0.012 });
+}
+function zg3Build(X, o) {
+  var T = X.T, pl = zg3Plan(o), wh = X.mat("#f4f5f7", { roughness: 0.3 }), tr = X.mat(X.trim, { roughness: 0.28, envMapIntensity: 1 }), mn = X.mat(X.main, { roughness: 0.3 }), sf = X.mat(X.surf, { roughness: 0.3 }), dk = X.mat("#14161c");
+  var M = { white: wh, trim: tr, main: mn, surf: sf, dark: dk };
+  var scr = pl.parts.filter(function (p) { return p.t === "screen"; })[0], shf = pl.parts.filter(function (p) { return p.t === "shelves"; })[0];
+  var heroSide = scr && o.layout !== "island" ? (scr.x > 0.1 ? -1 : scr.x < -0.1 ? 1 : 0) : shf ? (shf.x > 0 ? -1 : 1) : 0;
+  pl.parts.forEach(function (p) {
+    var ry = p.ry || 0, nx = Math.sin(ry), nz = Math.cos(ry), i;
+    if (p.t === "stock") zg3BuildStock(X, p);
+    else if (p.t === "softframe" || p.t === "curve" || p.t === "halo" || p.t === "arch" || p.t === "fins" || p.t === "stations" || p.t === "grid") zg3Shape(X, p);
+    else if (p.t === "screenstand") { X.box(0.55, 0.04, 0.45, wh, p.x, p.y, p.z); X.box(0.1, 1.1, 0.07, wh, p.x, p.y, p.z - 0.06); zt3Tv(X, p.w, p.h, p.x, p.y + 0.95, p.z, 0); }
+    else if (p.t === "floor") {
+      zt3Plat(X, p.w, p.d, 0.1, p.kind === "light" ? "light" : p.kind);
+    } else if (p.t === "wall") {
+      X.box(p.w, p.h, p.d, M[p.mat], p.x, p.y, p.z, ry);
+      if (p.art) { var aw = p.w - (p.art === "hero" ? 0.16 : 0.2), ah = p.art === "hero" ? p.h - 0.16 : p.h * 0.6;
+        zg3FacePanel(X, aw, ah, p.x + nx * (p.d / 2 + 0.008), p.y + (p.art === "hero" ? 0.08 : p.h * 0.2), p.z + nz * (p.d / 2 + 0.008), ry, p.art, p.name === "Back wall" || /^Core/.test(p.name) ? heroSide : 0); }
+    } else if (p.t === "block") {
+      X.box(p.w, p.h, p.d, M[p.mat], p.x, p.y, p.z);
+      if (p.face) zg3FacePanel(X, Math.min(p.w * 0.6, p.h * 6), p.h * 0.82, p.x, p.y + p.h * 0.09, p.z + p.d / 2 + 0.008, 0, p.face);
+    } else if (p.t === "tower") {
+      X.box(p.w, p.h, p.d, tr, p.x, p.y, p.z);
+      zg3FacePanel(X, p.w * 0.82, p.w * 0.82, p.x, p.y + p.h - p.w, p.z + p.d / 2 + 0.008, 0, "plate");
+      X.box(0.035, p.h - 0.3, 0.02, X.glow("#ffffff"), p.x + (p.x < 0 ? 1 : -1) * p.w / 2, p.y + 0.15, p.z + p.d / 2);
+    } else if (p.t === "sign") {
+      X.box(p.w, p.h, p.d, wh, p.x, p.y, p.z);
+      zg3FacePanel(X, p.w * 0.8, p.h * 0.8, p.x, p.y + p.h * 0.1, p.z + p.d / 2 + 0.008, 0, "plate");
+      zg3FacePanel(X, p.w * 0.8, p.h * 0.8, p.x, p.y + p.h * 0.1, p.z - p.d / 2 - 0.008, Math.PI, "plate");
+      zg3FacePanel(X, p.d * 0.8, p.h * 0.8, p.x + p.w / 2 + 0.008, p.y + p.h * 0.1, p.z, Math.PI / 2, "plate");
+      zg3FacePanel(X, p.d * 0.8, p.h * 0.8, p.x - p.w / 2 - 0.008, p.y + p.h * 0.1, p.z, -Math.PI / 2, "plate");
+      X.box(p.w, 0.03, p.d, X.glow(X.ac), p.x, p.y - 0.03, p.z);
+    } else if (p.t === "led") {
+      X.box(p.w, p.h, p.d, X.glow("#ffffff"), p.x, p.y, p.z).castShadow = false;
+    } else if (p.t === "spot") {
+      zt3Spot(X, p.x, p.y, p.z, 0); X.lamp("#ffe9c8", 1.4, p.x, p.y - 0.15, p.z, 4);
+    } else if (p.t === "counter") {
+      if (p.soft) zg3Capsule(X, p.w + 0.1, p.h, p.d + 0.08, p.x, p.y, p.z); else zt3DeskBody(X, p.w, p.h, p.d, p.x, p.y, p.z, ry);
+    } else if (p.t === "screen") {
+      zt3Tv(X, p.w, p.h, p.x, p.y, p.z, 0);
+    } else if (p.t === "shelves") {
+      var G = new T.Group(); G.position.set(p.x, p.y, p.z); G.rotation.y = p.ry || 0; X.g.add(G);
+      X.box(p.w, p.h, 0.04, wh, 0, 0, -p.d / 2, 0, G);
+      for (i = 0; i < 3; i++) { var sy = 0.12 + i * 0.42; X.box(p.w, 0.035, p.d, tr, 0, sy, 0, 0, G);
+        [-0.28, 0, 0.28].forEach(function (dx, j) { X.box(0.13, 0.2 + ((i + j) % 2) * 0.06, 0.09, (i + j) % 2 ? X.mat(X.ac) : wh, dx, sy + 0.035, 0, 0, G); }); }
+    } else if (p.t === "meeting") {
+      X.cyl(0.36, 0.36, 0.03, wh, p.x, p.y + 0.72, p.z, 40); X.cyl(0.035, 0.035, 0.72, X.metal(), p.x, p.y, p.z, 16); X.cyl(0.24, 0.24, 0.02, X.metal(), p.x, p.y, p.z, 32);
+      [[-0.55, 0.1], [0.55, -0.1]].forEach(function (q) { X.cyl(0.2, 0.2, 0.07, X.mat(X.ac, { roughness: 0.6 }), p.x + q[0], p.y + 0.44, p.z + q[1], 28); X.cyl(0.02, 0.02, 0.44, X.metal(), p.x + q[0], p.y, p.z + q[1], 12);
+        X.box(0.05, 0.34, 0.36, X.mat(X.ac, { roughness: 0.6 }), p.x + q[0] * 1.32, p.y + 0.55, p.z + q[1]); });
+    } else if (p.t === "game") {
+      X.box(0.5, 0.05, 0.4, dk, p.x, p.y, p.z); X.box(0.07, 1.05, 0.07, X.metal(), p.x, p.y, p.z - 0.05);
+      var cols = [X.ac, "#f4f5f7", X.ac2, "#f4f5f7"];
+      for (i = 0; i < 8; i++) { var sh = new T.Shape(); sh.moveTo(0, 0); sh.absarc(0, 0, 0.4, i * Math.PI / 4, (i + 1) * Math.PI / 4, false); sh.lineTo(0, 0);
+        X.add(new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: false }), X.mat(cols[i % 4])), p.x, p.y + 1.35, p.z); }
+      X.sph(0.06, X.metal(), p.x, p.y + 1.35, p.z + 0.05);
+    } else if (p.t === "storage") {
+      X.box(p.w, p.h, p.d, sf, p.x, p.y, p.z); X.box(p.w * 0.6, p.h * 0.86, 0.012, mn, p.x, p.y, p.z + p.d / 2 + 0.006); X.sph(0.025, X.metal(), p.x + p.w * 0.2, p.y + p.h * 0.45, p.z + p.d / 2 + 0.03);
+    } else if (p.t === "plant") {
+      X.cyl(0.14, 0.1, 0.34, wh, p.x, p.y, p.z, 24);
+      [[0, 0.5, 0, 0.17], [-0.08, 0.42, 0.04, 0.12], [0.09, 0.44, -0.02, 0.12], [0.01, 0.66, 0.02, 0.11]].forEach(function (s) { X.sph(s[3], X.mat("#3f7d46", { roughness: 0.8 }), p.x + s[0], p.y + s[1], p.z + s[2]); });
+    }
+  });
+}
+ZT3_B.zgbooth = { name: "Generated booth", kind: "3D", variants: ["Booth"], cam: { az: 0.55, el: 0.22, fit: 0.95 }, hidden: true, build: function (X, v, o) { zg3Build(X, o); } };
+
+/* ----- uploaded campaign visual: it replaces the drawn key visual on the large panels ----- */
+var ZG3_VIS = {};
+function zg3VisImg(u) { if (!ZG3_VIS[u.length + u.slice(-32)]) ZG3_VIS[u.length + u.slice(-32)] = zbrImg(u); return ZG3_VIS[u.length + u.slice(-32)]; }
+async function zg3VisualPanel(X, p) {
+  var im = await zg3VisImg(X.o.visual), ar = p.ar, W = ar >= 1 ? 1400 : Math.max(48, Math.round(1400 * ar)), H = ar >= 1 ? Math.max(48, Math.round(1400 / ar)) : 1400;
+  var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var g = cv.getContext("2d"), iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+  var cover = Math.max(W / iw, H / ih), fit = Math.min(W / iw, H / ih), k = cover / fit > 1.6 ? fit : cover;
+  g.fillStyle = X.brand; g.fillRect(0, 0, W, H); g.drawImage(im, (W - iw * k) / 2, (H - ih * k) / 2, iw * k, ih * k);
+  if (X.br && X.br.cv) { var L = X.br.cv, pad = Math.min(W, H) * 0.05, lw = Math.min(W * 0.28, L.width), lh = lw * L.height / L.width; if (lh > H * 0.16) { lh = H * 0.16; lw = lh * L.width / L.height; }
+    g.fillStyle = "#ffffff"; g.fillRect(pad, pad, lw + pad, lh + pad * 0.8); g.drawImage(L, pad * 1.5, pad * 1.4, lw, lh); }
+  return cv;
+}
+
+/* ----- records ----- */
+function zg3Spec(F, look) {
+  var base = zsHexOk(F.color) ? F.color : "#0d5fb3";
+  return zsNormSpec({ headline: F.headline || F.company || "Your brand", sub: F.tagline || "", palette: [zsMix(base, "#0b1220", 0.75), "#ffffff", base, zsRot(base, 32)], layout: look && look.layout || "center", motif: look && look.motif || "waves" }, base, 0);
+}
+function zg3Rec(F, b, v, o, cw, sc, art) {
+  return { id: zt3Rid(), kind: "3d", b: b, v: v, cw: cw, sc: sc, o: Object.assign({ visual: F.visual || "" }, o || {}), art: art || "auto", cs: F.ownColor ? "own" : "logo", spec: zg3Spec(F), k: "all" };
+}
+function zg3AutoSize(F) {
+  if (F.size === "custom") return { w: zg3Clamp(F.cw, 2, 12, 3), d: zg3Clamp(F.cd, 1.5, 10, 3) };
+  if (F.size && F.size !== "auto") { var a = F.size.split("x"); return { w: +a[0], d: +a[1] }; }
+  var n = Object.keys(F.need || {}).filter(function (k) { return F.need[k]; }).length;
+  return n >= 4 ? { w: 6, d: 3 } : n >= 3 ? { w: 4, d: 3 } : { w: 3, d: 3 };
+}
+function zg3Concepts(F, round) {
+  var out = [];
+  if (F.what === "booth") {
+    var sz = zg3AutoSize(F), h = F.height === "auto" ? (sz.w >= 6 ? 3.5 : 3) : +F.height, open = F.open === "auto" ? (sz.w >= 6 ? 2 : 1) : +F.open;
+    var mix = [["light", 0, 0], ["wood", 0, 0], ["dark", 1, 1], ["carpet", 2, 0], ["light", 2, 2]], cpos = ["left", "right", "center", "right", "left"], spos = ["right", "left", "right", "right", "left"];
+    var st = ZG3_STYLES.filter(function (s) { return s.k === F.style; })[0];
+    [0, 1, 2, 3, 4].forEach(function (i) {
+      var L = ZG3_LAYOUTS[(round * 5 + i) % ZG3_LAYOUTS.length];
+      var m = mix[(i + round) % 5], floor = st && st.floor || m[0], cw = st && st.cw != null ? st.cw : m[1], sc = st && st.sc != null ? st.sc : m[2];
+      if (st && st.cw != null && round % 2) cw = (cw + (i % 2)) % 3;
+      var o = { w: sz.w, d: sz.d, h: h, open: open, layout: L.k, floor: floor, need: Object.assign({}, F.need), counterPos: cpos[(i + round) % 5], screenPos: spos[(i + round) % 5], towerSide: (i + round) % 2 ? "right" : "left", stock: Object.assign({}, F.stock) };
+      out.push({ name: L.name, why: L.why, recs: [{ label: "Booth", rec: zg3Rec(F, "zgbooth", 0, o, cw, sc) }] });
+    });
+  } else {
+    var list = ZG3_ITEMS[F.what], chosen = list.filter(function (it) { return (F.items[F.what] || {})[it[0]]; });
+    if (!chosen.length) chosen = list.slice(0, 4);
+    ZG3_DIRS.forEach(function (D0, i) {
+      var D = ZG3_DIRS[i], st = ZG3_STYLES.filter(function (s) { return s.k === F.style; })[0];
+      out.push({ name: D.name, why: D.why, recs: chosen.map(function (it) {
+        var B = ZT3_B[it[2]], v = (it[3] + D.shift + (round % 2 ? 1 : 0)) % B.variants.length;
+        var cw = (D.cw + Math.floor(round / 2)) % 3, sc = st && st.sc != null ? st.sc : D.sc;
+        return { label: it[1], rec: zg3Rec(F, it[2], v, {}, cw, sc, D.art) };
+      }) });
+    });
+    if (F.what === "event" && Object.keys(F.stock || {}).some(function (k) { return F.stock[k] > 0; })) out.forEach(function (c, i) {
+      var o = { w: 6, d: 4, h: 3, open: 4, layout: "setup", floor: ["light", "wood", "dark", "carpet", "light"][i], need: {}, stock: Object.assign({}, F.stock) };
+      c.recs.unshift({ label: "Warehouse setup", rec: zg3Rec(F, "zgbooth", 0, o, ZG3_DIRS[i].cw, ZG3_DIRS[i].sc) });
+    });
+  }
+  return out;
+}
+async function zg3Thumb(c, logo, w, h) {
+  var list = c.recs.slice(0, 4), cv = document.createElement("canvas"); cv.width = w; cv.height = h; var g = cv.getContext("2d");
+  var cols = list.length > 1 ? 2 : 1, rows = list.length > 2 ? 2 : 1, cw = Math.round(w / cols), ch = Math.round(h / rows);
+  g.fillStyle = "#c9ced8"; g.fillRect(0, 0, w, h);
+  for (var i = 0; i < list.length; i++) {
+    var u = await zt3Snap(list[i].rec, logo, "", list.length === 3 && i === 2 ? w : cw, ch, "hero", false, 4), im = await zbrImg(u);
+    g.drawImage(im, list.length === 3 && i === 2 ? 0 : (i % cols) * cw, ((i / cols) | 0) * ch);
+  }
+  return cv.toDataURL("image/jpeg", 0.9);
+}
+
+/* ----- build sheet and warehouse ----- */
+function zg3Parts(rec, stock) {
+  var o = rec.o, pl = zg3Plan(o), rows = [], by = {};
+  (stock || []).forEach(function (s) { by[s.code] = s; });
+  function f(n) { return (Math.round(n * 100) / 100).toString(); }
+  function push(item, size, qty, source, code, note) {
+    var key = item + "|" + size + "|" + source; if (by[key]) { by[key].qty += qty; return; }
+    var st = code && by[code]; if (code && stock && stock.length && !st) { source = "New build"; code = ""; note = "Stock item not found"; }
+    if (st) note = (note ? note + " · " : "") + st.name + ": " + st.available + " in warehouse";
+    var r = { item: item, size: size, qty: qty, source: source, code: code || "", note: note || "" }; by[key] = r; rows.push(r);
+  }
+  var SHAPES = { softframe: 1, curve: 1, halo: 1, arch: 1, fins: 1, stations: 1, grid: 1 };
+  pl.parts.forEach(function (p) {
+    if (p.t === "stock") { var it = ZG3_WHM[p.code]; push(it.l, f(p.w) + " × " + f(p.d) + " × " + f(p.h) + " m", 1, it.brand ? "Re-brand" : "From stock", p.code, it.brand ? "New vinyl" : ""); }
+    else if (p.t === "nofit") push(p.name + " (does not fit)", "", 1, "Not placed", "", "No free space in this footprint");
+    else if (SHAPES[p.t]) { push(p.name, p.R ? (p.t === "halo" ? "diameter " + f(p.R * 2) + " m" : f(p.w) + " × " + f(p.h) + " m, curved") : f(p.w) + " × " + f(p.h) + " m", 1, "New build", "", "Custom fabrication"); push("Print and logo: " + p.name, "to fit", 1, "New print"); }
+    else if (p.t === "screenstand") { push("Screen (up to 55 in)", "", 1, "Rent", "", "Screen itself is not in the warehouse list"); push("Screen stand", "floor stand", 1, "Re-brand", "MZ-WH-0020"); }
+    else if (p.t === "floor") {
+      var n = Math.ceil(p.w) * Math.ceil(p.d);
+      if (p.kind === "light" && n <= 32) push("White floor plates", "1 × 1 m", n, "From stock", "MZ-WH-0008");
+      else push(p.kind === "wood" ? "Wood-look platform" : p.kind === "carpet" ? "Carpeted platform" : p.kind === "dark" ? "Dark platform" : "White platform", f(p.w) + " × " + f(p.d) + " m", 1, "New build");
+    } else if (p.t === "wall") { push(p.name, f(p.w) + " × " + f(p.h) + " m", 1, "New build"); if (p.art) push("Print: " + p.name, f(p.w - (p.art === "hero" ? 0.16 : 0.2)) + " × " + f(p.art === "hero" ? p.h - 0.16 : p.h * 0.6) + " m", 1, "New print"); }
+    else if (p.t === "block" || p.t === "tower" || p.t === "sign" || p.t === "storage") { push(p.name, f(p.w) + " × " + f(p.h) + " × " + f(p.d) + " m", 1, "New build"); if (p.face || p.t === "tower" || p.t === "sign") push("Logo graphic: " + p.name, "to fit face", p.t === "sign" ? 4 : 1, "New print"); }
+    else if (p.t === "led") push("LED strip", f(Math.max(p.w, p.h)) + " m", 1, "New build");
+    else if (p.t === "spot") push("Spot light", "", 1, "New build");
+    else if (p.t === "counter") push("Counter", "1.2 × 0.9 × 0.45 m", 1, "Re-brand", "MZ-WH-0003", "New vinyl face");
+    else if (p.t === "screen") { push("Screen (up to 55 in)", "", 1, "Rent", "", "Screen itself is not in the warehouse list"); push("Screen stand", "for wall or floor mounting", 1, "Re-brand", "MZ-WH-0020"); }
+    else if (p.t === "shelves") push("Shelf unit, 3 levels", "0.9 × 1.3 × 0.28 m", 1, "New build");
+    else if (p.t === "meeting") { push("Round table", "", 1, "From stock", "MZ-WH-0014"); push("Chairs", "", 2, "From stock", "MZ-WH-0016"); }
+    else if (p.t === "game") push("Prize wheel", "0.8 m wheel", 1, "New build");
+    else if (p.t === "plant") push("Plant pot", "", 1, "From stock", "MZ-WH-0023");
+  });
+  rows.forEach(function (r) { var st = r.code && by[r.code]; if (st && r.qty > st.available) r.note += " · SHORT by " + (r.qty - st.available); });
+  return rows;
+}
+function zg3Csv(rows) {
+  var q = function (s) { s = String(s == null ? "" : s); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  return "\ufeff" + [["Item", "Size", "Qty", "Source", "Warehouse code", "Note"]].concat(rows.map(function (r) { return [r.item, r.size, r.qty, r.source, r.code, r.note]; })).map(function (a) { return a.map(q).join(","); }).join("\r\n");
+}
+
+/* ----- files and saved projects ----- */
+function zg3ReadImage(file, max, type) {
+  return new Promise(function (res, rej) {
+    if (!file || !/^image\//.test(file.type)) return rej(new Error("Please choose an image file (PNG, JPG or SVG)."));
+    var u = URL.createObjectURL(file), im = new Image();
+    im.onload = function () { var w = im.naturalWidth || 800, h = im.naturalHeight || 800, k = Math.min(1, max / Math.max(w, h)), cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+      var g = cv.getContext("2d"); if (type === "image/jpeg") { g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); } g.drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv.toDataURL(type, 0.9)); };
+    im.onerror = function () { URL.revokeObjectURL(u); rej(new Error("That file could not be read. Try a PNG or JPG.")); };
+    im.src = u;
+  });
+}
+var ZG3_KEY = "mindz_zg3_projects";
+function zg3Load(ws) { try { var a = JSON.parse(localStorage.getItem(ZG3_KEY + ":" + ws) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+function zg3Store(ws, list) { for (var n = Math.min(8, list.length); n >= 0; n--) { try { localStorage.setItem(ZG3_KEY + ":" + ws, JSON.stringify(list.slice(0, n))); return n; } catch (_) { } } return 0; }
+function zg3Valid(p) { return !!p && p.zg3 === 1 && p.form && p.concept && Array.isArray(p.concept.recs) && p.concept.recs.every(function (r) { return r.rec && ZT3_B[r.rec.b] && r.rec.spec && r.rec.o; }); }
+
+/* ----- live viewer ----- */
+function Zg3Viewer(p) {
+  var cvRef = la.useRef(null), wrapRef = la.useRef(null), st = la.useRef(null), s1 = la.useState(true), busy = s1[0], setBusy = s1[1], s2 = la.useState(""), err = s2[0], setErr = s2[1];
+  if (!st.current) st.current = { az: null, el: null, zoom: 1, dirty: true, spin: false, S: null, r: null, T: null, gen: 0, size: [800, 560], drag: null, rec: null, logo: "" };
+  var K = st.current; K.spin = p.spin; K.rec = p.rec; K.logo = p.logo;
+  function build() {
+    if (!K.r) return; var gen = ++K.gen; setBusy(true); setErr("");
+    zt3Queue(async function () {
+      if (gen !== K.gen) return;
+      var S = await zt3Make(K.rec, K.logo, "");
+      if (gen !== K.gen) { zt3Free(S); return; }
+      if (K.S) zt3Free(K.S); K.S = S; if (K.az == null) { K.az = S.def.az; K.el = S.def.el; } K.dirty = true; setBusy(false);
+    }).catch(function (e) { if (gen === K.gen) { setErr(zsErr(e)); setBusy(false); } });
+  }
+  la.useEffect(function () {
+    var live = true, raf = 0, ro = null, last = performance.now();
+    zt3Lib().then(function (T) {
+      if (!live) return; K.T = T; var r = new T.WebGLRenderer({ canvas: cvRef.current, antialias: true, alpha: false }); zt3Setup(T, r); K.r = r;
+      function size() { if (!wrapRef.current) return; var w = wrapRef.current.clientWidth || 640, h = Math.round(w * 0.68); K.size = [w, h]; r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); r.setSize(w, h, false); cvRef.current.style.height = h + "px"; K.dirty = true; }
+      size(); if (window.ResizeObserver) { ro = new ResizeObserver(size); ro.observe(wrapRef.current); }
+      build();
+      (function loop(t) {
+        if (!live) return; raf = requestAnimationFrame(loop); var dt = Math.min(0.05, ((t || last) - last) / 1000); last = t || last;
+        if (K.spin && K.S) { K.az += dt * 0.35; K.dirty = true; }
+        if (K.dirty && K.S) { K.dirty = false; var S = K.S, asp = K.size[0] / K.size[1], P = zt3Autofit(S, zt3Pose(S, { az: K.az, el: K.el }, asp), asp, 0.86); P.dist *= K.zoom; S.scene.environment = zt3Env(T, r); r.toneMappingExposure = S.look.exp; zt3Place(S, P, asp); r.render(S.scene, S.cam); }
+      })(last);
+    }).catch(function (e) { if (live) { setErr(zsErr(e)); setBusy(false); } });
+    var cv = cvRef.current, wheel = function (e) { e.preventDefault(); K.zoom = Math.max(0.35, Math.min(2.5, K.zoom * (e.deltaY > 0 ? 1.08 : 0.92))); K.dirty = true; };
+    cv.addEventListener("wheel", wheel, { passive: false });
+    return function () { live = false; K.gen++; cancelAnimationFrame(raf); cv.removeEventListener("wheel", wheel); if (ro) ro.disconnect(); if (K.S) { zt3Free(K.S); K.S = null; } if (K.r) { try { K.r.dispose(); K.r.forceContextLoss(); } catch (_) { } K.r = null; } };
+  }, []);
+  la.useEffect(function () { var id = setTimeout(build, 180); return function () { clearTimeout(id); }; }, [JSON.stringify(p.rec && [p.rec.id, p.rec.o && Object.assign({}, p.rec.o, { visual: (p.rec.o.visual || "").length }), p.rec.v, p.rec.cw, p.rec.sc, p.rec.art, p.rec.cs, p.rec.spec]), p.logo]);
+  la.useEffect(function () { if (p.view && K.S) { var v = ZT3_VIEWS[p.view.name] || ZT3_VIEWS.hero; K.az = v[0] == null ? K.S.def.az : v[0]; K.el = v[1] == null ? K.S.def.el : v[1]; K.zoom = 1; K.dirty = true; } }, [p.view]);
+  return zsH("div", { className: "zg3-view", ref: wrapRef },
+    zsH("canvas", { ref: cvRef, "data-testid": "zg3-canvas", "aria-label": "3D preview. Drag to rotate, scroll to zoom.",
+      onPointerDown: function (e) { K.drag = [e.clientX, e.clientY]; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { } },
+      onPointerMove: function (e) { if (!K.drag || !K.S) return; K.az -= (e.clientX - K.drag[0]) * 0.008; K.el = Math.max(0.02, Math.min(1.45, K.el + (e.clientY - K.drag[1]) * 0.006)); K.drag = [e.clientX, e.clientY]; K.dirty = true; },
+      onPointerUp: function () { K.drag = null; }, onPointerCancel: function () { K.drag = null; } }),
+    busy ? zsH("div", { className: "zg3-busy", role: "status" }, "Building…") : null,
+    err ? zsH("div", { className: "zg3-busy zg3-err", role: "alert" }, err) : null);
+}
+
+/* ----- small form pieces ----- */
+function zg3Chips(list, isOn, onPick, testid) {
+  return zsH("div", { className: "zg3-chips" }, list.map(function (c) { return zsH("button", { key: c[0], type: "button", className: "zg3-chip" + (isOn(c[0]) ? " on" : ""), "aria-pressed": isOn(c[0]), onClick: function () { onPick(c[0]); }, "data-testid": testid + "-" + c[0] }, c[1]); }));
+}
+function zg3Field(label, node, hint) { return zsH("div", { className: "zg3-f" }, zsH("b", null, label), node, hint ? zsH("small", null, hint) : null); }
+function zg3Upload(label, value, onPick, onClear, testid, hint) {
+  return zg3Field(label, zsH("div", { className: "zg3-up" },
+    value ? zsH("img", { src: value, alt: label }) : null,
+    zsH("label", { className: "btn btn-sm" }, value ? "Change" : "Upload", zsH("input", { type: "file", accept: "image/*", "data-testid": testid, onChange: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) onPick(f); } })),
+    value ? zsH("button", { type: "button", className: "btn btn-sm", onClick: onClear }, "Remove") : null), hint);
+}
+
+function zg3Picker(sel, stock, onSet) {
+  return zsH("div", { className: "zg3-wh" }, ZG3_WH.map(function (it) {
+    var n = +sel[it.code] || 0, max = zg3Max(it.code, stock), size = it.k === "gate" ? "2.4 or 3.6 m wide" : it.w + " × " + it.d + " × " + it.h + " m";
+    return zsH("div", { key: it.code, className: "zg3-whi" + (n ? " on" : "") },
+      zsH("button", { type: "button", className: "zg3-whn", "aria-pressed": !!n, disabled: !max && !n, onClick: function () { onSet(it.code, n ? 0 : 1); }, "data-testid": "zg3-wh-" + it.code }, zsH("b", null, it.l), zsH("small", null, size + (stock && stock.length ? " · " + max + " in stock" : ""))),
+      n ? zsH("span", { className: "zg3-qty" }, zsH("button", { type: "button", "aria-label": "Fewer " + it.l, onClick: function () { onSet(it.code, n - 1); } }, "−"), zsH("b", null, n), zsH("button", { type: "button", "aria-label": "More " + it.l, disabled: n >= max, onClick: function () { onSet(it.code, n + 1); } }, "+")) : null);
+  }));
+}
+
+/* ----- editor ----- */
+function Zg3Editor(p) {
+  var c = p.concept, F = p.form, s1 = la.useState(0), tab = s1[0], setTab = s1[1], s2 = la.useState([]), hist = s2[0], setHist = s2[1], s3 = la.useState(null), view = s3[0], setView = s3[1], s4 = la.useState(false), spin = s4[0], setSpin = s4[1], s5 = la.useState(""), busy = s5[0], setBusy = s5[1], s6 = la.useState(false), sheet = s6[0], setSheet = s6[1];
+  var cur = c.recs[Math.min(tab, c.recs.length - 1)], rec = cur.rec, o = rec.o, booth = rec.b === "zgbooth", logo = rec.spec.logoOff ? "" : F.logo;
+  function commit(next) { setHist(hist.concat([c]).slice(-30)); p.onChange(next); }
+  function setRec(patch, all) { commit(Object.assign({}, c, { recs: c.recs.map(function (r, i) { return all || i === tab ? { label: r.label, rec: Object.assign({}, r.rec, patch(r.rec)) } : r; }) })); }
+  function setO(k, v) { setRec(function (r) { var n = Object.assign({}, r.o); n[k] = v; return { o: n }; }); }
+  function setSpec(k, v) { setRec(function (r) { var n = Object.assign({}, r.spec); n[k] = v; return { spec: n }; }, true); }
+  function setColor(hex) { setRec(function (r) { var n = Object.assign({}, r.spec), pal = n.palette.slice(); pal[0] = zsMix(hex, "#0b1220", 0.75); pal[2] = hex; pal[3] = zsRot(hex, 32); n.palette = pal; return { spec: n, cs: "own" }; }, true); }
+  function undo() { if (!hist.length) return; p.onChange(hist[hist.length - 1]); setHist(hist.slice(0, -1)); }
+  async function exportPng(viewName) {
+    setBusy("png");
+    try { var blob = await zt3Queue(function () { return zt3Snap(rec, logo, "", 2400, 1700, viewName || "hero", true, 24); });
+      zsDownload("MINDz-" + (F.company || "design").replace(/[^\w\u0600-\u06ff]+/g, "-") + "-" + cur.label.replace(/\W+/g, "-") + "-" + (viewName || "hero") + ".png", blob);
+    } catch (e) { p.toast.push("error", "Could not export: " + zsErr(e)); }
+    setBusy("");
+  }
+  async function exportSheet() {
+    setBusy("sheet");
+    try {
+      var views = [["hero", "Perspective"], ["front", "Front"], ["right", "Side"], [booth ? "plan" : "top", "Top"]], W = 1200, H = 900, cv = document.createElement("canvas"); cv.width = W * 2; cv.height = H * 2 + 170; var g = cv.getContext("2d");
+      g.fillStyle = "#0b1220"; g.fillRect(0, 0, cv.width, cv.height);
+      for (var i = 0; i < views.length; i++) { var u = await zt3Queue(function () { return zt3Snap(rec, logo, "", W, H, views[i][0], false, 12); }), im = await zbrImg(u);
+        g.drawImage(im, (i % 2) * W, 170 + ((i / 2) | 0) * H); g.fillStyle = "rgba(11,18,32,.75)"; g.fillRect((i % 2) * W + 24, 194 + ((i / 2) | 0) * H, 220, 48); g.fillStyle = "#fff"; g.font = "600 26px Segoe UI,Arial"; g.fillText(views[i][1], (i % 2) * W + 44, 227 + ((i / 2) | 0) * H); }
+      var pl = booth ? zg3Plan(o) : null;
+      g.fillStyle = "#fff"; g.font = "800 56px Segoe UI,Arial"; g.fillText((F.company || "Design") + " · " + c.name + (booth ? "" : " · " + cur.label), 56, 86);
+      g.fillStyle = "#9fb0cc"; g.font = "500 30px Segoe UI,Arial"; g.fillText((pl ? "Booth " + pl.w + " m wide × " + pl.d + " m deep × " + pl.h + " m high · " : "") + "MINDz 3D Studio · concept, sizes to be confirmed before production", 58, 138);
+      var bl = await new Promise(function (res) { cv.toBlob(res, "image/png"); }); zsDownload("MINDz-" + (F.company || "design").replace(/[^\w\u0600-\u06ff]+/g, "-") + "-sheet.png", bl);
+    } catch (e) { p.toast.push("error", "Could not make the sheet: " + zsErr(e)); }
+    setBusy("");
+  }
+  var rows = booth && sheet ? zg3Parts(rec, p.stock) : [];
+  var colorNow = rec.cs === "own" ? rec.spec.palette[2] : (p.brand || rec.spec.palette[2]);
+  var num = function (label, k, min, max, step) { return zg3Field(label + ": " + (o[k]) + " m", zsH("input", { type: "range", min: min, max: max, step: step, value: o[k], "data-testid": "zg3-ed-" + k, onChange: function (e) { setO(k, +e.target.value); } })); };
+  return zsH("div", { className: "zg3-ed", "data-testid": "zg3-editor" },
+    zsH("div", { className: "zg3-edbar" },
+      zsH("button", { type: "button", className: "btn btn-sm", onClick: p.onBack, "data-testid": "zg3-back" }, "← The 5 designs"),
+      zsH("h3", null, c.name),
+      zsH("button", { type: "button", className: "btn btn-sm", onClick: undo, disabled: !hist.length, "data-testid": "zg3-undo" }, "Undo"),
+      zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: p.onSave, "data-testid": "zg3-save" }, "Save")),
+    c.recs.length > 1 ? zg3Chips(c.recs.map(function (r, i) { return [String(i), r.label]; }), function (k) { return +k === tab; }, function (k) { setTab(+k); }, "zg3-tab") : null,
+    zsH("div", { className: "zg3-cols" },
+      zsH("div", null,
+        zsH(Zg3Viewer, { key: tab, rec: rec, logo: logo, spin: spin, view: view }),
+        zsH("div", { className: "zg3-views" },
+          [["hero", "Perspective"], ["front", "Front"], ["left", "Left"], ["right", "Right"], [booth ? "plan" : "top", "Top"]].map(function (v) { return zsH("button", { key: v[0], type: "button", className: "btn btn-sm", onClick: function () { setSpin(false); setView({ name: v[0], at: Date.now() }); } }, v[1]); }),
+          zsH("button", { type: "button", className: "btn btn-sm" + (spin ? " btn-primary" : ""), "aria-pressed": spin, onClick: function () { setSpin(!spin); } }, "Spin")),
+        zsH("div", { className: "zg3-views" },
+          zsH("button", { type: "button", className: "btn btn-primary", disabled: !!busy, onClick: function () { exportPng("hero"); }, "data-testid": "zg3-png" }, busy === "png" ? "Rendering…" : "Download HD image"),
+          zsH("button", { type: "button", className: "btn", disabled: !!busy, onClick: exportSheet, "data-testid": "zg3-sheet" }, busy === "sheet" ? "Rendering 4 views…" : "Presentation sheet"),
+          booth ? zsH("button", { type: "button", className: "btn", onClick: function () { setSheet(!sheet); }, "data-testid": "zg3-parts" }, sheet ? "Hide build list" : "Build list") : null,
+          zsH("button", { type: "button", className: "btn", onClick: p.onFile }, "Project file"))),
+      zsH("aside", { className: "zg3-panel" },
+        zg3Field("Brand colour", zsH("input", { type: "color", value: colorNow, "data-testid": "zg3-color", onChange: function (e) { setColor(e.target.value); } })),
+        zg3Field("Colour scheme", zg3Chips([["0", "White"], ["1", "Dark"], ["2", "Brand"]], function (k) { return +k === (rec.cw || 0); }, function (k) { setRec(function () { return { cw: +k }; }); }, "zg3-cw")),
+        zg3Field("Lighting", zg3Chips([["0", "Light studio"], ["1", "Dark"], ["2", "Brand"]], function (k) { return +k === (rec.sc || 0); }, function (k) { setRec(function () { return { sc: +k }; }, true); }, "zg3-sc")),
+        zg3Field("Headline", zsH("input", { type: "text", maxLength: 80, defaultValue: rec.spec.headline, key: "h" + rec.spec.headline, onBlur: function (e) { var v = e.target.value.trim(); if (v !== rec.spec.headline) setSpec("headline", v || F.company); }, "data-testid": "zg3-headline" })),
+        zg3Field("Artwork", zg3Chips([["auto", "Auto"], ["logo", "Logo only"], ["design", "With headline"]], function (k) { return k === (rec.art || "auto"); }, function (k) { setRec(function () { return { art: k }; }); }, "zg3-art")),
+        booth ? zsH("div", null,
+          zg3Field("Layout", zg3Chips(ZG3_LAYOUTS.map(function (L) { return [L.k, L.name]; }), function (k) { return o.layout === k; }, function (k) { setO("layout", k); }, "zg3-lay")),
+          num("Width", "w", 2, 12, 0.5), num("Depth", "d", 1.5, 10, 0.5), num("Height", "h", 2.2, 5, 0.1),
+          zg3Field("Open sides", zg3Chips([["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]], function (k) { return +k === o.open; }, function (k) { setO("open", +k); }, "zg3-open")),
+          zg3Field("Floor", zg3Chips([["light", "White"], ["wood", "Wood"], ["carpet", "Carpet"], ["dark", "Dark"]], function (k) { return o.floor === k; }, function (k) { setO("floor", k); }, "zg3-floor")),
+          zg3Field("Inside the booth", zg3Chips(ZG3_NEEDS, function (k) { return k === "counter" ? o.need.counter !== false : !!o.need[k]; }, function (k) { var n = Object.assign({}, o.need); n[k] = k === "counter" ? n.counter === false : !n[k]; setO("need", n); }, "zg3-need")),
+          zg3Field("Counter position", zg3Chips([["left", "Left"], ["center", "Middle"], ["right", "Right"]], function (k) { return o.counterPos === k; }, function (k) { setO("counterPos", k); }, "zg3-cpos")),
+          zg3Field("Warehouse items", zg3Picker(o.stock || {}, p.stock, function (code, n) { var st = Object.assign({}, o.stock); st[code] = n; setO("stock", st); })),
+          o.need.screen ? zg3Field("Screen position", zg3Chips([["left", "Left"], ["center", "Middle"], ["right", "Right"]], function (k) { return o.screenPos === k; }, function (k) { setO("screenPos", k); }, "zg3-spos")) : null)
+        : zg3Field("Shape", zsH("select", { value: rec.v, "data-testid": "zg3-variant", onChange: function (e) { var v = +e.target.value; setRec(function () { return { v: v }; }); } }, ZT3_B[rec.b].variants.map(function (n, i) { return zsH("option", { key: i, value: i }, n); }))))),
+    booth && sheet ? zsH("div", { className: "zg3-parts", "data-testid": "zg3-parts-table" },
+      zsH("div", { className: "zg3-edbar" }, zsH("h3", null, "Build list"), p.stockNote ? zsH("small", null, p.stockNote) : null, zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { zsDownload("MINDz-build-list.csv", new Blob([zg3Csv(rows)], { type: "text/csv" })); } }, "Download CSV")),
+      zsH("div", { className: "zg3-tablewrap" }, zsH("table", null, zsH("thead", null, zsH("tr", null, ["Item", "Size", "Qty", "Source", "Note"].map(function (h) { return zsH("th", { key: h }, h); }))),
+        zsH("tbody", null, rows.map(function (r, i) { return zsH("tr", { key: i }, zsH("td", null, r.item), zsH("td", null, r.size), zsH("td", null, r.qty), zsH("td", null, zsH("span", { className: "zg3-src " + r.source.replace(/\W+/g, "-").toLowerCase() }, r.source)), zsH("td", null, r.note)); })))),
+      zsH("p", { className: "hint" }, "Concept quantities. Production must confirm sizes on site; anything overhead or load-bearing needs the fabricator's check.")) : null);
+}
+
+/* ----- the generator screen ----- */
+var ZG3_DEF = { stock: {}, what: "booth", company: "", logo: "", visual: "", color: "#0d5fb3", ownColor: false, size: "auto", cw: "", cd: "", height: "auto", open: "auto", style: "mix", details: "", headline: "", tagline: "",
+  need: { counter: true, screen: true, shelves: false, meeting: false, game: false, storage: false, plants: true }, items: { giveaway: { notebook: true, mug: true, tote: true, tshirt: true }, event: { backdrop: true, podium: true, rollup: true, regdesk: true } } };
+function zg3Details(F) {
+  var t = String(F.details || "").toLowerCase(), n = Object.assign({}, F.need), add = { screen: /screen|tv|شاش/, shelves: /shelf|shelves|product|رف|منتج/, meeting: /meeting|seating|lounge|ميتنج|قعد|اجتماع/, game: /game|wheel|quiz|activation|لعب|عجلة|مسابق/, storage: /storage|store room|مخزن|تخزين/, plants: /plant|زرع/, counter: /counter|reception|كاونتر|استقبال/ };
+  Object.keys(add).forEach(function (k) { if (add[k].test(t)) n[k] = true; });
+  return Object.assign({}, F, { need: n });
+}
+function Zg3Gen(p) {
+  var s1 = la.useState(function () { return JSON.parse(JSON.stringify(ZG3_DEF)); }), F = s1[0], setF = s1[1], s2 = la.useState(null), list = s2[0], setList = s2[1], s3 = la.useState([]), thumbs = s3[0], setThumbs = s3[1], s4 = la.useState(null), sel = s4[0], setSel = s4[1], s5 = la.useState(0), round = s5[0], setRound = s5[1];
+  var s6 = la.useState(function () { return zg3Load(p.ws); }), saved = s6[0], setSaved = s6[1], s7 = la.useState([]), stock = s7[0], setStock = s7[1], s8 = la.useState("Reading the warehouse…"), stockNote = s8[0], setStockNote = s8[1], s9 = la.useState(""), brand = s9[0], setBrand = s9[1];
+  var job = la.useRef(0), projId = la.useRef(null), gl = zt3HasGL();
+  function set(k, v) { setF(function (f) { var n = Object.assign({}, f); n[k] = v; return n; }); }
+  la.useEffect(function () {
+    var live = true;
+    ve.from("wh_stock").select("code,name,available,total_qty,unit,notes").eq("workspace_id", p.ws).eq("archived", false).then(function (r) { if (!live) return; if (r.error || !r.data || !r.data.length) setStockNote("Warehouse list not available to your account, so sources are a guide only."); else { setStock(r.data); setStockNote("Checked against the Z Cloud warehouse. Confirm before booking."); } });
+    return function () { live = false; job.current++; };
+  }, []);
+  la.useEffect(function () { var live = true; if (!F.logo) { setBrand(""); return; } zbrPrep(F.logo).then(function (L) { if (live && L && L.brand) setBrand(L.brand); }).catch(function () { }); return function () { live = false; }; }, [F.logo]);
+  function upload(k, max, type) { return function (file) { zg3ReadImage(file, max, type).then(function (u) { set(k, u); }).catch(function (e) { p.toast.push("error", e.message); }); }; }
+  function generate(r) {
+    if (!F.company.trim() && !F.logo) { p.toast.push("info", "Add the company name or upload its logo first."); return; }
+    var G = zg3Details(Object.assign({}, F, { company: F.company.trim() || "Your brand" })), cons = zg3Concepts(G, r), my = ++job.current;
+    setF(G); setRound(r); setSel(null); projId.current = null; setList(cons); setThumbs([]);
+    var out = [];
+    cons.reduce(function (pr, c, i) { return pr.then(function () { if (my !== job.current) return; return zt3Queue(function () { return my === job.current ? zg3Thumb(c, G.logo, 640, 460) : ""; }).then(function (u) { if (my === job.current) { out[i] = u; setThumbs(out.slice()); } }, function (e) { if (my === job.current) { out[i] = "error:" + zsErr(e); setThumbs(out.slice()); } }); }); }, Promise.resolve());
+    setTimeout(function () { var el = document.getElementById("zg3-results"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
+  }
+  function record() { return { zg3: 1, id: projId.current || zt3Rid(), at: Date.now(), company: F.company, form: F, concept: sel, thumb: "" }; }
+  function save() {
+    var r = record(); projId.current = r.id;
+    zt3Queue(function () { return zt3Snap(sel.recs[0].rec, F.logo, "", 240, 170, "hero", false, 2); }).then(function (u) { r.thumb = u; var next = [r].concat(zg3Load(p.ws).filter(function (x) { return x.id !== r.id; })), n = zg3Store(p.ws, next); setSaved(next.slice(0, n)); p.toast.push(n ? "success" : "error", n ? "Saved on this device" : "This device is out of space. Use Project file instead."); });
+  }
+  function fileOut() { zsDownload("MINDz-3D-" + (F.company || "design").replace(/[^\w\u0600-\u06ff]+/g, "-") + ".json", new Blob([JSON.stringify(record())], { type: "application/json" })); }
+  function open(pj) { job.current++; projId.current = pj.id; setF(Object.assign({}, ZG3_DEF, pj.form)); setList(null); setThumbs([]); setSel(pj.concept); window.scrollTo(0, 0); }
+  function fileIn(file) { if (!file) return; if (file.size > 12e6) { p.toast.push("error", "That file is too large."); return; }
+    file.text().then(function (t) { var pj = JSON.parse(t); if (!zg3Valid(pj)) throw new Error("bad"); open(pj); }).catch(function () { p.toast.push("error", "That is not a MINDz 3D project file."); }); }
+
+  var head = zsH("div", { className: "page-head" }, zsH(Zu, { title: "3D Design Generator", pose: "wave" }), zsH("div", { className: "sop-headbtn" }, zsH("a", { className: "btn btn-sm", href: "#/studio" }, "← MINZy Studio")));
+  if (!gl) return zsH("div", { className: "zg3" }, head, zsH("p", { role: "alert" }, "3D is not available in this browser. Turn on hardware acceleration or try Chrome, Safari or Edge."));
+  if (sel) return zsH("div", { className: "zg3" }, head, zsH(Zg3Editor, { concept: sel, form: F, brand: brand, stock: stock, stockNote: stockNote, toast: p.toast, onChange: setSel, onBack: function () { if (!list) setList(zg3Concepts(F, round)); if (!thumbs.length) setTimeout(function () { generate(round); }, 0); setSel(null); }, onSave: save, onFile: fileOut }));
+  var isBooth = F.what === "booth";
+  return zsH("div", { className: "zg3", "data-testid": "zg3" }, head,
+    zsH("p", { className: "hint" }, "Upload the logo, pick a few options and get 5 designs. Choose one and change anything you like."),
+    zsH("section", { className: "zg3-form" },
+      zg3Field("1. What are we designing?", zg3Chips([["booth", "Booth"], ["giveaway", "Giveaways"], ["event", "Event branding"]], function (k) { return F.what === k; }, function (k) { job.current++; setList(null); setThumbs([]); set("what", k); }, "zg3-what")),
+      zsH("div", { className: "zg3-row" },
+        zg3Field("2. Company name", zsH("input", { type: "text", value: F.company, maxLength: 60, placeholder: "e.g. Nile Pharma", "data-testid": "zg3-company", onChange: function (e) { set("company", e.target.value); } })),
+        zg3Upload("Logo", F.logo, upload("logo", 900, "image/png"), function () { set("logo", ""); }, "zg3-logo", "The logo is used exactly as uploaded."),
+        zg3Upload("Campaign visual (optional)", F.visual, upload("visual", 1600, "image/jpeg"), function () { set("visual", ""); }, "zg3-visual", "Goes on the large panels.")),
+      isBooth ? zsH("div", null,
+        zg3Field("3. Booth size", zg3Chips(ZG3_SIZES, function (k) { return F.size === k; }, function (k) { set("size", k); }, "zg3-size"), "Leave on Auto and the generator decides."),
+        F.size === "custom" ? zsH("div", { className: "zg3-row" }, zg3Field("Width (m)", zsH("input", { type: "number", min: 2, max: 12, step: 0.5, value: F.cw, onChange: function (e) { set("cw", e.target.value); } })), zg3Field("Depth (m)", zsH("input", { type: "number", min: 1.5, max: 10, step: 0.5, value: F.cd, onChange: function (e) { set("cd", e.target.value); } }))) : null,
+        zsH("div", { className: "zg3-row" },
+          zg3Field("Height", zg3Chips([["auto", "Auto"], ["2.5", "2.5 m"], ["3", "3 m"], ["3.5", "3.5 m"], ["4", "4 m"]], function (k) { return F.height === k; }, function (k) { set("height", k); }, "zg3-height")),
+          zg3Field("Open sides", zg3Chips([["auto", "Auto"], ["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]], function (k) { return F.open === k; }, function (k) { set("open", k); }, "zg3-sides"))),
+        zg3Field("What should be inside?", zg3Chips(ZG3_NEEDS, function (k) { return !!F.need[k]; }, function (k) { var n = Object.assign({}, F.need); n[k] = !n[k]; set("need", n); }, "zg3-fneed")))
+      : zg3Field("3. Pick the items", zg3Chips(ZG3_ITEMS[F.what], function (k) { return !!F.items[F.what][k]; }, function (k) { var all = Object.assign({}, F.items), n = Object.assign({}, all[F.what]); n[k] = !n[k]; all[F.what] = n; set("items", all); }, "zg3-item")),
+      F.what !== "giveaway" ? zg3Field("From our warehouse (optional)", zg3Picker(F.stock || {}, stock, function (code, n) { var st = Object.assign({}, F.stock); st[code] = n; set("stock", st); }), "Pick what you want to reuse and it is placed in the design. Leave empty for an all-new build.") : null,
+      zg3Field("4. Style", zg3Chips(ZG3_STYLES.map(function (s) { return [s.k, s.l]; }), function (k) { return F.style === k; }, function (k) { set("style", k); }, "zg3-style")),
+      zsH("div", { className: "zg3-row" },
+        zg3Field("Headline (optional)", zsH("input", { type: "text", maxLength: 80, value: F.headline, placeholder: "Uses the company name if empty", onChange: function (e) { set("headline", e.target.value); } })),
+        zg3Field("Brand colour", zsH("div", { className: "zg3-up" }, zsH("input", { type: "color", value: F.ownColor ? F.color : (brand || F.color), "data-testid": "zg3-fcolor", onChange: function (e) { setF(Object.assign({}, F, { color: e.target.value, ownColor: true })); } }), zsH("small", null, F.ownColor ? "Your colour" : brand ? "Taken from the logo" : "Pick, or it comes from the logo"), F.ownColor ? zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { set("ownColor", false); } }, "Use logo colour") : null))),
+      zg3Field("Any other details (optional)", zsH("textarea", { rows: 2, maxLength: 600, value: F.details, placeholder: "e.g. we need a screen, a game and a seating area", onChange: function (e) { set("details", e.target.value); } }), "Words like screen, game, meeting or storage are added to the booth. Other notes are kept with the project."),
+      zsH("button", { type: "button", className: "btn btn-primary zg3-go", onClick: function () { generate(0); }, "data-testid": "zg3-generate" }, "Generate 5 designs")),
+    list ? zsH("section", { id: "zg3-results" },
+      zsH("div", { className: "zg3-edbar" }, zsH("h3", null, "Choose a design"), zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { generate(round + 1); }, "data-testid": "zg3-more" }, "Show 5 other options")),
+      zsH("div", { className: "zg3-grid" }, list.map(function (c, i) {
+        var t = thumbs[i], bad = t && t.slice(0, 6) === "error:";
+        return zsH("article", { key: i, className: "zg3-card", "data-testid": "zg3-card" },
+          zsH("button", { type: "button", className: "zg3-shot", onClick: function () { setSel(c); window.scrollTo(0, 0); }, "aria-label": "Edit design " + c.name }, t && !bad ? zsH("img", { src: t, alt: c.name }) : zsH("span", null, bad ? t.slice(6) : "Rendering…")),
+          zsH("b", null, (i + 1) + ". " + c.name), zsH("p", null, c.why),
+          zsH("button", { type: "button", className: "btn btn-sm btn-primary", onClick: function () { setSel(c); window.scrollTo(0, 0); }, "data-testid": "zg3-pick" }, "Choose & edit"));
+      }))) : null,
+    zsH("section", { className: "zg3-saved" },
+      zsH("div", { className: "zg3-edbar" }, zsH("h3", null, "My saved designs"), zsH("label", { className: "btn btn-sm" }, "Open project file", zsH("input", { type: "file", accept: ".json,application/json", onChange: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; fileIn(f); } }))),
+      saved.length ? zsH("ul", null, saved.map(function (pj) { return zsH("li", { key: pj.id }, pj.thumb ? zsH("img", { src: pj.thumb, alt: "" }) : null, zsH("span", null, zsH("b", null, pj.company || "Design"), zsH("small", null, pj.concept.name + " · " + new Date(pj.at).toLocaleDateString("en-GB"))),
+        zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { if (zg3Valid(pj)) open(pj); } }, "Open"),
+        zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete saved design", onClick: function () { var next = saved.filter(function (x) { return x.id !== pj.id; }); zg3Store(p.ws, next); setSaved(next); } }, "×")); })) : zsH("p", { className: "hint" }, "Nothing saved on this device yet. Use Project file to send a design to a colleague.")));
+}
