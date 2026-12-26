@@ -43,6 +43,9 @@ js = once(js, "Object.keys(ZT3_B).forEach(function (b) { if (cat !== \"all\"",
           "Object.keys(ZT3_B).forEach(function (b) { if (ZT3_B[b].hidden) return; if (cat !== \"all\"")
 js = once(js, ': await zbrArt(X, p);\n      var tx',
           ': X.o && X.o.visual && p.role !== "plate" && !p.decal && !p.kind && !p.glow ? await zg3VisualPanel(X, p) : await zbrArt(X, p);\n      var tx')
+# the venue is added around the finished stand, outside the camera's framing box
+js = once(js, "S.def = { az: cm.az != null ? cm.az : 0.62, el: cm.el != null ? cm.el : 0.2, fit: cm.fit || 1, ty: cm.ty != null ? cm.ty : 0.5 };\n  return S;",
+          "S.def = { az: cm.az != null ? cm.az : 0.62, el: cm.el != null ? cm.el : 0.2, fit: cm.fit || 1, ty: cm.ty != null ? cm.ty : 0.5 };\n  if (B.venue) B.venue(S, X, rec);\n  return S;")
 js_path.write_text(js, encoding="utf8")
 
 block = "/*ZG3_CSS_START*/\n" + style + "/*ZG3_CSS_END*/\n"
