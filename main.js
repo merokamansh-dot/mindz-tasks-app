@@ -9736,6 +9736,7 @@ function Zg3Viewer(p) {
   var cvRef = la.useRef(null), wrapRef = la.useRef(null), st = la.useRef(null), s1 = la.useState(true), busy = s1[0], setBusy = s1[1], s2 = la.useState(""), err = s2[0], setErr = s2[1];
   if (!st.current) st.current = { az: null, el: null, zoom: 1, dirty: true, spin: false, S: null, r: null, T: null, gen: 0, size: [800, 560], drag: null, rec: null, logo: "" };
   var K = st.current; K.spin = p.spin; K.rec = p.rec; K.logo = p.logo;
+  if (p.poseRef) p.poseRef.current = function () { return { az: K.az == null ? 0.36 : K.az, el: K.el == null ? 0.14 : K.el, zoom: K.zoom }; };
   function build() {
     if (!K.r) return; var gen = ++K.gen; setBusy(true); setErr("");
     zt3Queue(async function () {
@@ -9797,6 +9798,7 @@ function zg3Picker(sel, stock, onSet) {
 /* ----- editor ----- */
 function Zg3Editor(p) {
   var c = p.concept, F = p.form, s1 = la.useState(0), tab = s1[0], setTab = s1[1], s2 = la.useState([]), hist = s2[0], setHist = s2[1], s3 = la.useState(null), view = s3[0], setView = s3[1], s4 = la.useState(false), spin = s4[0], setSpin = s4[1], s5 = la.useState(""), busy = s5[0], setBusy = s5[1], s6 = la.useState(false), sheet = s6[0], setSheet = s6[1];
+  var sR = la.useState(false), real = sR[0], setReal = sR[1], poseRef = la.useRef(null);
   var cur = c.recs[Math.min(tab, c.recs.length - 1)], rec = cur.rec, o = rec.o, booth = rec.b === "zgbooth", logo = rec.spec.logoOff ? "" : F.logo;
   function commit(next) { setHist(hist.concat([c]).slice(-30)); p.onChange(next); }
   function setRec(patch, all) { commit(Object.assign({}, c, { recs: c.recs.map(function (r, i) { return all || i === tab ? { label: r.label, rec: Object.assign({}, r.rec, patch(r.rec)) } : r; }) })); }
@@ -9838,15 +9840,17 @@ function Zg3Editor(p) {
     c.recs.length > 1 ? zg3Chips(c.recs.map(function (r, i) { return [String(i), r.label]; }), function (k) { return +k === tab; }, function (k) { setTab(+k); }, "zg3-tab") : null,
     zsH("div", { className: "zg3-cols" },
       zsH("div", null,
-        zsH(Zg3Viewer, { key: tab, rec: rec, logo: logo, spin: spin, view: view }),
+        zsH(Zg3Viewer, { key: tab, rec: rec, logo: logo, spin: spin, view: view, poseRef: poseRef }),
         zsH("div", { className: "zg3-views" },
           [["hero", "Perspective"], ["front", "Front"], ["left", "Left"], ["right", "Right"], [booth ? "plan" : "top", "Top"]].map(function (v) { return zsH("button", { key: v[0], type: "button", className: "btn btn-sm", onClick: function () { setSpin(false); setView({ name: v[0], at: Date.now() }); } }, v[1]); }),
           zsH("button", { type: "button", className: "btn btn-sm" + (spin ? " btn-primary" : ""), "aria-pressed": spin, onClick: function () { setSpin(!spin); } }, "Spin")),
         zsH("div", { className: "zg3-views" },
-          zsH("button", { type: "button", className: "btn btn-primary", disabled: !!busy, onClick: function () { exportPng("hero"); }, "data-testid": "zg3-png" }, busy === "png" ? "Rendering…" : "Download HD image"),
+          zsH("button", { type: "button", className: "btn btn-primary", onClick: function () { setSpin(false); setReal(!real); }, "data-testid": "zg3-real-btn" }, real ? "Close realistic render" : "Realistic render"),
+          zsH("button", { type: "button", className: "btn", disabled: !!busy, onClick: function () { exportPng("hero"); }, "data-testid": "zg3-png" }, busy === "png" ? "Rendering…" : "Download HD image"),
           zsH("button", { type: "button", className: "btn", disabled: !!busy, onClick: exportSheet, "data-testid": "zg3-sheet" }, busy === "sheet" ? "Rendering 4 views…" : "Presentation sheet"),
           booth ? zsH("button", { type: "button", className: "btn", onClick: function () { setSheet(!sheet); }, "data-testid": "zg3-parts" }, sheet ? "Hide build list" : "Build list") : null,
-          zsH("button", { type: "button", className: "btn", onClick: p.onFile }, "Project file"))),
+          zsH("button", { type: "button", className: "btn", onClick: p.onFile }, "Project file")),
+        real ? zsH(Zg3Real, { key: tab, rec: rec, logo: logo, toast: p.toast, pose: function () { return poseRef.current ? poseRef.current() : { az: 0.36, el: 0.14, zoom: 1 }; }, name: (F.company || "design").replace(/[^\w\u0600-\u06ff]+/g, "-") }) : null),
       zsH("aside", { className: "zg3-panel" },
         zg3Field("Brand colour", zsH("input", { type: "color", value: colorNow, "data-testid": "zg3-color", onChange: function (e) { setColor(e.target.value); } })),
         zg3Field("Colour scheme", zg3Chips([["0", "White"], ["1", "Dark"], ["2", "Brand"]], function (k) { return +k === (rec.cw || 0); }, function (k) { setRec(function () { return { cw: +k }; }); }, "zg3-cw")),
@@ -9991,6 +9995,115 @@ function Zg3Gen(p) {
       saved.length ? zsH("ul", null, saved.map(function (pj) { return zsH("li", { key: pj.id }, pj.thumb ? zsH("img", { src: pj.thumb, alt: "" }) : null, zsH("span", null, zsH("b", null, pj.company || "Design"), zsH("small", null, pj.concept.name + " · " + new Date(pj.at).toLocaleDateString("en-GB"))),
         zsH("button", { type: "button", className: "btn btn-sm", onClick: function () { if (zg3Valid(pj)) open(pj); } }, "Open"),
         zsH("button", { type: "button", className: "btn btn-sm", "aria-label": "Delete saved design", onClick: function () { var next = saved.filter(function (x) { return x.id !== pj.id; }); zg3Store(p.ws, next); setSaved(next); } }, "×")); })) : zsH("p", { className: "hint" }, "Nothing saved on this device yet.")));
+}
+
+/* ----- ray traced "Realistic render": free, runs on this computer's graphics card (three-gpu-pathtracer, MIT) ----- */
+var ZG3_PT = null;
+function zg3PtLib() {
+  if (window.ZGPT) return Promise.resolve(window.ZGPT);
+  if (ZG3_PT) return ZG3_PT;
+  ZG3_PT = zsMkBases().reduce(function (pr, base) {
+    return pr.catch(function () {
+      return fetch(base + "zs-3d/pathtracer.js", { cache: "force-cache" }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.text(); }).then(function (t) {
+        if (t.length < 100000) throw new Error("bad file");
+        return new Promise(function (res, rej) { var u = URL.createObjectURL(new Blob([t + "\n;window.ZGPT=ZGPT;"], { type: "text/javascript" })), s = document.createElement("script");
+          s.onload = function () { URL.revokeObjectURL(u); window.ZGPT ? res(window.ZGPT) : rej(new Error("renderer missing")); }; s.onerror = function () { URL.revokeObjectURL(u); rej(new Error("renderer blocked")); }; s.src = u; document.head.appendChild(s); });
+      });
+    });
+  }, Promise.reject(new Error("start"))).catch(function () { ZG3_PT = null; throw new Error("Could not load the realistic renderer. Check your connection and try again."); });
+  return ZG3_PT;
+}
+/* turn the preview scene into one a ray tracer understands: no fake reflections or shadow planes, glowing things become real lights */
+function zg3PtScene(S, PT) {
+  var T = S.T, sc = S.scene, drop = [];
+  if (S.mir) sc.remove(S.mir);
+  sc.traverse(function (o) {
+    if (o.isHemisphereLight || o.isDirectionalLight) { drop.push(o); return; }
+    if (o.isPointLight) { o.intensity *= 0.6; return; }
+    if (!o.isMesh) return;
+    var ms = Array.isArray(o.material) ? o.material : [o.material];
+    if (ms.some(function (m) { return m.isShadowMaterial || m.blending === T.AdditiveBlending; }) || (o.geometry.type === "CircleGeometry" && ms[0].isMeshBasicMaterial)) { drop.push(o); return; }
+    var next = ms.map(function (m) {
+      if (!m.isMeshBasicMaterial) { if (m.emissiveMap && m.emissiveIntensity < 0.5) m.emissiveIntensity = 0.04; else if (m.emissive && m.emissiveIntensity >= 0.19) m.emissiveIntensity = 0.05; return m; }
+      var lit = m.map ? (m.toneMapped === false ? 0.78 : 0.55) : 4;
+      var n = new T.MeshStandardMaterial({ color: new T.Color(0x000000), emissive: m.map ? new T.Color(0xffffff) : m.color.clone(), emissiveMap: m.map || null, emissiveIntensity: lit, roughness: 0.4, side: m.side, transparent: m.transparent, opacity: m.opacity });
+      return n;
+    });
+    o.material = Array.isArray(o.material) ? next : next[0];
+  });
+  drop.forEach(function (o) { if (o.parent) o.parent.remove(o); });
+  /* one mesh = one material, its own geometry: the library's mesh merging mixes materials up otherwise */
+  sc.updateMatrixWorld(true);
+  var parts = [], meshes = [];
+  sc.traverse(function (o) { if (o.isMesh && o.visible) meshes.push(o); });
+  meshes.forEach(function (o) {
+    var src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, pos = src.attributes.position, nor = src.attributes.normal, uv = src.attributes.uv;
+    var groups = Array.isArray(o.material) ? src.groups : [{ start: 0, count: pos.count, materialIndex: 0 }];
+    groups.forEach(function (gr) {
+      var n = Math.min(gr.count, pos.count - gr.start); if (n <= 0) return;
+      var g = new T.BufferGeometry(), cut = function (at, size) { var out = new Float32Array(n * size), i, k; if (at) for (i = 0; i < n; i++) for (k = 0; k < size; k++) out[i * size + k] = k === 0 ? at.getX(gr.start + i) : k === 1 ? at.getY(gr.start + i) : at.getZ(gr.start + i); return new T.BufferAttribute(out, size); };
+      g.setAttribute("position", cut(pos, 3)); g.setAttribute("normal", cut(nor, 3)); g.setAttribute("uv", cut(uv, 2)); g.applyMatrix4(o.matrixWorld);
+      var m = Array.isArray(o.material) ? o.material[gr.materialIndex] : o.material;
+      parts.push(new T.Mesh(g, m));
+    });
+  });
+  meshes.forEach(function (o) { if (o.parent) o.parent.remove(o); });
+  parts.forEach(function (m) { sc.add(m); });
+  sc.background = new T.Color(S.look.bg);
+  var env = new PT.GradientEquirectTexture(); env.topColor.set(0xfff4e6); env.bottomColor.set(0x55504c); env.exponent = 1.6; env.update();
+  sc.environment = env; sc.environmentIntensity = 0.55; sc.background = env; sc.backgroundIntensity = 0.55; sc.backgroundBlurriness = 0;
+  var R = S.R, c = S.ctr;
+  function soft(k, col, w, h, x, y, z) { var l = new T.RectAreaLight(col, k, w, h); l.position.set(x, y, z); l.lookAt(c); sc.add(l); }
+  soft(2.6, 0xfff2e2, R * 1.2, R * 0.8, c.x + R * 1.3, R * 2.2, c.z + R * 1.8);
+  soft(1.4, 0xdfeaff, R, R * 0.7, c.x - R * 1.8, R * 1.6, c.z + R * 1.2);
+  soft(1.2, 0xffffff, R * 1.4, R * 0.5, c.x, R * 2.6, c.z - R * 0.2);
+  sc.updateMatrixWorld(true);
+}
+/* render into a canvas, sample by sample; onStep returns false to stop */
+async function zg3Realistic(rec, logo, W, H, pose, samples, onStep) {
+  var PT = await zg3PtLib(), S = await zt3Make(rec, logo, ""), T = S.T, cv = document.createElement("canvas"), r, ptr;
+  /* the library expects two Scene properties that r160 does not have; it also builds a scene of its own */
+  if (!T.Scene.prototype.environmentRotation) { T.Scene.prototype.environmentRotation = new T.Euler(); T.Scene.prototype.backgroundRotation = new T.Euler(); }
+  try {
+    r = new T.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true });
+    if (!r.capabilities.isWebGL2) throw new Error("This device cannot run the realistic renderer. Use a laptop with Chrome or Edge.");
+    r.setPixelRatio(1); r.setSize(W, H, false); r.outputColorSpace = T.SRGBColorSpace; r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 0.95;
+    var cam = S.cam, asp = W / H, P = zt3Autofit(S, zt3Pose(S, { az: pose.az, el: pose.el }, asp), asp, 0.86); P.dist *= pose.zoom || 1; zt3Place(S, P, asp);
+    zg3PtScene(S, PT);
+    ptr = new PT.WebGLPathTracer(r); ptr.renderDelay = 0; ptr.fadeDuration = 0; ptr.minSamples = 1; ptr.dynamicLowRes = false; ptr.rasterizeScene = false;
+    ptr.bounces = 5; ptr.filterGlossyFactor = 0.6; ptr.textureSize.set(1024, 1024); var t = W * H > 900000 ? 3 : 2; ptr.tiles.set(t, t);
+    ptr.setScene(S.scene, cam);
+    var guard = 0;
+    while (ptr.samples < samples && guard < samples * t * t * 4) {
+      ptr.renderSample(); guard++;
+      await new Promise(function (res) { requestAnimationFrame(res); });
+      if (onStep && guard % (t * t) === 0 && onStep(Math.min(samples, Math.floor(ptr.samples)), cv) === false) return null;
+    }
+    if (ptr.samples < 1) throw new Error("The graphics card did not produce an image. Close other tabs and try again.");
+    var out = document.createElement("canvas"); out.width = W; out.height = H; out.getContext("2d").drawImage(cv, 0, 0); return out;
+  } finally { try { if (ptr) ptr.dispose(); } catch (_) { } try { if (r) { r.dispose(); r.forceContextLoss(); } } catch (_) { } zt3Free(S); }
+}
+function Zg3Real(p) {
+  var s1 = la.useState(0), done = s1[0], setDone = s1[1], s2 = la.useState(""), img = s2[0], setImg = s2[1], s3 = la.useState(""), err = s3[0], setErr = s3[1], s4 = la.useState(true), busy = s4[0], setBusy = s4[1], s5 = la.useState("good"), q = s5[0], setQ = s5[1];
+  var stop = la.useRef(false), job = la.useRef(0), total = q === "max" ? 500 : 180;
+  function run(quality) {
+    var my = ++job.current, n = quality === "max" ? 500 : 180, W = quality === "max" ? 2400 : 1600, H = Math.round(W * 0.66); stop.current = false; setQ(quality); setBusy(true); setErr(""); setImg(""); setDone(0);
+    zt3Queue(function () { if (my !== job.current) return null; return zg3Realistic(p.rec, p.logo, W, H, p.pose(), n, function (k, cv) { if (my !== job.current || stop.current) return false; setDone(k); if (k === 4 || k % 30 === 0) setImg(cv.toDataURL("image/jpeg", 0.85)); return true; }); })
+      .then(function (out) { if (my !== job.current) return; if (out) setImg(out.toDataURL("image/jpeg", 0.95)); setBusy(false); })
+      .catch(function (e) { console.error("realistic render", e); if (my === job.current) { setErr(zsErr(e)); setBusy(false); } });
+  }
+  la.useEffect(function () { run("good"); return function () { job.current++; }; }, []);
+  function save() { fetch(img).then(function (r) { return r.blob(); }).then(function (b) { zsDownload("MINDz-" + p.name + "-realistic.jpg", b); }).catch(function () { var a = document.createElement("a"); a.href = img; a.download = "MINDz-" + p.name + "-realistic.jpg"; a.click(); }); }
+  return zsH("div", { className: "zg3-parts", "data-testid": "zg3-real" },
+    zsH("div", { className: "zg3-edbar" }, zsH("h3", null, "Realistic render"),
+      zsH("small", { role: "status" }, err ? "" : busy ? "Rendering light and reflections… " + done + " / " + total : "Done")),
+    err ? zsH("p", { role: "alert" }, err) : null,
+    img ? zsH("img", { className: "zg3-realimg", src: img, alt: "Realistic render" }) : (err ? null : zsH("p", { className: "hint" }, "Preparing… the first picture appears after a few seconds.")),
+    zsH("div", { className: "zg3-views" },
+      zsH("button", { type: "button", className: "btn btn-primary", disabled: !img, onClick: save, "data-testid": "zg3-real-save" }, "Download image"),
+      busy ? zsH("button", { type: "button", className: "btn", onClick: function () { stop.current = true; job.current++; setBusy(false); } }, "Stop") : zsH("button", { type: "button", className: "btn", onClick: function () { run("good"); } }, "Render this view again"),
+      busy ? null : zsH("button", { type: "button", className: "btn", onClick: function () { run("max"); } }, "Maximum quality (slower)")),
+    zsH("p", { className: "hint" }, "Turn the 3D view to the angle you want first. It uses this computer's graphics card, so keep this tab open; a laptop is much faster than a phone."));
 }
 /*ZG3_END*/
 /* ---------- MINZy Studio: illustrated concept scenes, part 1: the hero illustrations (zsc) ---------- */
