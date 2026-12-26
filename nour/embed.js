@@ -102,7 +102,7 @@
   }
 
   // ---------- NOUR live: face, voice, proactive ----------
-  var L = { started: false, live: true, lang: 'ar', mute: false, state: 'idle', mouth: 0, elevenOK: null, rec: null, audio: null, ctx: null, timer: null, poll: null, seen: null, mouthT: null }
+  var L = { started: false, live: true, lang: 'en', mute: false, state: 'idle', mouth: 0, elevenOK: null, rec: null, audio: null, ctx: null, timer: null, poll: null, seen: null, mouthT: null }
   var T = {
     ar: { hello: function (n) { return 'أهلاً يا ' + n + '، أنا نور، مديرة الموارد البشرية في مايندز. ' }, none: 'مفيش حاجة مستنية قرارك دلوقتي. كل حاجة ماشية تمام.', ask: 'تحب أبدأ بإيه؟', apps: function (n) { return n + ' موافقة مستنية قرارك' }, cases: function (n) { return n + ' شكوى أو قضية مفتوحة' }, fu: function (n) { return n + ' متابعة موعدها جه' }, leave: function (n) { return n + ' طلب إجازة مستني' }, newApp: 'في موافقة جديدة محتاجة قرارك.', newCase: 'وصلتني حالة سرية جديدة، افتح تبويب القضايا.', brainOff: 'عقلي المحادثي لسه مش متوصل، بس أقدر أقولك الملخص والموافقات والإجازات. قول ملخص أو موافقات أو إجازات.', listening: 'بسمعك…', start: 'ابدأ مع نور', empA: function (n) { return 'رصيد إجازتك السنوية ' + n + ' يوم. ' } },
     en: { hello: function (n) { return 'Hello ' + n + ', I am NOUR, the Head of HR at MINDz. ' }, none: 'Nothing is waiting for your decision right now. All is on track.', ask: 'Where shall I start?', apps: function (n) { return n + ' approval' + (n == 1 ? '' : 's') + ' waiting for your decision' }, cases: function (n) { return n + ' open case' + (n == 1 ? '' : 's') }, fu: function (n) { return n + ' follow-up' + (n == 1 ? ' is' : 's are') + ' due' }, leave: function (n) { return n + ' leave request' + (n == 1 ? '' : 's') + ' pending' }, newApp: 'A new approval needs your decision.', newCase: 'A new confidential case just arrived. Please open the Cases tab.', brainOff: 'My conversation brain is not connected yet, but I can give you the brief, approvals and leave. Say brief, approvals or leave.', listening: 'Listening…', start: 'Start NOUR', empA: function (n) { return 'Your annual leave balance is ' + n + ' days. ' } }
@@ -508,10 +508,11 @@
   }
 
   var GREETING = 'أهلاً بيك في MINDz! أنا NOUR، مساعدتك الذكية في كل ما يخص الـ HR وتجربتك في الشركة.\n\nتقدر تسألني عن الإجازات، الحضور، طلباتك، المهام، التدريب، وسياسات الشركة.\n\nولو عندك أي مشكلة أو اقتراح، تقدر تتكلم معايا، وأنا هساعدك توصل للجهة المناسبة.\n\nتحب أساعدك في إيه النهارده؟'
+  var GREETING_EN = 'Welcome to MINDz! I am NOUR, your smart assistant for everything HR and your experience at the company.\n\nYou can ask me about leave, attendance, your requests, tasks, training and company policies.\n\nIf you have a problem or a suggestion, talk to me and I will help you get it to the right person.\n\nHow can I help you today?'
   function firstGreeting() {
     // shown once per person; the Director previewing before publication is not marked as greeted
     if (welcome.greeted || chat.length) return
-    chat.push({ role: 'assistant', content: GREETING, sys: false })
+    chat.push({ role: 'assistant', content: L.lang === 'ar' ? GREETING : GREETING_EN, sys: false })
     if (!(isDir && !welcome.published)) { welcome.greeted = true; sb.rpc('nour_welcome_mark', { p_ws: ws, p_what: 'greeted' }) }
   }
   function vChat(main) {
