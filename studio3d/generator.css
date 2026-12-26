@@ -72,3 +72,6 @@
 .zg3-prod button{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;color:inherit;font:inherit;padding:6px 12px;cursor:pointer}
 .zg3-prod img{width:24px;height:24px;object-fit:cover;border-radius:50%}
 .zg3-padd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.zg3-pal{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.zg3-pal label{display:inline-flex;gap:6px;align-items:center}
+.zg3-pal input{width:38px;height:30px;padding:0;border:0;background:transparent}

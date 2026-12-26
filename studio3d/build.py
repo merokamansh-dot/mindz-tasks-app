@@ -49,6 +49,11 @@ js = once(js, "S.def = { az: cm.az != null ? cm.az : 0.62, el: cm.el != null ? c
 # logos that come on their own colour card keep it: never swap them for a one-colour silhouette
 js = once(js, "if (!L) return null; var lb = zsLum(bg);\n", "if (!L) return null; var lb = zsLum(bg);\n  if (L.boxed) return L.cv;\n")
 js = once(js, "return { cv: out, w: tw, h: th, ar: tw / th, brand: brand,", "var solid = 0; for (i = 3; i < od.length; i += 4) if (od[i] > 200) solid++;\n    return { boxed: solid > tw * th * 0.9, cv: out, w: tw, h: th, ar: tw / th, brand: brand,")
+js = once(js, "pe.decal = decal; pe.bg = o.bg;", "pe.decal = decal; pe.bg = o.bg || (X.perItem ? X.surf : undefined);")
+# every giveaway carries the logo: bottles, USB drives, power bank and closed gift box
+js = once(js, 'X.art((r * 2.4) / (h * 0.5), { role: "hero", rough: 0.3 })', 'X.art((r * 2.4) / (h * 0.5), { role: "plate", rough: 0.3 })')
+js = once(js, 'X.panel(0.02, 0.05, X.art(0.4, { role: "plate" }), i * 0.07, 0.02, 0, 0.2 * i, { d: 0.001 }).rotation.x = -Math.PI / 2; }', 'var un = new X.T.Mesh(new X.T.PlaneGeometry(0.052, 0.021), X.art(2.5, { role: "plate" })); un.rotation.order = "YXZ"; un.rotation.y = Math.PI / 2 + 0.2 * i; un.rotation.x = -Math.PI / 2; un.position.set(i * 0.07, 0.0228, 0); X.g.add(un); }')
+js = once(js, 'var tp = new T.Mesh(new T.PlaneGeometry(0.3, 0.2), X.art(1.5, { role: "plate" })); tp.rotation.x = -Math.PI / 2; tp.position.set(0, 0.2205, 0); X.g.add(tp);', 'var tp = new T.Mesh(new T.PlaneGeometry(0.15, 0.1), X.art(1.5, { role: "plate" })); tp.rotation.x = -Math.PI / 2; tp.position.set(-0.097, 0.2205, 0.065); X.g.add(tp); var fp = new T.Mesh(new T.PlaneGeometry(0.15, 0.1), X.art(1.5, { role: "plate" })); fp.position.set(-0.097, 0.078, 0.1312); X.g.add(fp);')
 js_path.write_text(js, encoding="utf8")
 
 block = "/*ZG3_CSS_START*/\n" + style + "/*ZG3_CSS_END*/\n"
