@@ -70,7 +70,7 @@
   }
 
   // ---------- NOUR live: face, voice, proactive ----------
-  var L = { started: false, live: true, lang: 'ar', mute: false, state: 'idle', mouth: 0, elevenOK: false, rec: null, audio: null, ctx: null, timer: null, poll: null, seen: null, mouthT: null }
+  var L = { started: false, live: true, lang: 'ar', mute: false, state: 'idle', mouth: 0, elevenOK: null, rec: null, audio: null, ctx: null, timer: null, poll: null, seen: null, mouthT: null }
   var T = {
     ar: { hello: function (n) { return 'أهلاً يا ' + n + '، أنا نور، مديرة الموارد البشرية في مايندز. ' }, none: 'مفيش حاجة مستنية قرارك دلوقتي. كل حاجة ماشية تمام.', ask: 'تحب أبدأ بإيه؟', apps: function (n) { return n + ' موافقة مستنية قرارك' }, cases: function (n) { return n + ' شكوى أو قضية مفتوحة' }, fu: function (n) { return n + ' متابعة موعدها جه' }, leave: function (n) { return n + ' طلب إجازة مستني' }, newApp: 'في موافقة جديدة محتاجة قرارك.', newCase: 'وصلتني حالة سرية جديدة، افتح تبويب القضايا.', brainOff: 'عقلي المحادثي لسه مش متوصل، بس أقدر أقولك الملخص والموافقات والإجازات. قول ملخص أو موافقات أو إجازات.', listening: 'بسمعك…', start: 'ابدأ مع نور', empA: function (n) { return 'رصيد إجازتك السنوية ' + n + ' يوم. ' } },
     en: { hello: function (n) { return 'Hello ' + n + ', I am NOUR, the Head of HR at MINDz. ' }, none: 'Nothing is waiting for your decision right now. All is on track.', ask: 'Where shall I start?', apps: function (n) { return n + ' approval' + (n == 1 ? '' : 's') + ' waiting for your decision' }, cases: function (n) { return n + ' open case' + (n == 1 ? '' : 's') }, fu: function (n) { return n + ' follow-up' + (n == 1 ? ' is' : 's are') + ' due' }, leave: function (n) { return n + ' leave request' + (n == 1 ? '' : 's') + ' pending' }, newApp: 'A new approval needs your decision.', newCase: 'A new confidential case just arrived. Please open the Cases tab.', brainOff: 'My conversation brain is not connected yet, but I can give you the brief, approvals and leave. Say brief, approvals or leave.', listening: 'Listening…', start: 'Start NOUR', empA: function (n) { return 'Your annual leave balance is ' + n + ' days. ' } }
@@ -130,13 +130,13 @@
     if (!r.ok) throw new Error('voice ' + r.status)
     var blob = await r.blob(), url = URL.createObjectURL(blob), a = new Audio(url); L.audio = a
     var AC = window.AudioContext || window.webkitAudioContext, an = null
-    try { L.ctx = L.ctx || new AC(); var src = L.ctx.createMediaElementSource(a); an = L.ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(L.ctx.destination) } catch (e) { an = null }
+    try { L.ctx = L.ctx || new AC(); if (L.ctx.state !== 'running') { L.ctx.resume(); throw new Error('audio engine asleep') } var src = L.ctx.createMediaElementSource(a); an = L.ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(L.ctx.destination) } catch (e) { an = null }
     var buf = an ? new Uint8Array(an.frequencyBinCount) : null
-    return new Promise(function (res) {
+    return new Promise(function (res, rej) {
       function tick() { if (!L.audio || L.audio !== a) return; if (an) { an.getByteTimeDomainData(buf); var s = 0; for (var i = 0; i < buf.length; i++) { var v = (buf[i] - 128) / 128; s += v * v } setMouth(Math.min(1, Math.sqrt(s / buf.length) * 5)) } else setMouth(Math.random() * 0.8); requestAnimationFrame(tick) }
       a.onended = function () { URL.revokeObjectURL(url); L.audio = null; setMouth(0); res() }
       a.onerror = function () { L.audio = null; setMouth(0); res() }
-      a.play().then(function () { tick() }).catch(function () { res() })
+      a.play().then(function () { tick() }).catch(function (e) { L.audio = null; setMouth(0); rej(e) })
     })
   }
   function ttsOK() { return !!(window.speechSynthesis && typeof window.SpeechSynthesisUtterance !== 'undefined') }
