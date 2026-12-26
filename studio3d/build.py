@@ -46,6 +46,9 @@ js = once(js, ': await zbrArt(X, p);\n      var tx',
 # the venue is added around the finished stand, outside the camera's framing box
 js = once(js, "S.def = { az: cm.az != null ? cm.az : 0.62, el: cm.el != null ? cm.el : 0.2, fit: cm.fit || 1, ty: cm.ty != null ? cm.ty : 0.5 };\n  return S;",
           "S.def = { az: cm.az != null ? cm.az : 0.62, el: cm.el != null ? cm.el : 0.2, fit: cm.fit || 1, ty: cm.ty != null ? cm.ty : 0.5 };\n  if (B.venue) B.venue(S, X, rec);\n  return S;")
+# logos that come on their own colour card keep it: never swap them for a one-colour silhouette
+js = once(js, "if (!L) return null; var lb = zsLum(bg);\n", "if (!L) return null; var lb = zsLum(bg);\n  if (L.boxed) return L.cv;\n")
+js = once(js, "return { cv: out, w: tw, h: th, ar: tw / th, brand: brand,", "var solid = 0; for (i = 3; i < od.length; i += 4) if (od[i] > 200) solid++;\n    return { boxed: solid > tw * th * 0.9, cv: out, w: tw, h: th, ar: tw / th, brand: brand,")
 js_path.write_text(js, encoding="utf8")
 
 block = "/*ZG3_CSS_START*/\n" + style + "/*ZG3_CSS_END*/\n"

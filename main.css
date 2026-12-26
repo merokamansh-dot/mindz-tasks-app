@@ -1031,4 +1031,19 @@ html.zx-on .topbar{padding-top:18px}
 .zg3-qty button{all:unset;cursor:pointer;width:24px;height:24px;border-radius:6px;background:var(--card);border:1px solid var(--line);text-align:center}
 .zg3-panel .zg3-wh{grid-template-columns:1fr;max-height:320px;overflow:auto}
 .zg3-realimg{width:100%;border-radius:12px;display:block;margin-bottom:8px}
+.zg3-brands{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-bottom:6px}
+.zg3-bh{font-size:14px}
+.zg3-blist{display:flex;flex-wrap:wrap;gap:10px;width:100%}
+.zg3-brand{width:132px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border:2px solid rgba(128,128,128,.28);border-radius:12px;background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.zg3-brand img{width:100%;height:52px;object-fit:contain;background:#fff;border-radius:8px;padding:4px}
+.zg3-brand.on{border-color:#2f7de1;box-shadow:0 0 0 3px rgba(47,125,225,.25)}
+.zg3-bnew{justify-content:center;border-style:dashed}
+.zg3-bnew b{font-size:30px;line-height:52px}
+.zg3-prods{display:flex;flex-direction:column;gap:8px;width:100%}
+.zg3-plist{display:flex;flex-wrap:wrap;gap:8px}
+.zg3-prod{display:inline-flex;border:1px solid rgba(128,128,128,.35);border-radius:999px;overflow:hidden}
+.zg3-prod.on{border-color:#2f7de1;background:rgba(47,125,225,.18)}
+.zg3-prod button{display:inline-flex;align-items:center;gap:6px;background:transparent;border:0;color:inherit;font:inherit;padding:6px 12px;cursor:pointer}
+.zg3-prod img{width:24px;height:24px;object-fit:cover;border-radius:50%}
+.zg3-padd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /*ZG3_CSS_END*/

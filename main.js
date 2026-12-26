@@ -9781,7 +9781,7 @@ ZT3_B.zgevent = { name: "Event piece", kind: "3D", variants: ["Piece"], cam: { a
 /* ----- records ----- */
 function zg3Spec(F, look) {
   var base = zsHexOk(F.color) ? F.color : "#0d5fb3";
-  return zsNormSpec({ headline: F.headline || F.company || "Your brand", sub: F.tagline || "", palette: [zsMix(base, "#0b1220", 0.75), "#ffffff", base, zsRot(base, 32)], layout: look && look.layout || "center", motif: look && look.motif || "waves" }, base, 0);
+  return zsNormSpec({ headline: F.headline || F.company || "Your brand", sub: F.tagline || "", palette: [zsMix(base, "#0b1220", 0.75), "#ffffff", base, zsHexOk(F.color2) ? F.color2 : zsRot(base, 32)], layout: look && look.layout || "center", motif: look && look.motif || "waves" }, base, 0);
 }
 function zg3Rec(F, b, v, o, cw, sc, art) {
   return { id: zt3Rid(), kind: "3d", b: b, v: v, cw: cw, sc: sc, o: Object.assign({ visual: F.visual || "" }, o || {}), art: art || "auto", cs: F.ownColor ? "own" : "logo", spec: zg3Spec(F), k: "all" };
@@ -10043,13 +10043,100 @@ function Zg3Editor(p) {
 }
 
 /* ----- the generator screen ----- */
-var ZG3_DEF = { venue: "hotel", stock: {}, what: "booth", company: "", logo: "", visual: "", color: "#0d5fb3", ownColor: false, size: "auto", cw: "", cd: "", height: "auto", open: "auto", style: "mix", details: "", headline: "", tagline: "",
+var ZG3_DEF = { venue: "hotel", stock: {}, what: "booth", company: "", logo: "", visual: "", color: "#0d5fb3", color2: "", ownColor: false, size: "auto", cw: "", cd: "", height: "auto", open: "auto", style: "mix", details: "", headline: "", tagline: "",
   need: { counter: true, screen: true, shelves: false, meeting: false, game: false, storage: false, plants: true }, items: { giveaway: { notebook: true, mug: true, tote: true, tshirt: true }, event: { backdrop: true, podium: true, rollup: true, regdesk: true } } };
 function zg3Details(F) {
   var t = String(F.details || "").toLowerCase(), n = Object.assign({}, F.need), add = { screen: /screen|tv|شاش/, shelves: /shelf|shelves|product|رف|منتج/, meeting: /meeting|seating|lounge|ميتنج|قعد|اجتماع/, game: /game|wheel|quiz|activation|لعب|عجلة|مسابق/, storage: /storage|store room|مخزن|تخزين/, plants: /plant|زرع/, counter: /counter|reception|كاونتر|استقبال/ };
   Object.keys(add).forEach(function (k) { if (add[k].test(t)) n[k] = true; });
   return Object.assign({}, F, { need: n });
 }
+/* ----- company brand library ----- */
+var ZG3_PACK_V = "cda931d77f";
+function zg3Bytes(b64) { var t = atob(b64), a = new Uint8Array(t.length), i = 0; for (; i < t.length; i++) a[i] = t.charCodeAt(i); return a; }
+/* The starter brands ship encrypted; only workspace members can read the key. */
+async function zg3Pack(ws) {
+  var k = await ve.from("zs_brand_key").select("k").eq("workspace_id", ws).maybeSingle();
+  if (k.error) throw k.error;
+  if (!k.data) return [];
+  var res = await fetch("brands.dat?v=" + ZG3_PACK_V);
+  if (!res.ok) throw new Error("brand file missing");
+  var buf = new Uint8Array(await res.arrayBuffer()), key = await crypto.subtle.importKey("raw", zg3Bytes(k.data.k), "AES-GCM", false, ["decrypt"]);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12))));
+}
+function zg3Same(a, b) { return String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase(); }
+function Zg3Brands(p) {
+  var F = p.F, s1 = la.useState(null), brands = s1[0], setBrands = s1[1], s2 = la.useState([]), prods = s2[0], setProds = s2[1], s3 = la.useState(""), pname = s3[0], setPname = s3[1], s4 = la.useState(""), pimg = s4[0], setPimg = s4[1], s5 = la.useState(false), busy = s5[0], setBusy = s5[1], s6 = la.useState(""), note = s6[0], setNote = s6[1];
+  async function load() {
+    var pack = [], rows = [], problem = "";
+    try { pack = await zg3Pack(p.ws); } catch (e) { problem = "Some saved brands could not be loaded. Reload the page to try again."; }
+    var r = await ve.from("zs_brands").select("id,name,logo,color,color2,created_by").eq("workspace_id", p.ws).order("name");
+    if (r.error) problem = "Some saved brands could not be loaded. Reload the page to try again."; else rows = r.data || [];
+    var out = pack.map(function (b) { return rows.filter(function (x) { return zg3Same(x.name, b.name); })[0] || b; });
+    rows.forEach(function (x) { if (!out.some(function (b) { return zg3Same(b.name, x.name); })) out.push(x); });
+    var q = await ve.from("zs_brand_products").select("id,brand,name,image,created_by").eq("workspace_id", p.ws).order("name");
+    setBrands(out); setProds(q.error ? [] : q.data || []); setNote(problem);
+  }
+  la.useEffect(function () { load(); }, []);
+  var cur = (brands || []).filter(function (b) { return zg3Same(b.name, F.company); })[0];
+  function canDrop(row) { return !!row.id && (row.created_by === p.uid || !!p.isDirector); }
+  function pick(b) {
+    p.setF(function (f) { return Object.assign({}, f, { company: b.name, logo: b.logo, color: b.color, color2: b.color2 || "", ownColor: true, tagline: "", visual: "" }); });
+  }
+  function addNew() {
+    p.setF(function (f) { return Object.assign({}, f, { company: "", logo: "", color: ZG3_DEF.color, color2: "", ownColor: false, tagline: "", visual: "" }); });
+    p.toast.push("info", "Type the company name, upload its logo, check the colour, then press Save company.");
+    setTimeout(function () { var el = document.querySelector('[data-testid="zg3-company"]'); if (el) el.focus(); }, 30);
+  }
+  async function saveBrand() {
+    var name = F.company.trim(), color = F.ownColor ? F.color : (p.logoColor || F.color);
+    if (!name || !F.logo) { p.toast.push("info", "Add the company name and its logo first."); return; }
+    setBusy(true);
+    var row = { name: name.slice(0, 60), logo: F.logo, color: color, color2: zsHexOk(F.color2) ? F.color2 : null, updated_at: new Date().toISOString() };
+    var r = cur && cur.id ? await ve.from("zs_brands").update(row).eq("id", cur.id).select("id") : await ve.from("zs_brands").insert(Object.assign({ workspace_id: p.ws }, row)).select("id");
+    if (r.error || !(r.data || []).length) p.toast.push("error", "Could not save the company. Only its creator or a director can change it, and the logo must be under 600 KB.");
+    else { p.toast.push("success", row.name + " saved for the team"); await load(); }
+    setBusy(false);
+  }
+  async function dropBrand() {
+    if (!window.confirm("Remove the saved version of “" + cur.name + "” for the whole team?")) return;
+    var r = await ve.from("zs_brands").delete().eq("id", cur.id).select("id");
+    if (r.error || !(r.data || []).length) p.toast.push("error", "Could not remove it."); else load();
+  }
+  async function addProduct() {
+    var name = pname.trim();
+    if (!name) { p.toast.push("info", "Type the product name first."); return; }
+    setBusy(true);
+    var r = await ve.from("zs_brand_products").insert({ workspace_id: p.ws, brand: cur.name, name: name.slice(0, 80), image: pimg || null }).select("id");
+    if (r.error) p.toast.push("error", r.error.code === "23505" ? "That product is already saved." : "Could not save the product. Try a smaller photo.");
+    else { setPname(""); setPimg(""); await load(); }
+    setBusy(false);
+  }
+  async function dropProduct(x) {
+    if (!window.confirm("Remove “" + x.name + "” for the whole team?")) return;
+    var r = await ve.from("zs_brand_products").delete().eq("id", x.id).select("id");
+    if (r.error || !(r.data || []).length) p.toast.push("error", "Could not remove it."); else load();
+  }
+  var mine = cur ? prods.filter(function (x) { return zg3Same(x.brand, cur.name); }) : [];
+  return zsH("div", { className: "zg3-brands", "data-testid": "zg3-brands" },
+    zsH("b", { className: "zg3-bh" }, "Company brand library"),
+    brands === null ? zsH("p", { className: "hint" }, "Loading brands…") : zsH("div", { className: "zg3-blist" },
+      brands.map(function (b) { return zsH("button", { key: b.name, type: "button", className: "zg3-brand" + (cur === b ? " on" : ""), onClick: function () { pick(b); }, "data-testid": "zg3-brand", "aria-pressed": cur === b }, zsH("img", { src: b.logo, alt: "" }), zsH("span", null, b.name)); }),
+      zsH("button", { type: "button", className: "zg3-brand zg3-bnew", onClick: addNew, "data-testid": "zg3-brand-new" }, zsH("b", null, "+"), zsH("span", null, "Add new company"))),
+    note ? zsH("p", { className: "hint", role: "alert" }, note) : null,
+    F.company.trim() && F.logo && (!cur || !zg3Same(cur.logo, F.logo) || (F.ownColor && !zg3Same(cur.color, F.color)))
+      ? zsH("button", { type: "button", className: "btn btn-sm btn-primary", disabled: busy, onClick: saveBrand, "data-testid": "zg3-brand-save" }, cur ? "Update saved company" : "Save company") : null,
+    cur && canDrop(cur) ? zsH("button", { type: "button", className: "btn btn-sm", onClick: dropBrand }, "Remove saved version") : null,
+    cur ? zsH("div", { className: "zg3-prods" },
+      zsH("b", { className: "zg3-bh" }, "Product to feature"),
+      mine.length ? zsH("div", { className: "zg3-plist" }, mine.map(function (x) { var on = zg3Same(F.tagline, x.name); return zsH("span", { key: x.id, className: "zg3-prod" + (on ? " on" : "") },
+        zsH("button", { type: "button", "data-testid": "zg3-prod", "aria-pressed": on, onClick: function () { p.setF(function (f) { return Object.assign({}, f, { tagline: on ? "" : x.name, visual: on ? "" : x.image || "" }); }); } }, x.image ? zsH("img", { src: x.image, alt: "" }) : null, x.name),
+        canDrop(x) ? zsH("button", { type: "button", "aria-label": "Remove " + x.name, onClick: function () { dropProduct(x); } }, "×") : null); })) : zsH("p", { className: "hint" }, "No products saved for " + cur.name + " yet."),
+      zsH("div", { className: "zg3-padd" },
+        zsH("input", { type: "text", value: pname, maxLength: 80, placeholder: "New product name", "data-testid": "zg3-prod-name", onChange: function (e) { setPname(e.target.value); } }),
+        zsH("label", { className: "btn btn-sm" }, pimg ? "Photo added ✓" : "Product photo (optional)", zsH("input", { type: "file", accept: "image/*", hidden: true, onChange: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) zg3ReadImage(f, 900, "image/jpeg").then(setPimg).catch(function (er) { p.toast.push("error", er.message); }); } })),
+        zsH("button", { type: "button", className: "btn btn-sm", disabled: busy, onClick: addProduct, "data-testid": "zg3-prod-add" }, "Add product"))) : null);
+}
+
 function Zg3Gen(p) {
   var s1 = la.useState(function () { return JSON.parse(JSON.stringify(ZG3_DEF)); }), F = s1[0], setF = s1[1], s2 = la.useState(null), list = s2[0], setList = s2[1], s3 = la.useState([]), thumbs = s3[0], setThumbs = s3[1], s4 = la.useState(null), sel = s4[0], setSel = s4[1], s5 = la.useState(0), round = s5[0], setRound = s5[1];
   var s6 = la.useState(function () { return zg3Load(p.ws); }), saved = s6[0], setSaved = s6[1], s7 = la.useState([]), stock = s7[0], setStock = s7[1], s8 = la.useState("Reading the warehouse…"), stockNote = s8[0], setStockNote = s8[1], s9 = la.useState(""), brand = s9[0], setBrand = s9[1];
@@ -10121,6 +10208,7 @@ function Zg3Gen(p) {
     zsH("p", { className: "hint" }, "Upload the logo, pick a few options and get 5 designs. Choose one and change anything you like."),
     zsH("section", { className: "zg3-form" },
       zg3Field("1. What are we designing?", zg3Chips([["booth", "Booth"], ["giveaway", "Giveaways"], ["event", "Event branding"]], function (k) { return F.what === k; }, function (k) { job.current++; setList(null); setThumbs([]); set("what", k); }, "zg3-what")),
+      zsH(Zg3Brands, { ws: p.ws, toast: p.toast, F: F, setF: setF, uid: uid, isDirector: !!ctx.isDirector, logoColor: brand }),
       zsH("div", { className: "zg3-row" },
         zg3Field("2. Company name", zsH("input", { type: "text", value: F.company, maxLength: 60, placeholder: "e.g. Nile Pharma", "data-testid": "zg3-company", onChange: function (e) { set("company", e.target.value); } })),
         zg3Upload("Logo", F.logo, upload("logo", 900, "image/png"), function () { set("logo", ""); }, "zg3-logo", "The logo is used exactly as uploaded."),
@@ -11646,13 +11734,15 @@ async function zbrPrep(logo) {
     if (brand) { /* refine to the mean of that bin */ var rr = 0, gg2 = 0, bb = 0, m = 0; for (i = 0; i < od.length; i += 4 * 3) { if (od[i + 3] < 160) continue; var kq2 = ((od[i] >> 4) << 8) | ((od[i + 1] >> 4) << 4) | (od[i + 2] >> 4); if (kq2 === best) { rr += od[i]; gg2 += od[i + 1]; bb += od[i + 2]; m++; } } if (m) brand = zsHex(rr / m, gg2 / m, bb / m); }
     var tint = function (col) { var c = zbrCanvas(tw, th), cg = c.getContext("2d"); cg.drawImage(out, 0, 0); cg.globalCompositeOperation = "source-in"; cg.fillStyle = col; cg.fillRect(0, 0, tw, th); return c; };
     var inkLum = cnt ? sumL / cnt : 0.5, avg = brand || (inkLum < 0.3 ? "#111111" : inkLum > 0.75 ? "#ffffff" : "#777777");
-    return { cv: out, w: tw, h: th, ar: tw / th, brand: brand, ink: avg, inkLum: inkLum, multi: Object.keys(hues).length, white: tint("#ffffff"), dark: tint("#15171c"), url: out.toDataURL("image/png") };
+    var solid = 0; for (i = 3; i < od.length; i += 4) if (od[i] > 200) solid++;
+    return { boxed: solid > tw * th * 0.9, cv: out, w: tw, h: th, ar: tw / th, brand: brand, ink: avg, inkLum: inkLum, multi: Object.keys(hues).length, white: tint("#ffffff"), dark: tint("#15171c"), url: out.toDataURL("image/png") };
   })().catch(function () { delete ZBR.prep[key]; return null; });
   ZBR.prep[key] = p; return p;
 }
 /* which version of the logo reads on this background */
 function zbrLogoOn(L, bg) {
   if (!L) return null; var lb = zsLum(bg);
+  if (L.boxed) return L.cv;
   if (L.multi >= 3) return lb > 0.5 || zsContrast(L.ink, bg) > 3 ? L.cv : L.white; /* a full-colour logo keeps its colours (white version on dark) */
   if (zsContrast(L.ink, bg) >= (lb < 0.08 ? 4.5 : 2.4)) return L.cv;
   return lb < 0.45 ? L.white : L.dark;
