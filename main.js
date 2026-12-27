@@ -12897,6 +12897,7 @@ function WeeklyReports() {
 var ZF_RX = [["like", "\uD83D\uDC4D", "Like"], ["love", "\u2764\uFE0F", "Love"], ["haha", "\uD83D\uDE02", "Haha"], ["wow", "\uD83D\uDE2E", "Wow"], ["clap", "\uD83D\uDC4F", "Clap"], ["fire", "\uD83D\uDD25", "Fire"]];
 var ZF_PAGE = 8, ZF_MAX_PHOTOS = 4, ZF_MDAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 var ZF_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+var ZF_BGN = [0, 1, 2, 3, 4, 5];
 var zfAv = {}, zfSigned = {};
 function zfToday() { return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }); }
 function zfFirst(n) { return String(n || "").trim().split(/\s+/)[0] || "there"; }
@@ -12992,7 +12993,12 @@ function ZfComposer(p) {
   var b = la.useState(false), busy = b[0], setBusy = b[1];
   var km = la.useState(false), kudos = km[0], setKudos = km[1];
   var k = la.useState(""), kto = k[0], setKto = k[1];
+  var pl = la.useState(false), poll = pl[0], setPoll = pl[1];
+  var po = la.useState(["", ""]), opts = po[0], setOpts = po[1];
+  var bg = la.useState(-1), bgi = bg[0], setBgi = bg[1];
+  var sb = la.useState(false), showBg = sb[0], setShowBg = sb[1];
   var inp = la.useRef(null), ta = la.useRef(null), me = f.name(f.uid);
+  var colored = bgi >= 0 && !files.length && !poll && !kudos && text.length <= 160;
   function grow(el) { if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 320) + "px"; }
   async function pick(e) {
     var list = Array.prototype.slice.call(e.target.files || []); e.target.value = "";
@@ -13009,9 +13015,11 @@ function ZfComposer(p) {
     } catch (err) { toast.push("error", Qt(err)); } finally { setBusy(false); }
   }
   function drop(i) { setFiles(function (o) { try { URL.revokeObjectURL(o[i].url); } catch (e) {} return o.filter(function (_, j) { return j !== i; }); }); }
+  var cleanOpts = opts.map(function (x) { return x.trim(); }).filter(Boolean);
+  var canPost = poll ? (text.trim() && cleanOpts.length >= 2) : (text.trim() || files.length);
   async function submit() {
     var body = text.trim();
-    if (busy || (!body && !files.length)) return;
+    if (busy || !canPost) return;
     if (kudos && !kto) { toast.push("info", "Pick who the kudos is for."); return; }
     setBusy(true);
     var up = [];
@@ -13022,10 +13030,13 @@ function ZfComposer(p) {
         if (r.error) throw r.error;
         up.push({ path: path, w: files[i].w, h: files[i].h });
       }
-      var ins = await ve.from("feed_posts").insert({ workspace_id: f.ws, author_id: f.uid, kind: kudos ? "kudos" : "post", body: body, photos: up, subject_user_id: kudos ? kto : null });
+      var meta = {};
+      if (poll) meta.poll = { options: cleanOpts.slice(0, 6) };
+      if (colored) meta.bg = bgi;
+      var ins = await ve.from("feed_posts").insert({ workspace_id: f.ws, author_id: f.uid, kind: kudos ? "kudos" : "post", body: body, photos: up, subject_user_id: kudos ? kto : null, meta: meta });
       if (ins.error) throw ins.error;
       files.forEach(function (x) { try { URL.revokeObjectURL(x.url); } catch (e) {} });
-      setFiles([]); setText(""); setKudos(false); setKto("");
+      setFiles([]); setText(""); setKudos(false); setKto(""); setPoll(false); setOpts(["", ""]); setBgi(-1); setShowBg(false);
       if (ta.current) ta.current.style.height = "auto";
       f.reload();
     } catch (err) {
@@ -13034,15 +13045,25 @@ function ZfComposer(p) {
     } finally { setBusy(false); }
   }
   var others = f.people.filter(function (x) { return x.id !== f.uid; });
+  var ph = poll ? "Ask the team a question\u2026" : kudos ? "Say why they deserve it \u2014 \u0642\u0648\u0644 \u0644\u064A\u0647 \u0647\u0648 \u0645\u0633\u062A\u062D\u0642" : "What's on your mind, " + zfFirst(me) + "?";
   return h("div", { className: "zf-card zf-compose", "data-testid": "zf-compose" },
     h("div", { className: "zf-crow" },
       h(PrAvatar, { id: f.uid, name: me, src: f.av(f.uid), size: 42 }),
       h("textarea", {
-        ref: ta, className: "zf-ta", dir: "auto", rows: 1, maxLength: 4000, value: text, "data-testid": "zf-text",
-        "aria-label": "Write a post",
-        placeholder: kudos ? "Say why they deserve it \u2014 \u0642\u0648\u0644 \u0644\u064A\u0647 \u0647\u0648 \u0645\u0633\u062A\u062D\u0642" : "What's on your mind, " + zfFirst(me) + "?",
+        ref: ta, className: "zf-ta" + (colored ? " zf-colored zf-bg" + bgi : ""), dir: "auto", rows: 1, maxLength: 4000, value: text, "data-testid": "zf-text",
+        "aria-label": "Write a post", placeholder: ph,
         onChange: function (e) { setText(e.target.value); grow(e.target); }
       })),
+    showBg ? h("div", { className: "zf-bgs", role: "group", "aria-label": "Post background" },
+      h("button", { type: "button", className: "zf-bgb" + (bgi < 0 ? " on" : ""), "aria-label": "No background", onClick: function () { setBgi(-1); } }, "Aa"),
+      ZF_BGN.map(function (n) { return h("button", { key: n, type: "button", className: "zf-bgb zf-bg" + n + (bgi === n ? " on" : ""), "aria-label": "Background " + (n + 1), onClick: function () { setBgi(n); } }); }),
+      text.length > 160 ? h("small", { className: "zf-muted" }, "Colored posts are for short text (160 characters).") : null) : null,
+    poll ? h("div", { className: "zf-popts" },
+      opts.map(function (o, i) {
+        return h("div", { key: i, className: "zf-popt" }, h("input", { className: "zf-cin", dir: "auto", maxLength: 80, value: o, placeholder: "Option " + (i + 1), "aria-label": "Option " + (i + 1), onChange: function (e) { var v = e.target.value; setOpts(function (a) { return a.map(function (x, j) { return j === i ? v : x; }); }); } }),
+          opts.length > 2 ? h("button", { type: "button", className: "zf-x", "aria-label": "Remove option", onClick: function () { setOpts(function (a) { return a.filter(function (_, j) { return j !== i; }); }); } }, "\u00D7") : null);
+      }),
+      opts.length < 6 ? h("button", { type: "button", className: "zf-link", onClick: function () { setOpts(opts.concat([""])); } }, "+ Add option") : null) : null,
     kudos ? h("div", { className: "zf-kto" }, h("span", null, "\uD83C\uDF1F Kudos to"),
       h("select", { value: kto, "aria-label": "Kudos to", onChange: function (e) { setKto(e.target.value); } },
         h("option", { value: "" }, "Choose a colleague\u2026"),
@@ -13054,8 +13075,27 @@ function ZfComposer(p) {
       h("div", { className: "zf-tools" },
         h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, ref: inp, onChange: pick, "data-testid": "zf-file" }),
         h("button", { type: "button", className: "zf-tool", disabled: busy || files.length >= ZF_MAX_PHOTOS, onClick: function () { if (inp.current) inp.current.click(); } }, "\uD83D\uDCF7 Photo"),
-        h("button", { type: "button", className: "zf-tool" + (kudos ? " on" : ""), "aria-pressed": kudos ? "true" : "false", onClick: function () { setKudos(!kudos); if (kudos) setKto(""); } }, "\uD83C\uDF1F Kudos")),
-      h("button", { type: "button", className: "zf-post", "data-testid": "zf-post", disabled: busy || (!text.trim() && !files.length), onClick: submit }, busy ? "Posting\u2026" : "Post")));
+        h("button", { type: "button", className: "zf-tool" + (poll ? " on" : ""), "aria-pressed": poll ? "true" : "false", "data-testid": "zf-poll", onClick: function () { setPoll(!poll); if (!poll) { setKudos(false); setKto(""); setBgi(-1); setShowBg(false); } } }, "\uD83D\uDCCA Poll"),
+        h("button", { type: "button", className: "zf-tool" + (kudos ? " on" : ""), "aria-pressed": kudos ? "true" : "false", onClick: function () { setKudos(!kudos); if (kudos) setKto(""); else { setPoll(false); setBgi(-1); setShowBg(false); } } }, "\uD83C\uDF1F Kudos"),
+        h("button", { type: "button", className: "zf-tool" + (showBg ? " on" : ""), "aria-pressed": showBg ? "true" : "false", disabled: poll || kudos, onClick: function () { setShowBg(!showBg); if (showBg) setBgi(-1); } }, "\uD83C\uDFA8 Color")),
+      h("button", { type: "button", className: "zf-post", "data-testid": "zf-post", disabled: busy || !canPost, onClick: submit }, busy ? "Posting\u2026" : "Post")));
+}
+
+function ZfNow(p) {
+  var f = p.f, h = ccx_h, now = Date.now(), today = zfToday(), bd = {};
+  f.cel.forEach(function (c) { if (c.on_date === today && c.kind === "birthday") bd[c.user_id] = 1; });
+  var order = { active: 0, away: 1, off: 2 };
+  var rows = f.pres.map(function (x) { return { x: x, st: prState(x, now, x.id === f.uid)[0] }; }).sort(function (a, b) { return order[a.st] - order[b.st]; });
+  if (!rows.length) return null;
+  var on = rows.filter(function (r) { return r.st === "active"; }).length;
+  return h("div", { className: "zf-now zf-card", "data-testid": "zf-now" },
+    h("div", { className: "zf-nowh" }, h("b", null, "Team now"), h("small", null, h("i", { className: "pr-dot active inline" }), on + " online")),
+    h("div", { className: "zf-nowl" }, rows.slice(0, 14).map(function (r) {
+      var id = r.x.id;
+      return h("div", { key: id, className: "zf-nu" + (bd[id] ? " bd" : "") },
+        h("span", { className: "zf-nua" }, h(PrAvatar, { id: id, name: f.name(id), src: f.av(id), size: 46, state: r.st }), bd[id] ? h("em", { "aria-hidden": "true" }, "\uD83C\uDF82") : null),
+        h("span", { className: "zf-nun" }, zfFirst(f.name(id))));
+    })));
 }
 
 function ZfPost(p) {
@@ -13068,6 +13108,9 @@ function ZfPost(p) {
   var s5 = la.useState(false), conf = s5[0], setConf = s5[1];
   var s6 = la.useState(false), full = s6[0], setFull = s6[1];
   var wrap = la.useRef(null);
+  var s7 = la.useState(null), bur = s7[0], setBur = s7[1];
+  var votes = f.votesOf(po.id), poll = po.meta && po.meta.poll && po.meta.poll.options, myV = null, tv = votes.length;
+  votes.forEach(function (v) { if (v.user_id === f.uid) myV = v.option_idx; });
   var cel = po.kind === "birthday" || po.kind === "anniversary", kud = po.kind === "kudos";
   var subj = po.subject_user_id ? f.name(po.subject_user_id) : "", author = po.author_id ? f.name(po.author_id) : "Z Cloud";
   var canDel = po.author_id === f.uid || f.isDirector;
@@ -13091,6 +13134,8 @@ function ZfPost(p) {
   var wishes = po.kind === "birthday" ? ["Happy Birthday! \uD83C\uDF89", "\u0643\u0644 \u0633\u0646\u0629 \u0648\u0625\u0646\u062A \u0637\u064A\u0628 \uD83C\uDF82", "Have an amazing year \u2728"]
     : po.kind === "anniversary" ? ["Congratulations! \uD83D\uDC4F", "\u0645\u0628\u0631\u0648\u0643 \u064A\u0627 \u0628\u0637\u0644 \uD83C\uDF89", "So proud of you \uD83D\uDC9B"] : null;
   var yrs = po.meta && po.meta.years ? Number(po.meta.years) : 0;
+  var burstEl = bur ? h("span", { key: bur.k, className: "zf-burst", "aria-hidden": "true" }, [0, 1, 2, 3, 4, 5, 6].map(function (i) { return h("i", { key: i, style: { "--dx": (i - 3) * 18 + "px", "--d": i * 45 + "ms" } }, bur.em); })) : null;
+  var bgMode = text && po.meta && typeof po.meta.bg === "number" && !(po.photos && po.photos.length) && !poll && !kud && !cel;
   var head = cel
     ? h("div", { className: "zf-who" }, h("span", { className: "zf-zlogo", "aria-hidden": "true" }, "Z"), h("div", null, h("b", null, "Z Cloud"), h("small", null, zfAgo(po.created_at))))
     : h("div", { className: "zf-who" }, h(PrAvatar, { id: po.author_id, name: author, src: f.av(po.author_id), size: 42 }),
@@ -13104,19 +13149,27 @@ function ZfPost(p) {
           f.isDirector ? h("button", { type: "button", role: "menuitem", onClick: function () { setMenu(false); f.pin(po); } }, po.pinned ? "Unpin post" : "\uD83D\uDCCC Pin to top") : null,
           canDel ? h("button", { type: "button", role: "menuitem", className: "zf-danger", onClick: function () { if (!conf) { setConf(true); return; } setMenu(false); f.delPost(po); } }, conf ? "Tap again to delete" : "Delete post") : null) : null) : null),
     cel ? h("div", { className: "zf-banner " + (po.kind === "birthday" ? "zf-bd" : "zf-an") },
+      po.kind === "birthday" ? h("span", { className: "zf-cfs", "aria-hidden": "true" }, Array.from({ length: 16 }, function (_, i) { return h("i", { key: i, style: { left: (i * 6 + 2) + "%", animationDelay: (i % 6) * 0.45 + "s", background: ["#fcff59", "#fff", "#6db3ff", "#ff8fb1"][i % 4] } }); })) : null,
       h("span", { className: "zf-bi", "aria-hidden": "true" }, po.kind === "birthday" ? "\uD83C\uDF82" : "\uD83C\uDFC5"),
       h(PrAvatar, { id: po.subject_user_id, name: subj, src: f.av(po.subject_user_id), size: 64 }),
       h("div", { className: "zf-bt" },
         h("strong", null, po.kind === "birthday" ? "Happy Birthday, " + zfFirst(subj) + "! \uD83C\uDF89" : zfFirst(subj) + " \u00B7 " + yrs + (yrs === 1 ? " year" : " years") + " at MINDz"),
         h("span", null, po.kind === "birthday" ? (po.subject_user_id === f.uid ? "The whole team is celebrating you today." : "Drop a wish for " + zfFirst(subj) + " below.") : "Thank you for building this with us."))) : null,
-    text ? h("p", { className: "zf-body", dir: "auto" }, zfLinkify(long ? text.slice(0, 420) + "\u2026" : text)) : null,
+    text ? (bgMode ? h("div", { className: "zf-bgpost zf-bg" + po.meta.bg }, h("span", { dir: "auto" }, text)) : h("p", { className: "zf-body", dir: "auto" }, zfLinkify(long ? text.slice(0, 420) + "\u2026" : text))) : null,
     long ? h("button", { type: "button", className: "zf-link", onClick: function () { setFull(true); } }, "See more") : null,
     h(ZfPhotos, { photos: po.photos, onOpen: f.openPhoto }),
+    poll ? h("div", { className: "zf-poll", role: "group", "aria-label": "Poll" },
+      poll.map(function (o, i) {
+        var vs = votes.filter(function (v) { return v.option_idx === i; }), n = vs.length, pct = tv ? Math.round(n * 100 / tv) : 0, on = myV === i;
+        return h("button", { key: i, type: "button", className: "zf-opt" + (on ? " on" : ""), "aria-pressed": on ? "true" : "false", title: n ? vs.map(function (v) { return f.name(v.user_id); }).join(", ") : "No votes yet", onClick: function () { f.vote(po, i); } },
+          h("span", { className: "zf-bar2", style: { width: pct + "%" } }), h("span", { className: "zf-ol", dir: "auto" }, (on ? "\u2714 " : "") + o), h("b", null, pct + "% \u00B7 " + n));
+      }),
+      h("small", { className: "zf-muted" }, tv + (tv === 1 ? " vote" : " votes") + (myV === null ? " \u00B7 tap an option to vote" : " \u00B7 tap your choice again to undo"))) : null,
     h("div", { className: "zf-rxrow", role: "group", "aria-label": "Reactions" }, ZF_RX.map(function (r) {
       var c = counts[r[0]] || 0;
-      return h("button", { key: r[0], type: "button", className: "zf-rx" + (mine === r[0] ? " on" : "") + (c ? "" : " zero"), "aria-pressed": mine === r[0] ? "true" : "false", "aria-label": r[2] + (c ? " (" + c + ")" : ""), title: c ? r[2] + " \u00B7 " + who(r[0]) : r[2], onClick: function () { f.react("post", po.id, r[0]); } },
+      return h("button", { key: r[0], type: "button", className: "zf-rx" + (mine === r[0] ? " on" : "") + (c ? "" : " zero"), "aria-pressed": mine === r[0] ? "true" : "false", "aria-label": r[2] + (c ? " (" + c + ")" : ""), title: c ? r[2] + " \u00B7 " + who(r[0]) : r[2], onClick: function () { if (mine !== r[0]) { setBur({ k: Date.now(), em: r[1] }); setTimeout(function () { setBur(null); }, 1000); } f.react("post", po.id, r[0]); } },
         h("span", null, r[1]), c ? h("b", null, c) : null);
-    })),
+    }).concat([burstEl])),
     wishes && po.subject_user_id !== f.uid ? h("div", { className: "zf-wishes" }, wishes.map(function (w) {
       return h("button", { key: w, type: "button", className: "zf-wish", disabled: sending, onClick: function () { send(w); } }, w);
     })) : null,
@@ -13188,6 +13241,10 @@ function ZfSide(p) {
     td.length ? h("ul", { className: "zf-cl" }, td.map(function (c) { return row(c, true); })) : null,
     up.length ? h("ul", { className: "zf-cl" }, up.map(function (c) { return row(c, false); })) : null,
     !td.length && !up.length ? h("p", { className: "zf-muted" }, "No birthdays or work anniversaries in the next 3 weeks.") : null,
+    h("h3", { className: "zf-sh zf-sh2" }, "\uD83C\uDFC6 Kudos this month"),
+    f.kl.length ? h("ul", { className: "zf-cl" }, f.kl.map(function (x, i) {
+      return h("li", { key: x.id, className: "zf-crow2" }, h("span", { className: "zf-medal", "aria-hidden": "true" }, ["\uD83E\uDD47", "\uD83E\uDD48", "\uD83E\uDD49"][i]), h(PrAvatar, { id: x.id, name: f.name(x.id), src: f.av(x.id), size: 32 }), h("div", null, h("b", null, f.name(x.id)), h("small", null, x.n + (x.n === 1 ? " kudos" : " kudos received"))));
+    })) : h("p", { className: "zf-muted" }, "No kudos yet this month. Be the first to say thanks \uD83C\uDF1F"),
     edit ? h(ZfBirthday, { f: f, onDone: function () { setEdit(false); } })
       : h("button", { type: "button", className: "zf-bdlink" + (f.bd === null ? " nudge" : ""), onClick: function () { setEdit(true); } }, f.bd === null ? "\uD83C\uDF82 Tell the team your birthday" : "\uD83C\uDF82 My birthday settings"));
 }
@@ -13199,11 +13256,11 @@ function ZfeedHome() {
   var names = {}; people.forEach(function (x) { names[x.id] = x.name; });
   var S = {
     posts: la.useState([]), comments: la.useState({}), reacts: la.useState([]), cel: la.useState([]), bd: la.useState(undefined),
-    lim: la.useState(ZF_PAGE), more: la.useState(false), ready: la.useState(false), err: la.useState(""), lb: la.useState("")
+    votes: la.useState([]), pres: la.useState([]), kl: la.useState([]), lim: la.useState(ZF_PAGE), more: la.useState(false), ready: la.useState(false), err: la.useState(""), lb: la.useState("")
   };
   var posts = S.posts[0], comments = S.comments[0], reacts = S.reacts[0], lim = S.lim[0];
   var idsKey = [uid].concat(posts.map(function (x) { return x.author_id || ""; }), posts.map(function (x) { return x.subject_user_id || ""; }),
-    Object.keys(comments).reduce(function (a, k) { return a.concat(comments[k].map(function (c) { return c.author_id; })); }, []), S.cel[0].map(function (c) { return c.user_id; })).filter(Boolean);
+    S.pres[0].map(function (x) { return x.id; }), S.kl[0].map(function (x) { return x.id; }), Object.keys(comments).reduce(function (a, k) { return a.concat(comments[k].map(function (c) { return c.author_id; })); }, []), S.cel[0].map(function (c) { return c.user_id; })).filter(Boolean);
   var uniq = idsKey.filter(function (x, i) { return idsKey.indexOf(x) === i; });
   var av = zfUseAvatars(uniq);
   var loadRef = la.useRef(null), ensured = la.useRef(false);
@@ -13213,7 +13270,7 @@ function ZfeedHome() {
       var pr = await ve.from("feed_posts").select("*").eq("workspace_id", ws).order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(lim + 1);
       if (pr.error) throw pr.error;
       var rows = pr.data || [], more = rows.length > lim; rows = rows.slice(0, lim);
-      var ids = rows.map(function (x) { return x.id; }), cm = {}, rx = [];
+      var ids = rows.map(function (x) { return x.id; }), cm = {}, rx = [], vt = [];
       if (ids.length) {
         var c = await ve.from("feed_comments").select("*").in("post_id", ids).order("created_at", { ascending: true });
         if (c.error) throw c.error;
@@ -13221,7 +13278,14 @@ function ZfeedHome() {
         var r1 = await ve.from("feed_reactions").select("workspace_id,target_type,target_id,user_id,emoji").eq("target_type", "post").in("target_id", ids);
         var r2 = await ve.from("feed_reactions").select("workspace_id,target_type,target_id,user_id,emoji").eq("workspace_id", ws).eq("target_type", "comment").order("created_at", { ascending: false }).limit(1500);
         rx = (r1.data || []).concat(r2.data || []);
+        var vq = await ve.from("feed_poll_votes").select("post_id,user_id,option_idx").in("post_id", ids);
+        vt = vq.data || [];
       }
+      var pq = await ve.rpc("team_presence"), m0 = zfToday().slice(0, 7) + "-01T00:00:00Z";
+      var kq = await ve.from("feed_posts").select("subject_user_id").eq("workspace_id", ws).eq("kind", "kudos").gte("created_at", m0), kc = {};
+      (kq.data || []).forEach(function (x) { if (x.subject_user_id) kc[x.subject_user_id] = (kc[x.subject_user_id] || 0) + 1; });
+      S.kl[1](Object.keys(kc).map(function (id) { return { id: id, n: kc[id] }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 3));
+      S.pres[1](pq && Array.isArray(pq.data) ? pq.data : []); S.votes[1](vt);
       var ce = await ve.rpc("feed_celebrations", { p_ws: ws, p_days: 21 });
       var b = await ve.from("feed_birthdays").select("*").eq("user_id", uid).maybeSingle();
       S.posts[1](rows); S.comments[1](cm); S.reacts[1](rx); S.more[1](more); S.err[1]("");
@@ -13237,7 +13301,7 @@ function ZfeedHome() {
     var ch = null;
     try {
       ch = ve.channel("zfeed-" + ws + "-" + Math.random().toString(36).slice(2, 7));
-      ["feed_posts", "feed_comments", "feed_reactions"].forEach(function (tb) { ch.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "workspace_id=eq." + ws }, kick); });
+      ["feed_posts", "feed_comments", "feed_reactions", "feed_poll_votes"].forEach(function (tb) { ch.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "workspace_id=eq." + ws }, kick); });
       ch.subscribe();
     } catch (e) {}
     var iv = setInterval(function () { if (document.visibilityState === "visible" && loadRef.current) loadRef.current(); }, 90000);
@@ -13248,7 +13312,17 @@ function ZfeedHome() {
   var rmap = {};
   reacts.forEach(function (r) { var k = r.target_type + ":" + r.target_id; (rmap[k] = rmap[k] || []).push(r); });
   var f = {
-    ws: ws, uid: uid, people: people, isDirector: !!auth.isDirector, comments: comments, cel: S.cel[0], bd: S.bd[0], av: av,
+    ws: ws, uid: uid, people: people, isDirector: !!auth.isDirector, comments: comments, cel: S.cel[0], bd: S.bd[0], av: av, pres: S.pres[0], kl: S.kl[0],
+    votesOf: function (id) { return S.votes[0].filter(function (v) { return v.post_id === id; }); },
+    vote: async function (po, idx) {
+      var cur = S.votes[0].filter(function (v) { return v.post_id === po.id && v.user_id === uid; })[0], same = cur && cur.option_idx === idx;
+      S.votes[1](function (o) { var rest = o.filter(function (v) { return !(v.post_id === po.id && v.user_id === uid); }); return same ? rest : rest.concat([{ post_id: po.id, user_id: uid, option_idx: idx }]); });
+      try {
+        var r = same ? await ve.from("feed_poll_votes").delete().eq("post_id", po.id).eq("user_id", uid)
+          : await ve.from("feed_poll_votes").upsert({ post_id: po.id, workspace_id: ws, user_id: uid, option_idx: idx }, { onConflict: "post_id,user_id" });
+        if (r.error) throw r.error;
+      } catch (e) { toast.push("error", Qt(e)); load(); }
+    },
     name: function (id) { return names[id] || "Former colleague"; },
     rx: function (type, id) { return rmap[type + ":" + id] || []; },
     reload: function () { loadRef.current && loadRef.current(); },
@@ -13294,6 +13368,7 @@ function ZfeedHome() {
   else body = posts.map(function (po) { return h(ZfPost, { key: po.id, f: f, post: po }); });
   return h("section", { className: "hh-block zf", "aria-labelledby": "zf-h", "data-testid": "zf-home" },
     h("div", { className: "zf-head" }, h("p", { className: "hh-eyebrow" }, "Team feed \u00B7 \u0645\u062C\u062A\u0645\u0639 \u0627\u0644\u0641\u0631\u064A\u0642"), h("h2", { id: "zf-h", className: "hh-h" }, "What's happening at MINDz")),
+    h(ZfNow, { f: f }),
     h("div", { className: "zf-grid" },
       h("div", { className: "zf-main" },
         h("div", { className: "zf-cel-m" }, h(ZfSide, { f: f })),
@@ -13319,7 +13394,7 @@ var ZF_CSS = [
   ".zf-compose{display:grid;gap:12px}",
   ".zf-crow{display:flex;gap:10px;align-items:flex-start}",
   ".zf-ta{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:11px 14px;resize:none;min-height:46px;max-height:320px;line-height:1.5;overflow-y:auto}",
-  ".zf-ta:focus,.zf-cin:focus{outline:2px solid #0d5fb3;outline-offset:1px;background:var(--card)}",
+  ".zf-ta:not(.zf-colored):focus,.zf-cin:focus{outline:2px solid #0d5fb3;outline-offset:1px;background:var(--card)}",
   ".zf-kto{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:700;font-size:.9rem}",
   ".zf select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:38px;padding:0 10px}",
   ".zf-prev{display:flex;gap:8px;flex-wrap:wrap}",
@@ -13424,6 +13499,57 @@ var ZF_CSS = [
   ".zf-lb{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:20px}",
   ".zf-lb img{max-width:100%;max-height:92vh;border-radius:10px;object-fit:contain}",
   ".zf-lb-x{position:absolute;top:14px;right:18px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:28px;cursor:pointer;line-height:1}",
+  ".zf-sh2{margin-top:14px}",
+  ".zf-medal{font-size:1.4rem;width:28px;text-align:center}",
+  ".zf-post-card{animation:zfup .4s ease both}",
+  "@keyframes zfup{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}",
+  ".zf-now{padding:12px 14px;display:grid;gap:8px;margin-bottom:14px}",
+  ".zf-nowh{display:flex;justify-content:space-between;align-items:center}",
+  ".zf-nowh small{color:var(--muted);display:inline-flex;gap:6px;align-items:center}",
+  ".zf-nowl{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 2px;scrollbar-width:thin}",
+  ".zf-nu{display:grid;justify-items:center;gap:4px;flex:none;width:58px}",
+  ".zf-nua{position:relative;display:block;border-radius:50%}",
+  ".zf-nu.bd .zf-nua{box-shadow:0 0 0 3px #fcff59,0 0 14px 2px rgba(252,255,89,.8);animation:zfpulse 1.8s ease-in-out infinite}",
+  ".zf-nua em{position:absolute;top:-10px;right:-8px;font-style:normal;font-size:1.1rem}",
+  ".zf-nun{font-size:.74rem;color:var(--muted);max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+  "@keyframes zfpulse{50%{box-shadow:0 0 0 5px #fcff59,0 0 22px 6px rgba(252,255,89,.9)}}",
+  ".zf-cfs{position:absolute;inset:0;pointer-events:none;overflow:hidden}",
+  ".zf-cfs i{position:absolute;top:-10px;width:7px;height:11px;border-radius:2px;opacity:.9;animation:zffall 3.2s linear infinite}",
+  "@keyframes zffall{to{transform:translateY(150px) rotate(300deg);opacity:0}}",
+  ".zf-bi{animation:zfwob 2.4s ease-in-out infinite;display:inline-block}",
+  "@keyframes zfwob{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) scale(1.1)}}",
+  ".zf-rxrow{position:relative}",
+  ".zf-rx.on span{display:inline-block;animation:zfpop .35s ease}",
+  "@keyframes zfpop{40%{transform:scale(1.6)}}",
+  ".zf-burst{position:absolute;left:30px;bottom:30px;pointer-events:none}",
+  ".zf-burst i{position:absolute;font-style:normal;font-size:1.4rem;animation:zfbst .9s ease-out both;animation-delay:var(--d)}",
+  "@keyframes zfbst{from{opacity:1;transform:translate(0,0) scale(.6)}to{opacity:0;transform:translate(var(--dx),-70px) scale(1.2)}}",
+  ".zf-bg0{background:linear-gradient(135deg,#0d5fb3,#020818);color:#fff}",
+  ".zf-bg1{background:linear-gradient(135deg,#fcff59,#ffd23f);color:#000}",
+  ".zf-bg2{background:linear-gradient(135deg,#ff6b9d,#c44569);color:#fff}",
+  ".zf-bg3{background:linear-gradient(135deg,#11998e,#38ef7d);color:#06241d}",
+  ".zf-bg4{background:linear-gradient(135deg,#7f53ac,#647dee);color:#fff}",
+  ".zf-bg5{background:linear-gradient(135deg,#f7971e,#ff512f);color:#fff}",
+  ".zf-bgpost{border-radius:16px;min-height:190px;display:grid;place-items:center;text-align:center;padding:26px;font-size:1.6rem;font-weight:800;line-height:1.35;word-break:break-word;white-space:pre-wrap}",
+  ".zf-ta.zf-colored:focus{outline:2px solid #fcff59;outline-offset:2px}",
+  ".zf-ta.zf-colored{text-align:center;min-height:150px;padding-top:50px;font-weight:800;font-size:1.2rem;border-color:transparent}",
+  ".zf-ta.zf-colored::placeholder{color:inherit;opacity:.6}",
+  ".zf-bgs{display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
+  ".zf-bgb{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);cursor:pointer;font:inherit;font-weight:800;font-size:.8rem;background-color:var(--card);color:var(--ink);padding:0}",
+  ".zf-bgb.on{outline:3px solid #0d5fb3;outline-offset:2px}",
+  ".zf-popts{display:grid;gap:8px}",
+  ".zf-popt{display:flex;gap:8px;align-items:center}",
+  ".zf-x{width:34px;height:34px;border-radius:50%;border:0;background:var(--soft);color:var(--ink);cursor:pointer;font-size:18px;line-height:1;flex:none}",
+  ".zf-poll{display:grid;gap:8px}",
+  ".zf-opt{position:relative;overflow:hidden;font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:46px;padding:0 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-align:left}",
+  ".zf-opt:hover{border-color:#0d5fb3}",
+  ".zf-opt.on{border-color:#0d5fb3}",
+  ".zf-bar2{position:absolute;left:0;top:0;bottom:0;background:rgba(13,95,179,.18);transition:width .5s ease}",
+  ".zf-opt.on .zf-bar2{background:rgba(252,255,89,.55)}",
+  "[data-theme=dark] .zf-opt.on .zf-bar2{background:rgba(252,255,89,.25)}",
+  ".zf-ol,.zf-opt b{position:relative;z-index:1}",
+  ".zf-opt b{font-size:.82rem;white-space:nowrap}",
+  "@media (prefers-reduced-motion:reduce){.zf-cfs i,.zf-bi,.zf-nu.bd .zf-nua,.zf-post-card,.zf-rx.on span,.zf-burst i{animation:none}}",
   "@media (max-width:900px){.zf-grid{grid-template-columns:minmax(0,1fr)}.zf-side{display:none}.zf-cel-m{display:block}}",
   "@media (max-width:520px){.zf-card{padding:13px;border-radius:16px}.zf-banner{flex-wrap:wrap}.zf-bi{font-size:2rem}.zf-rx{padding:0 9px}}",
   "@media (prefers-reduced-motion:reduce){.zf-sk{animation:none}.zf-rx:hover{transform:none}}"
@@ -13887,13 +14013,13 @@ function HomeHub(p){
           briefsGo?ccx_h("button",{type:"button",className:"hh-btn hh-btn-g",onClick:briefsGo},"Briefs"):null,
           mailGo?ccx_h("button",{type:"button",className:"hh-btn hh-btn-g",onClick:mailGo},"Mail",mailN?ccx_h("span",{className:"hh-dot"},mailN>99?"99+":mailN):null):null)),
       ccx_h("div",{className:"hh-hero-art","aria-hidden":"true"},ccx_h("span",{className:"hh-glow"}),ccx_h("span",{className:"hh-ring"}),ccx_h(Fd,{pose:pose,height:230,className:"hh-mascot"}))),
+    ccx_h(ZfeedHome,null),
     ccx_h("div",{className:"hh-kpis",role:"group","aria-label":"Your day"},
       ccx_h(HomeStat,{label:"Open tasks",value:loaded?open:"—",sub:loaded?prog+" in progress":"",tone:"n",onClick:tasksGo}),
       ccx_h(HomeStat,{label:"Due in 7 days",value:loaded?soon:"—",sub:"deadlines coming up",tone:soon>0?"w":"n",onClick:tasksGo}),
       ccx_h(HomeStat,{label:"Overdue",value:loaded?late:"—",sub:loaded?(late>0?"needs your attention":"all clear"):"",tone:late>0?"e":"ok",onClick:tasksGo}),
       ccx_h(HomeStat,{label:"Unread alerts",value:un.data||0,sub:(un.data||0)>0?"open the bell":"nothing new",tone:(un.data||0)>0?"w":"n",onClick:openBell})),
     ccx_h(ZcalHome,null),
-    ccx_h(ZfeedHome,null),
     ccx_h("section",{className:"hh-block","aria-labelledby":"hh-ws-h"},
       ccx_h("div",{className:"hh-sec"},ccx_h("h2",{id:"hh-ws-h",className:"hh-h"},"Your workspace")),
       ccx_h("ul",{className:"hh-tiles"},tiles.map(function(l){
