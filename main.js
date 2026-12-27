@@ -12927,11 +12927,11 @@ function zfShrink(file) {
     img.src = url;
   });
 }
-function zfLinkify(text) {
+function zfLinkify(text, kp) {
   var out = [], re = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, last = 0, m, i = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    out.push(ccx_h("a", { key: "l" + i++, href: m[0], target: "_blank", rel: "noopener noreferrer" }, m[0]));
+    out.push(ccx_h("a", { key: (kp || "") + "l" + i++, href: m[0], target: "_blank", rel: "noopener noreferrer" }, m[0]));
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));
@@ -12949,6 +12949,33 @@ function zfUseAvatars(ids) {
     }, function () {});
   }, [key]); // eslint-disable-line
   return function (id) { return zfAv[id] || null; };
+}
+
+function zfEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+function zfRich(text, ids, nameOf) {
+  var names = (ids || []).map(nameOf).filter(function (n, i, a) { return n && a.indexOf(n) === i; }).sort(function (a, b) { return b.length - a.length; });
+  if (!names.length) return zfLinkify(text, "a");
+  var re = new RegExp("@(" + names.map(zfEsc).join("|") + ")", "g"), out = [], last = 0, m, i = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out = out.concat(zfLinkify(text.slice(last, m.index), "s" + i));
+    out.push(ccx_h("span", { key: "m" + i++, className: "zf-men" }, m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out = out.concat(zfLinkify(text.slice(last), "e"));
+  return out;
+}
+function zfKeep(text, ids, nameOf) { return ids.filter(function (id, i) { return ids.indexOf(id) === i && text.indexOf("@" + nameOf(id)) >= 0; }); }
+function zfActiveMention(text) { var m = /(^|\s)@([^\s@]{0,24})$/.exec(text); return m ? m[2].toLowerCase() : null; }
+function zfPickText(text, name) { return text.replace(/(^|\s)@[^\s@]{0,24}$/, function (m, a) { return a + "@" + name + " "; }); }
+function ZfSuggest(p) {
+  var h = ccx_h, q = zfActiveMention(p.text);
+  if (q === null) return null;
+  var list = p.f.people.filter(function (x) { return x.id !== p.f.uid && (!q || x.name.toLowerCase().split(/\s+/).some(function (w) { return w.indexOf(q) === 0; }) || x.name.toLowerCase().indexOf(q) === 0); }).slice(0, 5);
+  if (!list.length) return null;
+  return h("ul", { className: "zf-sug", role: "listbox", "aria-label": "Mention a colleague" }, list.map(function (x) {
+    return h("li", { key: x.id }, h("button", { type: "button", role: "option", onMouseDown: function (e) { e.preventDefault(); }, onClick: function () { p.onPick(x); } },
+      h(PrAvatar, { id: x.id, name: x.name, src: p.f.av(x.id), size: 26 }), x.name));
+  }));
 }
 
 function ZfLightbox(p) {
@@ -12997,6 +13024,7 @@ function ZfComposer(p) {
   var po = la.useState(["", ""]), opts = po[0], setOpts = po[1];
   var bg = la.useState(-1), bgi = bg[0], setBgi = bg[1];
   var sb = la.useState(false), showBg = sb[0], setShowBg = sb[1];
+  var mt = la.useState([]), ments = mt[0], setMents = mt[1];
   var inp = la.useRef(null), ta = la.useRef(null), me = f.name(f.uid);
   var colored = bgi >= 0 && !files.length && !poll && !kudos && text.length <= 160;
   function grow(el) { if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 320) + "px"; }
@@ -13033,10 +13061,10 @@ function ZfComposer(p) {
       var meta = {};
       if (poll) meta.poll = { options: cleanOpts.slice(0, 6) };
       if (colored) meta.bg = bgi;
-      var ins = await ve.from("feed_posts").insert({ workspace_id: f.ws, author_id: f.uid, kind: kudos ? "kudos" : "post", body: body, photos: up, subject_user_id: kudos ? kto : null, meta: meta });
+      var ins = await ve.from("feed_posts").insert({ workspace_id: f.ws, author_id: f.uid, kind: kudos ? "kudos" : "post", body: body, photos: up, subject_user_id: kudos ? kto : null, meta: meta, mentions: zfKeep(body, ments, f.name) });
       if (ins.error) throw ins.error;
       files.forEach(function (x) { try { URL.revokeObjectURL(x.url); } catch (e) {} });
-      setFiles([]); setText(""); setKudos(false); setKto(""); setPoll(false); setOpts(["", ""]); setBgi(-1); setShowBg(false);
+      setFiles([]); setText(""); setKudos(false); setKto(""); setPoll(false); setOpts(["", ""]); setBgi(-1); setShowBg(false); setMents([]);
       if (ta.current) ta.current.style.height = "auto";
       f.reload();
     } catch (err) {
@@ -13049,11 +13077,11 @@ function ZfComposer(p) {
   return h("div", { className: "zf-card zf-compose", "data-testid": "zf-compose" },
     h("div", { className: "zf-crow" },
       h(PrAvatar, { id: f.uid, name: me, src: f.av(f.uid), size: 42 }),
-      h("textarea", {
+      h("div", { className: "zf-tawrap" }, h("textarea", {
         ref: ta, className: "zf-ta" + (colored ? " zf-colored zf-bg" + bgi : ""), dir: "auto", rows: 1, maxLength: 4000, value: text, "data-testid": "zf-text",
         "aria-label": "Write a post", placeholder: ph,
         onChange: function (e) { setText(e.target.value); grow(e.target); }
-      })),
+      }), h(ZfSuggest, { f: f, text: text, onPick: function (x) { setText(zfPickText(text, x.name)); setMents(function (a) { return a.indexOf(x.id) < 0 ? a.concat([x.id]) : a; }); } }))),
     showBg ? h("div", { className: "zf-bgs", role: "group", "aria-label": "Post background" },
       h("button", { type: "button", className: "zf-bgb" + (bgi < 0 ? " on" : ""), "aria-label": "No background", onClick: function () { setBgi(-1); } }, "Aa"),
       ZF_BGN.map(function (n) { return h("button", { key: n, type: "button", className: "zf-bgb zf-bg" + n + (bgi === n ? " on" : ""), "aria-label": "Background " + (n + 1), onClick: function () { setBgi(n); } }); }),
@@ -13109,6 +13137,7 @@ function ZfPost(p) {
   var s6 = la.useState(false), full = s6[0], setFull = s6[1];
   var wrap = la.useRef(null);
   var s7 = la.useState(null), bur = s7[0], setBur = s7[1];
+  var s8 = la.useState([]), cments = s8[0], setCments = s8[1];
   var votes = f.votesOf(po.id), poll = po.meta && po.meta.poll && po.meta.poll.options, myV = null, tv = votes.length;
   votes.forEach(function (v) { if (v.user_id === f.uid) myV = v.option_idx; });
   var cel = po.kind === "birthday" || po.kind === "anniversary", kud = po.kind === "kudos";
@@ -13127,7 +13156,7 @@ function ZfPost(p) {
     body = (body || draft).trim();
     if (!body || sending) return;
     setSending(true);
-    try { await f.addComment(po.id, body); setDraft(""); setAll(true); } catch (e) { toast.push("error", Qt(e)); } finally { setSending(false); }
+    try { await f.addComment(po.id, body, zfKeep(body, cments, f.name)); setDraft(""); setCments([]); setAll(true); } catch (e) { toast.push("error", Qt(e)); } finally { setSending(false); }
   }
   var shown = all ? cm : cm.slice(-2);
   var text = po.body || "", long = text.length > 420 && !full;
@@ -13155,7 +13184,7 @@ function ZfPost(p) {
       h("div", { className: "zf-bt" },
         h("strong", null, po.kind === "birthday" ? "Happy Birthday, " + zfFirst(subj) + "! \uD83C\uDF89" : zfFirst(subj) + " \u00B7 " + yrs + (yrs === 1 ? " year" : " years") + " at MINDz"),
         h("span", null, po.kind === "birthday" ? (po.subject_user_id === f.uid ? "The whole team is celebrating you today." : "Drop a wish for " + zfFirst(subj) + " below.") : "Thank you for building this with us."))) : null,
-    text ? (bgMode ? h("div", { className: "zf-bgpost zf-bg" + po.meta.bg }, h("span", { dir: "auto" }, text)) : h("p", { className: "zf-body", dir: "auto" }, zfLinkify(long ? text.slice(0, 420) + "\u2026" : text))) : null,
+    text ? (bgMode ? h("div", { className: "zf-bgpost zf-bg" + po.meta.bg }, h("span", { dir: "auto" }, text)) : h("p", { className: "zf-body", dir: "auto" }, zfRich(long ? text.slice(0, 420) + "\u2026" : text, po.mentions, f.name))) : null,
     long ? h("button", { type: "button", className: "zf-link", onClick: function () { setFull(true); } }, "See more") : null,
     h(ZfPhotos, { photos: po.photos, onOpen: f.openPhoto }),
     poll ? h("div", { className: "zf-poll", role: "group", "aria-label": "Poll" },
@@ -13178,17 +13207,17 @@ function ZfPost(p) {
       shown.map(function (c) {
         var l = f.rx("comment", c.id), liked = l.some(function (r) { return r.user_id === f.uid; }), cn = f.name(c.author_id);
         return h("div", { key: c.id, className: "zf-cm" }, h(PrAvatar, { id: c.author_id, name: cn, src: f.av(c.author_id), size: 32 }),
-          h("div", { className: "zf-cmb" }, h("div", { className: "zf-bub" }, h("b", null, cn), h("span", { dir: "auto" }, zfLinkify(c.body))),
+          h("div", { className: "zf-cmb" }, h("div", { className: "zf-bub" }, h("b", null, cn), h("span", { dir: "auto" }, zfRich(c.body, c.mentions, f.name))),
             h("div", { className: "zf-cmm" }, h("span", null, zfAgo(c.created_at)),
               h("button", { type: "button", className: liked ? "on" : "", "aria-pressed": liked ? "true" : "false", onClick: function () { f.react("comment", c.id, "like"); } }, "\uD83D\uDC4D Like" + (l.length ? " \u00B7 " + l.length : "")),
               c.author_id === f.uid || f.isDirector ? h("button", { type: "button", onClick: function () { f.delComment(c); } }, "Delete") : null)));
       }),
       h("div", { className: "zf-cmw" }, h(PrAvatar, { id: f.uid, name: f.name(f.uid), src: f.av(f.uid), size: 32 }),
-        h("input", {
+        h("div", { className: "zf-tawrap" }, h("input", {
           className: "zf-cin", dir: "auto", maxLength: 1500, value: draft, placeholder: "Write a comment\u2026 \u00B7 \u0627\u0643\u062A\u0628 \u062A\u0639\u0644\u064A\u0642", "aria-label": "Write a comment", "data-testid": "zf-cin",
           onChange: function (e) { setDraft(e.target.value); },
           onKeyDown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }
-        }),
+        }), h(ZfSuggest, { f: f, text: draft, onPick: function (x) { setDraft(zfPickText(draft, x.name)); setCments(function (a) { return a.indexOf(x.id) < 0 ? a.concat([x.id]) : a; }); } })),
         h("button", { type: "button", className: "zf-send", "aria-label": "Send comment", disabled: sending || !draft.trim(), onClick: function () { send(); } }, "\u27A4"))));
 }
 
@@ -13339,8 +13368,8 @@ function ZfeedHome() {
         if (r.error) throw r.error;
       } catch (e) { toast.push("error", Qt(e)); load(); }
     },
-    addComment: async function (postId, body) {
-      var r = await ve.from("feed_comments").insert({ post_id: postId, workspace_id: ws, author_id: uid, body: body }).select().single();
+    addComment: async function (postId, body, mentions) {
+      var r = await ve.from("feed_comments").insert({ post_id: postId, workspace_id: ws, author_id: uid, body: body, mentions: mentions || [] }).select().single();
       if (r.error) throw r.error;
       S.comments[1](function (o) { var n = Object.assign({}, o); n[postId] = (n[postId] || []).concat([r.data]); return n; });
     },
@@ -13499,6 +13528,14 @@ var ZF_CSS = [
   ".zf-lb{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:20px}",
   ".zf-lb img{max-width:100%;max-height:92vh;border-radius:10px;object-fit:contain}",
   ".zf-lb-x{position:absolute;top:14px;right:18px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:28px;cursor:pointer;line-height:1}",
+  ".zf-post-card:focus-within,.zf-compose:focus-within{position:relative;z-index:20}",
+  ".zf-tawrap{position:relative;flex:1;min-width:0;display:grid}",
+  ".zf-tawrap .zf-cin{width:100%}",
+  ".zf-sug{position:absolute;left:0;top:100%;margin:4px 0 0;padding:6px;list-style:none;z-index:8;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.22);min-width:230px}",
+  ".zf-sug button{display:flex;gap:8px;align-items:center;width:100%;font:inherit;border:0;background:none;color:var(--ink);padding:6px 10px;border-radius:10px;cursor:pointer;min-height:42px;text-align:left}",
+  ".zf-sug button:hover{background:var(--soft)}",
+  ".zf-men{color:#0d5fb3;font-weight:700;background:rgba(13,95,179,.1);border-radius:6px;padding:0 3px}",
+  "[data-theme=dark] .zf-men{color:#8fc1ff;background:rgba(143,193,255,.14)}",
   ".zf-sh2{margin-top:14px}",
   ".zf-medal{font-size:1.4rem;width:28px;text-align:center}",
   ".zf-post-card{animation:zfup .4s ease both}",
