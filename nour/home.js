@@ -95,20 +95,12 @@
 
   function build() {
     var st = state.status || {}, preview = !st.published && st.can_preview
-    var sec = h('section', { id: ID, 'aria-labelledby': 'nw-h' })
-    var ribbon = preview ? h('div', { class: 'nw-ribbon', role: 'note' }, 'PREVIEW. Only you can see this. Employees do not see it until you publish it in NOUR, Control.') : null
-    if (ribbon) sec.appendChild(ribbon)
+    var sec = h('section', { id: ID, class: 'nw-compact', 'aria-label': 'NOUR, your People and Culture partner' })
+    if (preview) sec.appendChild(h('div', { class: 'nw-ribbon', role: 'note' }, 'PREVIEW. Only you can see this until you publish it in NOUR, Control.'))
     var base = /github\.io$/.test(location.hostname) ? 'nour/' : 'https://merokamansh-dot.github.io/mindz-tasks-app/nour/'
-    if (!state.expanded) {
-      sec.appendChild(h('div', { class: 'nw-bar' }, h('img', { src: (window.__nourPortrait || base + 'nour-portrait.jpg'), alt: '' }), h('span', {}, 'NOUR, your People & Culture Partner'),
-        h('button', { class: 'nw-s', type: 'button', on: { click: function () { state.expanded = true; mark('undismiss'); rebuild() } } }, 'Show welcome'),
-        chatBtn('nw-p', base)))
-      if (panel && !panel.hidden) sec.appendChild(panel)
-      return sec
-    }
     var vidBox = h('div', { class: 'nw-vid', hidden: '' })
     var video = null
-    function openVideo(play) {
+    function toggleVideo() {
       if (!video) {
         video = h('video', { controls: '', preload: 'none', playsinline: '', poster: base + 'nour-intro-poster.jpg', 'aria-label': 'NOUR introduction video, 41 seconds, with English subtitles' },
           h('source', { src: base + 'nour-intro.mp4', type: 'video/mp4' }),
@@ -116,27 +108,22 @@
           'Your browser cannot play this video.')
         video.addEventListener('play', function () { mark('video_seen') })
         vidBox.appendChild(video)
-        vidBox.appendChild(h('p', { class: 'nw-note' }, 'This introduction is a silent video with English captions. Use the player controls to pause, replay or turn captions on or off.'))
       }
-      vidBox.hidden = false
-      if (play) { try { video.play() } catch (e) { /* user can press play */ } }
-      try { vidBox.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) } catch (e) { /* ignore */ }
+      vidBox.hidden = !vidBox.hidden
+      if (vidBox.hidden) { try { video.pause() } catch (e) { /* ignore */ } } else { try { video.play() } catch (e) { /* user can press play */ } }
     }
-    var meet = h('button', { class: 'nw-p', type: 'button', on: { click: function () { openVideo(true) } } }, 'Meet NOUR')
-    var chat = chatBtn('nw-s', base)
-    var hide = h('button', { class: 'nw-q', type: 'button', on: { click: function () { state.expanded = false; mark('dismiss'); rebuild() } } }, 'Hide this for now')
-    sec.appendChild(h('div', { class: 'nw-hero' },
-      h('div', { class: 'nw-copy' }, h('div', { class: 'nw-eyebrow' }, 'New at MINDz'),
-        h('h2', { id: 'nw-h' }, 'Meet NOUR — Your People & Culture Partner'),
-        h('p', { class: 'nw-sub' }, 'Your AI-powered HR companion, here to make your work experience at MINDz easier.'),
-        h('div', { class: 'nw-btns' }, meet, chat, hide)),
-      h('div', { class: 'nw-face' }, h('img', { src: (window.__nourPortrait || base + 'nour-portrait.jpg'), alt: 'NOUR, MINDz AI People and Culture partner', width: '260', height: '260' }), h('div', { class: 'nw-tag' }, h('b', {}, 'NOUR'), ' · AI assistant'))))
+    sec.appendChild(h('div', { class: 'nw-c-top' },
+      h('img', { src: (window.__nourPortrait || base + 'nour-portrait.jpg'), alt: '', width: '52', height: '52' }),
+      h('div', {}, h('b', {}, 'NOUR'), h('span', {}, 'AI People & Culture Partner'))))
+    sec.appendChild(h('p', { class: 'nw-c-sub' }, 'Ask about HR, leave, requests, tasks or MINDz. Type it or say it.'))
+    sec.appendChild(h('div', { class: 'nw-c-btns' }, chatBtn('nw-p', base), talkBtn('nw-s', base)))
     if (panel && !panel.hidden) sec.appendChild(panel)
+    sec.appendChild(h('button', { class: 'nw-q', type: 'button', on: { click: toggleVideo } }, '\u25B6 Meet NOUR (video)'))
     sec.appendChild(vidBox)
-    var grid = h('div', { class: 'nw-grid' })
-    CATS.forEach(function (c, i) { grid.appendChild(h('div', { class: 'nw-c' }, h('b', {}, h('i', { 'aria-hidden': 'true' }, String(i + 1)), c[0]), h('span', {}, c[1]))) })
-    sec.appendChild(h('div', { class: 'nw-help' }, h('h3', {}, 'What can NOUR help you with?'), grid))
-    sec.appendChild(h('div', { class: 'nw-ai', role: 'note' }, h('b', {}, 'NOUR is an AI assistant. '), 'She can provide information, prepare requests and coordinate workflows. She cannot independently make final decisions about hiring, dismissal, salary changes, promotions or disciplinary action. Those decisions always stay with management.'))
+    var more = h('details', { class: 'nw-more' }, h('summary', {}, 'What can NOUR help with?'))
+    var ul = h('ul', {}); CATS.forEach(function (c) { ul.appendChild(h('li', {}, h('b', {}, c[0]), ' ' + c[1])) }); more.appendChild(ul)
+    more.appendChild(h('p', { class: 'nw-ai2' }, 'NOUR is an AI assistant. She cannot make final decisions on hiring, dismissal or pay.'))
+    sec.appendChild(more)
     return sec
   }
   function rebuild() { var o = document.getElementById(ID); if (o) { var n = build(); o.parentNode.replaceChild(n, o) } }
@@ -144,11 +131,18 @@
   var raf = 0
   // The real Z Cloud home is <main class="hh"> with a ".hh-hero" greeting at the top. The block sits right under it.
   // (".home-block" is only the "brain in motion" tab of the About card, so it is a fallback only.)
+  function slot() {
+    var d = document.getElementById('nour-slot-d'), m = document.getElementById('nour-slot-m')
+    if (d && d.parentNode && d.parentNode.offsetParent !== null) return d
+    if (m && m.parentNode && m.parentNode.offsetParent !== null) return m
+    return d || m
+  }
   function ensure() {
     var st = state.status, cur = document.getElementById(ID)
     var show = !!st && (st.published || st.can_preview) && !!token()
-    var hero = document.querySelector('.hh-hero'), anchor = hero ? null : document.querySelector('.home-block')
-    if (!show || (!hero && !anchor)) { if (cur) cur.remove(); return }
+    var sl = slot(), hero = document.querySelector('.hh-hero'), anchor = hero ? null : document.querySelector('.home-block')
+    if (!show || (!sl && !hero && !anchor)) { if (cur) cur.remove(); return }
+    if (sl) { if (cur && cur.parentNode === sl) return; if (cur) cur.remove(); sl.appendChild(build()); return }
     if (hero) { if (cur && cur.previousElementSibling === hero) return; if (cur) cur.remove(); hero.parentNode.insertBefore(build(), hero.nextSibling); return }
     if (cur && (cur.nextElementSibling === anchor || (cur.nextElementSibling && cur.nextElementSibling.id === 'mz-people'))) return
     if (cur) cur.remove()
@@ -160,6 +154,25 @@
     ensure()
   }
   var style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style)
+  var style2 = document.createElement('style'); style2.textContent =
+    '.nour-slot:empty{display:none}' +
+    '#nour-welcome.nw-compact{margin:0;border-radius:18px;padding:14px;display:grid;gap:10px;box-shadow:0 1px 0 rgba(0,0,0,.04),0 8px 24px rgba(13,95,179,.10)}' +
+    '#nour-welcome .nw-c-top{display:flex;gap:10px;align-items:center}#nour-welcome .nw-c-top img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #FCFF59;flex:none}' +
+    '#nour-welcome .nw-c-top b{display:block;font-size:17px;font-weight:800;color:var(--n)}#nour-welcome .nw-c-top span{font-size:12.5px;color:#5b6b82}' +
+    '#nour-welcome .nw-c-sub{font-size:13.5px;color:#3b4a60;line-height:1.45}' +
+    '#nour-welcome .nw-c-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+    '#nour-welcome.nw-compact .nw-c-btns button{padding:9px 10px;font-size:14px;width:100%;justify-content:center}#nour-welcome .nw-lhead button.nw-s{padding:7px 16px;font-size:14px}' +
+    '#nour-welcome.nw-compact button.nw-q{padding:2px 0;font-size:13px;justify-self:start}' +
+    '#nour-welcome.nw-compact .nw-ribbon{border-radius:10px;font-size:12px;padding:5px 8px}' +
+    '#nour-welcome.nw-compact .nw-vid{padding:0;background:none;border:0}#nour-welcome.nw-compact .nw-vid video{max-height:220px}' +
+    '#nour-welcome .nw-more summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--b);min-height:28px;display:flex;align-items:center}' +
+    '#nour-welcome .nw-more ul{margin:8px 0 0;padding-left:18px;display:grid;gap:6px;font-size:12.5px;color:#3b4a60}#nour-welcome .nw-more li b{color:var(--n)}' +
+    '#nour-welcome .nw-ai2{font-size:12px;color:#5b6b82;margin-top:8px}' +
+    '#nour-welcome .nw-live:not([hidden]){position:fixed;right:16px;bottom:16px;z-index:9500;width:min(470px,calc(100vw - 24px));max-height:min(84vh,780px);overflow:auto;border:1px solid #d6e2f3;border-radius:18px;box-shadow:0 24px 70px rgba(2,15,34,.4)}' +
+    '[data-theme=dark] #nour-welcome.nw-compact{background:#0f1a2b;border-color:#243650;color:#eaf1fb}[data-theme=dark] #nour-welcome .nw-c-top b,[data-theme=dark] #nour-welcome .nw-more li b{color:#fff}[data-theme=dark] #nour-welcome .nw-c-sub,[data-theme=dark] #nour-welcome .nw-more ul{color:#b8c6da}[data-theme=dark] #nour-welcome .nw-c-top span,[data-theme=dark] #nour-welcome .nw-ai2{color:#8fa3bf}' +
+    ''
+  document.head.appendChild(style2)
+  window.addEventListener('resize', function () { if (!raf) raf = requestAnimationFrame(function () { raf = 0; tick() }) })
   new MutationObserver(function () { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; tick() }) }).observe(document.body, { childList: true, subtree: true })
   window.addEventListener('hashchange', function () { state.at = 0; tick() })
   tick()
