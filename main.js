@@ -12892,6 +12892,544 @@ function WeeklyReports() {
 }
 /*WR_END*/
 
+/*ZFEED_START*/
+/* ===== Team Feed on Home: posts, photos, reactions, comments, birthdays, anniversaries, kudos ===== */
+var ZF_RX = [["like", "\uD83D\uDC4D", "Like"], ["love", "\u2764\uFE0F", "Love"], ["haha", "\uD83D\uDE02", "Haha"], ["wow", "\uD83D\uDE2E", "Wow"], ["clap", "\uD83D\uDC4F", "Clap"], ["fire", "\uD83D\uDD25", "Fire"]];
+var ZF_PAGE = 8, ZF_MAX_PHOTOS = 4, ZF_MDAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+var ZF_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+var zfAv = {}, zfSigned = {};
+function zfToday() { return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }); }
+function zfFirst(n) { return String(n || "").trim().split(/\s+/)[0] || "there"; }
+function zfAgo(iso) {
+  var t = new Date(iso).getTime(), s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 45) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  if (s < 172800) return "Yesterday";
+  if (s < 7 * 86400) return Math.round(s / 86400) + " days ago";
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" });
+}
+function zfDay(d) { var x = new Date(d + "T12:00:00Z"); return x.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }); }
+function zfUuid() { try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {} return "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function zfShrink(file) {
+  return new Promise(function (res, rej) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var M = 1600, w = img.naturalWidth || img.width, hh = img.naturalHeight || img.height, k = Math.min(1, M / Math.max(w, hh));
+      var cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(hh * k)), c = document.createElement("canvas");
+      c.width = cw; c.height = ch;
+      var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); g.drawImage(img, 0, 0, cw, ch);
+      URL.revokeObjectURL(url);
+      c.toBlob(function (b) { b ? res({ blob: b, w: cw, h: ch }) : rej(new Error("Could not read that picture.")); }, "image/jpeg", 0.82);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("That file is not a picture the app can read.")); };
+    img.src = url;
+  });
+}
+function zfLinkify(text) {
+  var out = [], re = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, last = 0, m, i = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    out.push(ccx_h("a", { key: "l" + i++, href: m[0], target: "_blank", rel: "noopener noreferrer" }, m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+function zfUseAvatars(ids) {
+  var s = la.useState(0), tick = s[1], key = ids.slice().sort().join(",");
+  la.useEffect(function () {
+    var need = ids.filter(function (i) { return i && zfAv[i] === undefined; });
+    if (!need.length) return;
+    need.forEach(function (i) { zfAv[i] = null; });
+    ve.from("user_avatars").select("user_id,data").in("user_id", need).then(function (r) {
+      if (r && r.data) r.data.forEach(function (z) { zfAv[z.user_id] = z.data; });
+      tick(function (n) { return n + 1; });
+    }, function () {});
+  }, [key]); // eslint-disable-line
+  return function (id) { return zfAv[id] || null; };
+}
+
+function ZfLightbox(p) {
+  var h = ccx_h;
+  la.useEffect(function () {
+    var k = function (e) { if (e.key === "Escape") p.onClose(); };
+    document.addEventListener("keydown", k);
+    return function () { document.removeEventListener("keydown", k); };
+  }, []); // eslint-disable-line
+  return h("div", { className: "zf-lb", role: "dialog", "aria-label": "Photo", onClick: p.onClose },
+    h("button", { type: "button", className: "zf-lb-x", "aria-label": "Close photo", onClick: p.onClose }, "\u00D7"),
+    h("img", { src: p.src, alt: "", onClick: function (e) { e.stopPropagation(); } }));
+}
+
+function ZfPhotos(p) {
+  var h = ccx_h, s = la.useState(0), tick = s[1], photos = p.photos || [], key = photos.map(function (x) { return x.path; }).join("|");
+  la.useEffect(function () {
+    var now = Date.now(), need = photos.map(function (x) { return x.path; }).filter(function (q) { var c = zfSigned[q]; return !c || c.exp < now + 60000; });
+    if (!need.length) return;
+    var dead = false;
+    ve.storage.from("feed-photos").createSignedUrls(need, 3600).then(function (r) {
+      var e = Date.now() + 3600000;
+      ((r && r.data) || []).forEach(function (z) { if (z.signedUrl) zfSigned[z.path] = { url: z.signedUrl, exp: e }; });
+      if (!dead) tick(function (n) { return n + 1; });
+    }, function () {});
+    return function () { dead = true; };
+  }, [key]); // eslint-disable-line
+  if (!photos.length) return null;
+  var n = Math.min(photos.length, 4);
+  return h("div", { className: "zf-ph zf-ph" + n }, photos.slice(0, 4).map(function (x, i) {
+    var c = zfSigned[x.path], single = photos.length === 1, st = single && x.w && x.h ? { aspectRatio: String(Math.min(2, Math.max(0.6, x.w / x.h))) } : null;
+    return h("button", { key: x.path, type: "button", className: "zf-phb", style: st, "aria-label": "Open photo " + (i + 1), onClick: function () { if (c) p.onOpen(c.url); } },
+      c ? h("img", { src: c.url, alt: "", loading: "lazy" }) : h("span", { className: "zf-sk" }),
+      i === 3 && photos.length > 4 ? h("span", { className: "zf-more" }, "+" + (photos.length - 4)) : null);
+  }));
+}
+
+function ZfComposer(p) {
+  var f = p.f, h = ccx_h, toast = ia();
+  var t = la.useState(""), text = t[0], setText = t[1];
+  var fs = la.useState([]), files = fs[0], setFiles = fs[1];
+  var b = la.useState(false), busy = b[0], setBusy = b[1];
+  var km = la.useState(false), kudos = km[0], setKudos = km[1];
+  var k = la.useState(""), kto = k[0], setKto = k[1];
+  var inp = la.useRef(null), ta = la.useRef(null), me = f.name(f.uid);
+  function grow(el) { if (!el) return; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 320) + "px"; }
+  async function pick(e) {
+    var list = Array.prototype.slice.call(e.target.files || []); e.target.value = "";
+    if (!list.length) return;
+    if (files.length >= ZF_MAX_PHOTOS) { toast.push("info", "Up to " + ZF_MAX_PHOTOS + " photos per post."); return; }
+    setBusy(true);
+    try {
+      var out = [];
+      for (var i = 0; i < list.length && files.length + out.length < ZF_MAX_PHOTOS; i++) {
+        if (!/^image\//.test(list[i].type)) continue;
+        var r = await zfShrink(list[i]); r.url = URL.createObjectURL(r.blob); out.push(r);
+      }
+      setFiles(function (o) { return o.concat(out); });
+    } catch (err) { toast.push("error", Qt(err)); } finally { setBusy(false); }
+  }
+  function drop(i) { setFiles(function (o) { try { URL.revokeObjectURL(o[i].url); } catch (e) {} return o.filter(function (_, j) { return j !== i; }); }); }
+  async function submit() {
+    var body = text.trim();
+    if (busy || (!body && !files.length)) return;
+    if (kudos && !kto) { toast.push("info", "Pick who the kudos is for."); return; }
+    setBusy(true);
+    var up = [];
+    try {
+      for (var i = 0; i < files.length; i++) {
+        var path = f.ws + "/" + f.uid + "/" + zfUuid() + ".jpg";
+        var r = await ve.storage.from("feed-photos").upload(path, files[i].blob, { contentType: "image/jpeg", cacheControl: "3600" });
+        if (r.error) throw r.error;
+        up.push({ path: path, w: files[i].w, h: files[i].h });
+      }
+      var ins = await ve.from("feed_posts").insert({ workspace_id: f.ws, author_id: f.uid, kind: kudos ? "kudos" : "post", body: body, photos: up, subject_user_id: kudos ? kto : null });
+      if (ins.error) throw ins.error;
+      files.forEach(function (x) { try { URL.revokeObjectURL(x.url); } catch (e) {} });
+      setFiles([]); setText(""); setKudos(false); setKto("");
+      if (ta.current) ta.current.style.height = "auto";
+      f.reload();
+    } catch (err) {
+      if (up.length) ve.storage.from("feed-photos").remove(up.map(function (x) { return x.path; }));
+      toast.push("error", Qt(err));
+    } finally { setBusy(false); }
+  }
+  var others = f.people.filter(function (x) { return x.id !== f.uid; });
+  return h("div", { className: "zf-card zf-compose", "data-testid": "zf-compose" },
+    h("div", { className: "zf-crow" },
+      h(PrAvatar, { id: f.uid, name: me, src: f.av(f.uid), size: 42 }),
+      h("textarea", {
+        ref: ta, className: "zf-ta", dir: "auto", rows: 1, maxLength: 4000, value: text, "data-testid": "zf-text",
+        "aria-label": "Write a post",
+        placeholder: kudos ? "Say why they deserve it \u2014 \u0642\u0648\u0644 \u0644\u064A\u0647 \u0647\u0648 \u0645\u0633\u062A\u062D\u0642" : "What's on your mind, " + zfFirst(me) + "?",
+        onChange: function (e) { setText(e.target.value); grow(e.target); }
+      })),
+    kudos ? h("div", { className: "zf-kto" }, h("span", null, "\uD83C\uDF1F Kudos to"),
+      h("select", { value: kto, "aria-label": "Kudos to", onChange: function (e) { setKto(e.target.value); } },
+        h("option", { value: "" }, "Choose a colleague\u2026"),
+        others.map(function (x) { return h("option", { key: x.id, value: x.id }, x.name); }))) : null,
+    files.length ? h("div", { className: "zf-prev" }, files.map(function (x, i) {
+      return h("figure", { key: x.url }, h("img", { src: x.url, alt: "" }), h("button", { type: "button", "aria-label": "Remove photo", onClick: function () { drop(i); } }, "\u00D7"));
+    })) : null,
+    h("div", { className: "zf-bar" },
+      h("div", { className: "zf-tools" },
+        h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, ref: inp, onChange: pick, "data-testid": "zf-file" }),
+        h("button", { type: "button", className: "zf-tool", disabled: busy || files.length >= ZF_MAX_PHOTOS, onClick: function () { if (inp.current) inp.current.click(); } }, "\uD83D\uDCF7 Photo"),
+        h("button", { type: "button", className: "zf-tool" + (kudos ? " on" : ""), "aria-pressed": kudos ? "true" : "false", onClick: function () { setKudos(!kudos); if (kudos) setKto(""); } }, "\uD83C\uDF1F Kudos")),
+      h("button", { type: "button", className: "zf-post", "data-testid": "zf-post", disabled: busy || (!text.trim() && !files.length), onClick: submit }, busy ? "Posting\u2026" : "Post")));
+}
+
+function ZfPost(p) {
+  var f = p.f, po = p.post, h = ccx_h, toast = ia();
+  var cm = f.comments[po.id] || [], rx = f.rx("post", po.id);
+  var s1 = la.useState(false), all = s1[0], setAll = s1[1];
+  var s2 = la.useState(""), draft = s2[0], setDraft = s2[1];
+  var s3 = la.useState(false), menu = s3[0], setMenu = s3[1];
+  var s4 = la.useState(false), sending = s4[0], setSending = s4[1];
+  var s5 = la.useState(false), conf = s5[0], setConf = s5[1];
+  var s6 = la.useState(false), full = s6[0], setFull = s6[1];
+  var wrap = la.useRef(null);
+  var cel = po.kind === "birthday" || po.kind === "anniversary", kud = po.kind === "kudos";
+  var subj = po.subject_user_id ? f.name(po.subject_user_id) : "", author = po.author_id ? f.name(po.author_id) : "Z Cloud";
+  var canDel = po.author_id === f.uid || f.isDirector;
+  la.useEffect(function () {
+    if (!menu) return;
+    var c = function (e) { if (wrap.current && !wrap.current.contains(e.target)) { setMenu(false); setConf(false); } };
+    document.addEventListener("mousedown", c);
+    return function () { document.removeEventListener("mousedown", c); };
+  }, [menu]);
+  var counts = {}, mine = null;
+  rx.forEach(function (r) { counts[r.emoji] = (counts[r.emoji] || 0) + 1; if (r.user_id === f.uid) mine = r.emoji; });
+  function who(em) { return rx.filter(function (r) { return r.emoji === em; }).map(function (r) { return f.name(r.user_id); }).join(", "); }
+  async function send(body) {
+    body = (body || draft).trim();
+    if (!body || sending) return;
+    setSending(true);
+    try { await f.addComment(po.id, body); setDraft(""); setAll(true); } catch (e) { toast.push("error", Qt(e)); } finally { setSending(false); }
+  }
+  var shown = all ? cm : cm.slice(-2);
+  var text = po.body || "", long = text.length > 420 && !full;
+  var wishes = po.kind === "birthday" ? ["Happy Birthday! \uD83C\uDF89", "\u0643\u0644 \u0633\u0646\u0629 \u0648\u0625\u0646\u062A \u0637\u064A\u0628 \uD83C\uDF82", "Have an amazing year \u2728"]
+    : po.kind === "anniversary" ? ["Congratulations! \uD83D\uDC4F", "\u0645\u0628\u0631\u0648\u0643 \u064A\u0627 \u0628\u0637\u0644 \uD83C\uDF89", "So proud of you \uD83D\uDC9B"] : null;
+  var yrs = po.meta && po.meta.years ? Number(po.meta.years) : 0;
+  var head = cel
+    ? h("div", { className: "zf-who" }, h("span", { className: "zf-zlogo", "aria-hidden": "true" }, "Z"), h("div", null, h("b", null, "Z Cloud"), h("small", null, zfAgo(po.created_at))))
+    : h("div", { className: "zf-who" }, h(PrAvatar, { id: po.author_id, name: author, src: f.av(po.author_id), size: 42 }),
+      h("div", null, h("b", null, author, kud && subj ? h("span", { className: "zf-to" }, " \u27A1 ", h("span", null, subj)) : null),
+        h("small", null, zfAgo(po.created_at), po.pinned ? h("span", { className: "zf-pin" }, "\uD83D\uDCCC Pinned") : null)));
+  return h("article", { className: "zf-card zf-post-card" + (kud ? " zf-kud" : "") + (cel ? " zf-celp" : ""), "data-testid": "zf-post-card" },
+    h("div", { className: "zf-ph-top" }, head,
+      canDel || f.isDirector ? h("div", { className: "zf-menu", ref: wrap },
+        h("button", { type: "button", className: "zf-dots", "aria-label": "Post options", "aria-expanded": menu ? "true" : "false", onClick: function () { setMenu(!menu); setConf(false); } }, "\u22EF"),
+        menu ? h("div", { className: "zf-pop", role: "menu" },
+          f.isDirector ? h("button", { type: "button", role: "menuitem", onClick: function () { setMenu(false); f.pin(po); } }, po.pinned ? "Unpin post" : "\uD83D\uDCCC Pin to top") : null,
+          canDel ? h("button", { type: "button", role: "menuitem", className: "zf-danger", onClick: function () { if (!conf) { setConf(true); return; } setMenu(false); f.delPost(po); } }, conf ? "Tap again to delete" : "Delete post") : null) : null) : null),
+    cel ? h("div", { className: "zf-banner " + (po.kind === "birthday" ? "zf-bd" : "zf-an") },
+      h("span", { className: "zf-bi", "aria-hidden": "true" }, po.kind === "birthday" ? "\uD83C\uDF82" : "\uD83C\uDFC5"),
+      h(PrAvatar, { id: po.subject_user_id, name: subj, src: f.av(po.subject_user_id), size: 64 }),
+      h("div", { className: "zf-bt" },
+        h("strong", null, po.kind === "birthday" ? "Happy Birthday, " + zfFirst(subj) + "! \uD83C\uDF89" : zfFirst(subj) + " \u00B7 " + yrs + (yrs === 1 ? " year" : " years") + " at MINDz"),
+        h("span", null, po.kind === "birthday" ? (po.subject_user_id === f.uid ? "The whole team is celebrating you today." : "Drop a wish for " + zfFirst(subj) + " below.") : "Thank you for building this with us."))) : null,
+    text ? h("p", { className: "zf-body", dir: "auto" }, zfLinkify(long ? text.slice(0, 420) + "\u2026" : text)) : null,
+    long ? h("button", { type: "button", className: "zf-link", onClick: function () { setFull(true); } }, "See more") : null,
+    h(ZfPhotos, { photos: po.photos, onOpen: f.openPhoto }),
+    h("div", { className: "zf-rxrow", role: "group", "aria-label": "Reactions" }, ZF_RX.map(function (r) {
+      var c = counts[r[0]] || 0;
+      return h("button", { key: r[0], type: "button", className: "zf-rx" + (mine === r[0] ? " on" : "") + (c ? "" : " zero"), "aria-pressed": mine === r[0] ? "true" : "false", "aria-label": r[2] + (c ? " (" + c + ")" : ""), title: c ? r[2] + " \u00B7 " + who(r[0]) : r[2], onClick: function () { f.react("post", po.id, r[0]); } },
+        h("span", null, r[1]), c ? h("b", null, c) : null);
+    })),
+    wishes && po.subject_user_id !== f.uid ? h("div", { className: "zf-wishes" }, wishes.map(function (w) {
+      return h("button", { key: w, type: "button", className: "zf-wish", disabled: sending, onClick: function () { send(w); } }, w);
+    })) : null,
+    h("div", { className: "zf-cms" },
+      cm.length > 2 && !all ? h("button", { type: "button", className: "zf-link", onClick: function () { setAll(true); } }, "View all " + cm.length + " comments") : null,
+      shown.map(function (c) {
+        var l = f.rx("comment", c.id), liked = l.some(function (r) { return r.user_id === f.uid; }), cn = f.name(c.author_id);
+        return h("div", { key: c.id, className: "zf-cm" }, h(PrAvatar, { id: c.author_id, name: cn, src: f.av(c.author_id), size: 32 }),
+          h("div", { className: "zf-cmb" }, h("div", { className: "zf-bub" }, h("b", null, cn), h("span", { dir: "auto" }, zfLinkify(c.body))),
+            h("div", { className: "zf-cmm" }, h("span", null, zfAgo(c.created_at)),
+              h("button", { type: "button", className: liked ? "on" : "", "aria-pressed": liked ? "true" : "false", onClick: function () { f.react("comment", c.id, "like"); } }, "\uD83D\uDC4D Like" + (l.length ? " \u00B7 " + l.length : "")),
+              c.author_id === f.uid || f.isDirector ? h("button", { type: "button", onClick: function () { f.delComment(c); } }, "Delete") : null)));
+      }),
+      h("div", { className: "zf-cmw" }, h(PrAvatar, { id: f.uid, name: f.name(f.uid), src: f.av(f.uid), size: 32 }),
+        h("input", {
+          className: "zf-cin", dir: "auto", maxLength: 1500, value: draft, placeholder: "Write a comment\u2026 \u00B7 \u0627\u0643\u062A\u0628 \u062A\u0639\u0644\u064A\u0642", "aria-label": "Write a comment", "data-testid": "zf-cin",
+          onChange: function (e) { setDraft(e.target.value); },
+          onKeyDown: function (e) { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }
+        }),
+        h("button", { type: "button", className: "zf-send", "aria-label": "Send comment", disabled: sending || !draft.trim(), onClick: function () { send(); } }, "\u27A4"))));
+}
+
+function ZfBirthday(p) {
+  var f = p.f, h = ccx_h, toast = ia();
+  var b = f.bd || {}, s1 = la.useState(b.month || 1), mo = s1[0], setMo = s1[1];
+  var s2 = la.useState(b.day || 1), dy = s2[0], setDy = s2[1];
+  var s3 = la.useState(!!b.hide), hide = s3[0], setHide = s3[1];
+  var s4 = la.useState(false), busy = s4[0], setBusy = s4[1];
+  async function save() {
+    if (dy > ZF_MDAYS[mo - 1]) { toast.push("info", "That day does not exist in " + ZF_MONTHS[mo - 1] + "."); return; }
+    setBusy(true);
+    try {
+      var r = await ve.from("feed_birthdays").upsert({ workspace_id: f.ws, user_id: f.uid, month: mo, day: dy, hide: hide, updated_at: new Date().toISOString() }, { onConflict: "workspace_id,user_id" });
+      if (r.error) throw r.error;
+      await ve.rpc("feed_ensure_celebrations", { p_ws: f.ws });
+      toast.push("success", hide ? "Saved. Your birthday stays private." : "Birthday saved. The team will celebrate you!");
+      p.onDone(); f.reload();
+    } catch (e) { toast.push("error", Qt(e)); } finally { setBusy(false); }
+  }
+  async function clear() {
+    setBusy(true);
+    try { var r = await ve.from("feed_birthdays").delete().eq("user_id", f.uid); if (r.error) throw r.error; toast.push("success", "Removed."); p.onDone(); f.reload(); }
+    catch (e) { toast.push("error", Qt(e)); } finally { setBusy(false); }
+  }
+  return h("div", { className: "zf-bdf" },
+    h("div", { className: "zf-bdr" },
+      h("select", { value: mo, "aria-label": "Month", onChange: function (e) { setMo(Number(e.target.value)); } }, ZF_MONTHS.map(function (m, i) { return h("option", { key: m, value: i + 1 }, m); })),
+      h("select", { value: dy, "aria-label": "Day", onChange: function (e) { setDy(Number(e.target.value)); } }, Array.from({ length: 31 }, function (_, i) { return h("option", { key: i, value: i + 1 }, i + 1); }))),
+    h("label", { className: "zf-chk" }, h("input", { type: "checkbox", checked: hide, onChange: function (e) { setHide(e.target.checked); } }), "Don't show my birthday to the team"),
+    h("p", { className: "zf-muted" }, "Only the day and month are used. We never store the year."),
+    h("div", { className: "zf-bdb" },
+      h("button", { type: "button", className: "zf-post", disabled: busy, onClick: save }, "Save"),
+      h("button", { type: "button", className: "zf-tool", disabled: busy, onClick: p.onDone }, "Cancel"),
+      f.bd ? h("button", { type: "button", className: "zf-link", disabled: busy, onClick: clear }, "Remove") : null));
+}
+
+function ZfSide(p) {
+  var f = p.f, h = ccx_h, today = zfToday();
+  var s = la.useState(false), edit = s[0], setEdit = s[1];
+  var td = f.cel.filter(function (c) { return c.on_date === today; }), up = f.cel.filter(function (c) { return c.on_date !== today; }).slice(0, 6);
+  function row(c, big) {
+    var n = f.name(c.user_id), bd = c.kind === "birthday";
+    return h("li", { key: c.kind + c.user_id, className: "zf-crow2" + (big ? " today" : "") },
+      h(PrAvatar, { id: c.user_id, name: n, src: f.av(c.user_id), size: big ? 40 : 32 }),
+      h("div", null, h("b", null, n), h("small", null, big ? (bd ? "Birthday today \uD83C\uDF82" : c.years + (c.years === 1 ? " year" : " years") + " today \uD83C\uDFC5") : zfDay(c.on_date) + " \u00B7 " + (bd ? "\uD83C\uDF82 Birthday" : "\uD83C\uDFC5 " + c.years + (c.years === 1 ? " year" : " years")))));
+  }
+  return h("div", { className: "zf-card zf-sidecard", "data-testid": "zf-side" },
+    h("h3", { className: "zf-sh" }, "\uD83C\uDF89 Celebrations"),
+    td.length ? h("ul", { className: "zf-cl" }, td.map(function (c) { return row(c, true); })) : null,
+    up.length ? h("ul", { className: "zf-cl" }, up.map(function (c) { return row(c, false); })) : null,
+    !td.length && !up.length ? h("p", { className: "zf-muted" }, "No birthdays or work anniversaries in the next 3 weeks.") : null,
+    edit ? h(ZfBirthday, { f: f, onDone: function () { setEdit(false); } })
+      : h("button", { type: "button", className: "zf-bdlink" + (f.bd === null ? " nudge" : ""), onClick: function () { setEdit(true); } }, f.bd === null ? "\uD83C\uDF82 Tell the team your birthday" : "\uD83C\uDF82 My birthday settings"));
+}
+
+function ZfeedHome() {
+  zfStyle();
+  var auth = ba(), ws = auth.membership.workspace_id, uid = auth.userId, h = ccx_h, toast = ia();
+  var people = (auth.people || []).map(function (x) { return { id: x.id, name: x.display_name || x.name || "Colleague" }; });
+  var names = {}; people.forEach(function (x) { names[x.id] = x.name; });
+  var S = {
+    posts: la.useState([]), comments: la.useState({}), reacts: la.useState([]), cel: la.useState([]), bd: la.useState(undefined),
+    lim: la.useState(ZF_PAGE), more: la.useState(false), ready: la.useState(false), err: la.useState(""), lb: la.useState("")
+  };
+  var posts = S.posts[0], comments = S.comments[0], reacts = S.reacts[0], lim = S.lim[0];
+  var idsKey = [uid].concat(posts.map(function (x) { return x.author_id || ""; }), posts.map(function (x) { return x.subject_user_id || ""; }),
+    Object.keys(comments).reduce(function (a, k) { return a.concat(comments[k].map(function (c) { return c.author_id; })); }, []), S.cel[0].map(function (c) { return c.user_id; })).filter(Boolean);
+  var uniq = idsKey.filter(function (x, i) { return idsKey.indexOf(x) === i; });
+  var av = zfUseAvatars(uniq);
+  var loadRef = la.useRef(null), ensured = la.useRef(false);
+  async function load() {
+    try {
+      if (!ensured.current) { ensured.current = true; try { await ve.rpc("feed_ensure_celebrations", { p_ws: ws }); } catch (e) {} }
+      var pr = await ve.from("feed_posts").select("*").eq("workspace_id", ws).order("pinned", { ascending: false }).order("created_at", { ascending: false }).limit(lim + 1);
+      if (pr.error) throw pr.error;
+      var rows = pr.data || [], more = rows.length > lim; rows = rows.slice(0, lim);
+      var ids = rows.map(function (x) { return x.id; }), cm = {}, rx = [];
+      if (ids.length) {
+        var c = await ve.from("feed_comments").select("*").in("post_id", ids).order("created_at", { ascending: true });
+        if (c.error) throw c.error;
+        (c.data || []).forEach(function (x) { (cm[x.post_id] = cm[x.post_id] || []).push(x); });
+        var r1 = await ve.from("feed_reactions").select("workspace_id,target_type,target_id,user_id,emoji").eq("target_type", "post").in("target_id", ids);
+        var r2 = await ve.from("feed_reactions").select("workspace_id,target_type,target_id,user_id,emoji").eq("workspace_id", ws).eq("target_type", "comment").order("created_at", { ascending: false }).limit(1500);
+        rx = (r1.data || []).concat(r2.data || []);
+      }
+      var ce = await ve.rpc("feed_celebrations", { p_ws: ws, p_days: 21 });
+      var b = await ve.from("feed_birthdays").select("*").eq("user_id", uid).maybeSingle();
+      S.posts[1](rows); S.comments[1](cm); S.reacts[1](rx); S.more[1](more); S.err[1]("");
+      S.cel[1](ce && Array.isArray(ce.data) ? ce.data : []); S.bd[1](b && b.data ? b.data : null); S.ready[1](true);
+    } catch (e) { S.err[1](Qt(e)); S.ready[1](true); }
+  }
+  loadRef.current = load;
+  la.useEffect(function () { loadRef.current(); }, [ws, lim]);
+  la.useEffect(function () {
+    if (!ws) return;
+    var t = null;
+    function kick() { clearTimeout(t); t = setTimeout(function () { if (loadRef.current) loadRef.current(); }, 700); }
+    var ch = null;
+    try {
+      ch = ve.channel("zfeed-" + ws + "-" + Math.random().toString(36).slice(2, 7));
+      ["feed_posts", "feed_comments", "feed_reactions"].forEach(function (tb) { ch.on("postgres_changes", { event: "*", schema: "public", table: tb, filter: "workspace_id=eq." + ws }, kick); });
+      ch.subscribe();
+    } catch (e) {}
+    var iv = setInterval(function () { if (document.visibilityState === "visible" && loadRef.current) loadRef.current(); }, 90000);
+    var vis = function () { if (document.visibilityState === "visible") kick(); };
+    document.addEventListener("visibilitychange", vis);
+    return function () { clearTimeout(t); clearInterval(iv); document.removeEventListener("visibilitychange", vis); try { if (ch) ve.removeChannel(ch); } catch (e) {} };
+  }, [ws]);
+  var rmap = {};
+  reacts.forEach(function (r) { var k = r.target_type + ":" + r.target_id; (rmap[k] = rmap[k] || []).push(r); });
+  var f = {
+    ws: ws, uid: uid, people: people, isDirector: !!auth.isDirector, comments: comments, cel: S.cel[0], bd: S.bd[0], av: av,
+    name: function (id) { return names[id] || "Former colleague"; },
+    rx: function (type, id) { return rmap[type + ":" + id] || []; },
+    reload: function () { loadRef.current && loadRef.current(); },
+    openPhoto: function (u) { S.lb[1](u); },
+    react: async function (type, id, emoji) {
+      var cur = reacts.filter(function (r) { return r.target_type === type && r.target_id === id && r.user_id === uid; })[0], same = cur && cur.emoji === emoji;
+      S.reacts[1](function (o) {
+        var rest = o.filter(function (r) { return !(r.target_type === type && r.target_id === id && r.user_id === uid); });
+        return same ? rest : rest.concat([{ workspace_id: ws, target_type: type, target_id: id, user_id: uid, emoji: emoji }]);
+      });
+      try {
+        var r = same ? await ve.from("feed_reactions").delete().eq("user_id", uid).eq("target_type", type).eq("target_id", id)
+          : await ve.from("feed_reactions").upsert({ workspace_id: ws, target_type: type, target_id: id, user_id: uid, emoji: emoji }, { onConflict: "user_id,target_type,target_id" });
+        if (r.error) throw r.error;
+      } catch (e) { toast.push("error", Qt(e)); load(); }
+    },
+    addComment: async function (postId, body) {
+      var r = await ve.from("feed_comments").insert({ post_id: postId, workspace_id: ws, author_id: uid, body: body }).select().single();
+      if (r.error) throw r.error;
+      S.comments[1](function (o) { var n = Object.assign({}, o); n[postId] = (n[postId] || []).concat([r.data]); return n; });
+    },
+    delComment: async function (c) {
+      S.comments[1](function (o) { var n = Object.assign({}, o); n[c.post_id] = (n[c.post_id] || []).filter(function (x) { return x.id !== c.id; }); return n; });
+      var r = await ve.from("feed_comments").delete().eq("id", c.id);
+      if (r.error) { toast.push("error", Qt(r.error)); load(); }
+    },
+    delPost: async function (po) {
+      S.posts[1](function (o) { return o.filter(function (x) { return x.id !== po.id; }); });
+      var r = await ve.from("feed_posts").delete().eq("id", po.id);
+      if (r.error) { toast.push("error", Qt(r.error)); load(); return; }
+      var paths = (po.photos || []).map(function (x) { return x.path; });
+      if (paths.length) ve.storage.from("feed-photos").remove(paths);
+    },
+    pin: async function (po) {
+      var r = await ve.from("feed_posts").update({ pinned: !po.pinned }).eq("id", po.id);
+      if (r.error) toast.push("error", Qt(r.error)); else load();
+    }
+  };
+  var body;
+  if (!S.ready[0]) body = [1, 2].map(function (i) { return h("div", { key: i, className: "zf-card zf-skel" }, h("span", { className: "zf-sk zf-sk1" }), h("span", { className: "zf-sk zf-sk2" }), h("span", { className: "zf-sk zf-sk3" })); });
+  else if (S.err[0] && !posts.length) body = h("div", { className: "zf-card zf-empty" }, h("p", null, "The team feed could not load: " + S.err[0]), h("button", { type: "button", className: "zf-tool", onClick: load }, "Try again"));
+  else if (!posts.length) body = h("div", { className: "zf-card zf-empty", "data-testid": "zf-empty" }, h("div", { className: "zf-eico", "aria-hidden": "true" }, "\uD83D\uDCAC"), h("b", null, "It's quiet in here"), h("p", null, "Be the first to post. Share a win, a photo from the office, or send kudos to a colleague."));
+  else body = posts.map(function (po) { return h(ZfPost, { key: po.id, f: f, post: po }); });
+  return h("section", { className: "hh-block zf", "aria-labelledby": "zf-h", "data-testid": "zf-home" },
+    h("div", { className: "zf-head" }, h("p", { className: "hh-eyebrow" }, "Team feed \u00B7 \u0645\u062C\u062A\u0645\u0639 \u0627\u0644\u0641\u0631\u064A\u0642"), h("h2", { id: "zf-h", className: "hh-h" }, "What's happening at MINDz")),
+    h("div", { className: "zf-grid" },
+      h("div", { className: "zf-main" },
+        h("div", { className: "zf-cel-m" }, h(ZfSide, { f: f })),
+        h(ZfComposer, { f: f }), body,
+        S.more[0] ? h("button", { type: "button", className: "zf-tool zf-loadmore", onClick: function () { S.lim[1](lim + ZF_PAGE); } }, "Show older posts") : null),
+      h("aside", { className: "zf-side", "aria-label": "Celebrations" }, h(ZfSide, { f: f }))),
+    S.lb[0] ? h(ZfLightbox, { src: S.lb[0], onClose: function () { S.lb[1](""); } }) : null);
+}
+
+function zfStyle() {
+  if (document.getElementById("zf-css")) return;
+  var s = document.createElement("style"); s.id = "zf-css"; s.textContent = ZF_CSS.join("\n"); document.head.appendChild(s);
+}
+var ZF_CSS = [
+  ".zf{color:var(--ink)}",
+  ".zf-head{margin-bottom:14px}",
+  ".zf-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}",
+  ".zf-main{display:grid;gap:14px;min-width:0}",
+  ".zf-side{position:sticky;top:142px;display:grid;gap:14px;min-width:0}",
+  ".zf-cel-m{display:none}",
+  ".zf-card{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px;min-width:0}",
+  ".zf-muted{color:var(--muted);font-size:.86rem;margin:6px 0}",
+  ".zf-compose{display:grid;gap:12px}",
+  ".zf-crow{display:flex;gap:10px;align-items:flex-start}",
+  ".zf-ta{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:16px;padding:11px 14px;resize:none;min-height:46px;max-height:320px;line-height:1.5;overflow-y:auto}",
+  ".zf-ta:focus,.zf-cin:focus{outline:2px solid #0d5fb3;outline-offset:1px;background:var(--card)}",
+  ".zf-kto{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-weight:700;font-size:.9rem}",
+  ".zf select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:38px;padding:0 10px}",
+  ".zf-prev{display:flex;gap:8px;flex-wrap:wrap}",
+  ".zf-prev figure{position:relative;margin:0;width:86px;height:86px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}",
+  ".zf-prev img{width:100%;height:100%;object-fit:cover;display:block}",
+  ".zf-prev button{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.72);color:#fff;cursor:pointer;font-size:16px;line-height:1}",
+  ".zf-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:space-between}",
+  ".zf-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}",
+  ".zf-tool{font:inherit;font-weight:700;font-size:.86rem;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}",
+  ".zf-tool:hover{border-color:#0d5fb3}",
+  ".zf-tool.on{background:#fcff59;border-color:#fcff59;color:#000}",
+  ".zf-tool[disabled],.zf-post[disabled]{opacity:.55;cursor:default}",
+  ".zf-post{font:inherit;font-weight:800;font-size:.9rem;min-height:40px;padding:0 22px;border-radius:999px;border:0;background:#fcff59;color:#000;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,.25)}",
+  ".zf-loadmore{justify-self:center}",
+  ".zf-post-card{display:grid;gap:12px}",
+  ".zf-ph-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}",
+  ".zf-who{display:flex;gap:10px;align-items:center;min-width:0}",
+  ".zf-who b{display:block;font-size:.97rem}",
+  ".zf-who small{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:.8rem}",
+  ".zf-to span{color:#0d5fb3}",
+  "[data-theme=dark] .zf-to span{color:#8fc1ff}",
+  ".zf-pin{background:var(--soft);border-radius:999px;padding:1px 8px;font-weight:700}",
+  ".zf-zlogo{width:42px;height:42px;border-radius:50%;background:#000;color:#fcff59;display:grid;place-items:center;font-weight:900;font-size:1.2rem;flex:none}",
+  ".zf-menu{position:relative}",
+  ".zf-dots{font:inherit;font-size:1.3rem;line-height:1;width:38px;height:38px;border-radius:50%;border:0;background:none;color:var(--muted);cursor:pointer}",
+  ".zf-dots:hover{background:var(--soft)}",
+  ".zf-pop{position:absolute;right:0;top:40px;z-index:5;min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.2);padding:6px;display:grid}",
+  ".zf-pop button{font:inherit;text-align:left;border:0;background:none;color:var(--ink);padding:10px 12px;border-radius:10px;cursor:pointer;min-height:40px}",
+  ".zf-pop button:hover{background:var(--soft)}",
+  ".zf-pop .zf-danger{color:#c0261c;font-weight:700}",
+  ".zf-body{margin:0;white-space:pre-wrap;word-break:break-word;line-height:1.6;font-size:1rem}",
+  ".zf-body a,.zf-bub a{color:#0d5fb3;text-decoration:underline}",
+  "[data-theme=dark] .zf-body a,[data-theme=dark] .zf-bub a{color:#8fc1ff}",
+  ".zf-link{font:inherit;font-weight:700;font-size:.86rem;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 0;justify-self:start;text-align:left}",
+  ".zf-link:hover{color:var(--ink);text-decoration:underline}",
+  ".zf-kud{background:linear-gradient(135deg,rgba(252,255,89,.35),var(--card) 55%);border-color:#e6e83a}",
+  "[data-theme=dark] .zf-kud{background:linear-gradient(135deg,rgba(252,255,89,.12),var(--card) 55%);border-color:#6b6d1b}",
+  ".zf-banner{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;border-radius:16px;padding:18px;color:#fff;background:linear-gradient(135deg,#020818,#0d5fb3)}",
+  ".zf-bd{background:radial-gradient(circle at 12% 20%,#fcff59 0 3px,transparent 4px),radial-gradient(circle at 80% 30%,#fcff59 0 2px,transparent 3px),radial-gradient(circle at 60% 80%,#fff 0 2px,transparent 3px),radial-gradient(circle at 92% 75%,#fcff59 0 3px,transparent 4px),linear-gradient(135deg,#020818,#0d5fb3)}",
+  ".zf-an{background:radial-gradient(circle at 90% 15%,rgba(252,255,89,.35),transparent 45%),linear-gradient(135deg,#081f3e,#020818)}",
+  ".zf-bi{font-size:2.6rem;line-height:1;flex:none}",
+  ".zf-bt{display:grid;gap:3px;min-width:0}",
+  ".zf-bt strong{font-size:1.15rem;line-height:1.3}",
+  ".zf-bt span{opacity:.88;font-size:.9rem}",
+  ".zf-banner .pr-av{border:2px solid #fcff59;flex:none}",
+  ".zf-ph{display:grid;gap:4px;border-radius:14px;overflow:hidden}",
+  ".zf-ph1{grid-template-columns:1fr}",
+  ".zf-ph2{grid-template-columns:1fr 1fr}",
+  ".zf-ph2 .zf-phb{aspect-ratio:1/1}",
+  ".zf-ph3{grid-template-columns:1fr 1fr}",
+  ".zf-ph3 .zf-phb:first-child{grid-column:1/3}",
+  ".zf-ph4{grid-template-columns:1fr 1fr}",
+  ".zf-phb{position:relative;border:0;padding:0;margin:0;background:var(--soft);cursor:zoom-in;overflow:hidden;aspect-ratio:4/3;display:block}",
+  ".zf-ph1 .zf-phb{aspect-ratio:4/3;max-height:540px;width:100%}",
+  ".zf-phb img{width:100%;height:100%;object-fit:cover;display:block}",
+  ".zf-more{position:absolute;inset:0;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;font-size:1.6rem;font-weight:800}",
+  ".zf-sk{display:block;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:zfsh 1.4s linear infinite;border-radius:10px;width:100%;height:100%}",
+  "@keyframes zfsh{to{background-position:-200% 0}}",
+  ".zf-skel{display:grid;gap:10px}",
+  ".zf-sk1{height:42px;width:55%}.zf-sk2{height:16px}.zf-sk3{height:120px}",
+  ".zf-rxrow{display:flex;gap:6px;flex-wrap:wrap}",
+  ".zf-rx{font:inherit;display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:1rem}",
+  ".zf-rx b{font-size:.82rem}",
+  ".zf-rx.zero{opacity:.62}",
+  ".zf-rx:hover{opacity:1;border-color:#0d5fb3;transform:translateY(-1px)}",
+  ".zf-rx.on{opacity:1;background:#fcff59;border-color:#fcff59;color:#000}",
+  ".zf-wishes{display:flex;gap:6px;flex-wrap:wrap}",
+  ".zf-wish{font:inherit;font-weight:700;font-size:.84rem;min-height:36px;padding:0 13px;border-radius:999px;border:1px dashed #0d5fb3;background:none;color:#0d5fb3;cursor:pointer}",
+  "[data-theme=dark] .zf-wish{color:#8fc1ff;border-color:#8fc1ff}",
+  ".zf-wish:hover{background:rgba(13,95,179,.1)}",
+  ".zf-cms{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}",
+  ".zf-cm{display:flex;gap:8px;align-items:flex-start}",
+  ".zf-cmb{min-width:0;display:grid;gap:3px}",
+  ".zf-bub{background:var(--soft);border-radius:16px;padding:8px 13px;display:grid;gap:1px;max-width:100%}",
+  ".zf-bub b{font-size:.84rem}",
+  ".zf-bub span{white-space:pre-wrap;word-break:break-word;line-height:1.5;font-size:.95rem}",
+  ".zf-cmm{display:flex;gap:12px;align-items:center;padding-left:6px;font-size:.78rem;color:var(--muted)}",
+  ".zf-cmm button{font:inherit;font-weight:700;font-size:.78rem;border:0;background:none;color:var(--muted);cursor:pointer;padding:4px 0}",
+  ".zf-cmm button:hover{color:var(--ink);text-decoration:underline}",
+  ".zf-cmm button.on{color:#0d5fb3}",
+  "[data-theme=dark] .zf-cmm button.on{color:#8fc1ff}",
+  ".zf-cmw{display:flex;gap:8px;align-items:center}",
+  ".zf-cin{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:0 16px;min-height:40px}",
+  ".zf-send{width:40px;height:40px;border-radius:50%;border:0;background:#0d5fb3;color:#fff;cursor:pointer;font-size:1rem;flex:none}",
+  ".zf-send[disabled]{opacity:.45;cursor:default}",
+  ".zf-empty{text-align:center;display:grid;gap:6px;justify-items:center;padding:30px 18px}",
+  ".zf-eico{font-size:2.4rem}",
+  ".zf-empty p{margin:0;color:var(--muted);max-width:360px}",
+  ".zf-sh{margin:0 0 10px;font-size:1rem}",
+  ".zf-cl{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:10px}",
+  ".zf-crow2{display:flex;gap:10px;align-items:center}",
+  ".zf-crow2 b{display:block;font-size:.92rem}",
+  ".zf-crow2 small{color:var(--muted);font-size:.8rem}",
+  ".zf-crow2.today{background:linear-gradient(135deg,rgba(252,255,89,.5),rgba(252,255,89,.1));border-radius:14px;padding:8px 10px}",
+  "[data-theme=dark] .zf-crow2.today{background:linear-gradient(135deg,rgba(252,255,89,.2),rgba(252,255,89,.04))}",
+  ".zf-bdlink{font:inherit;font-weight:700;font-size:.86rem;min-height:40px;width:100%;border-radius:12px;border:1px dashed var(--line);background:none;color:var(--ink);cursor:pointer}",
+  ".zf-bdlink.nudge{background:#fcff59;border:0;color:#000}",
+  ".zf-bdf{display:grid;gap:8px}",
+  ".zf-bdr{display:grid;grid-template-columns:1fr 90px;gap:8px}",
+  ".zf-chk{display:flex;gap:8px;align-items:center;font-size:.86rem}",
+  ".zf-bdb{display:flex;gap:8px;align-items:center;flex-wrap:wrap}",
+  ".zf-lb{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:20px}",
+  ".zf-lb img{max-width:100%;max-height:92vh;border-radius:10px;object-fit:contain}",
+  ".zf-lb-x{position:absolute;top:14px;right:18px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:28px;cursor:pointer;line-height:1}",
+  "@media (max-width:900px){.zf-grid{grid-template-columns:minmax(0,1fr)}.zf-side{display:none}.zf-cel-m{display:block}}",
+  "@media (max-width:520px){.zf-card{padding:13px;border-radius:16px}.zf-banner{flex-wrap:wrap}.zf-bi{font-size:2rem}.zf-rx{padding:0 9px}}",
+  "@media (prefers-reduced-motion:reduce){.zf-sk{animation:none}.zf-rx:hover{transform:none}}"
+];
+/*ZFEED_END*/
+
 /*PRES_START*/
 /* ===== Top bar: your photo, name and email + who is active on Z Cloud right now ===== */
 const PR_ACTIVE_MS = 150000, PR_AWAY_MS = 20 * 60000;
@@ -13355,6 +13893,7 @@ function HomeHub(p){
       ccx_h(HomeStat,{label:"Overdue",value:loaded?late:"—",sub:loaded?(late>0?"needs your attention":"all clear"):"",tone:late>0?"e":"ok",onClick:tasksGo}),
       ccx_h(HomeStat,{label:"Unread alerts",value:un.data||0,sub:(un.data||0)>0?"open the bell":"nothing new",tone:(un.data||0)>0?"w":"n",onClick:openBell})),
     ccx_h(ZcalHome,null),
+    ccx_h(ZfeedHome,null),
     ccx_h("section",{className:"hh-block","aria-labelledby":"hh-ws-h"},
       ccx_h("div",{className:"hh-sec"},ccx_h("h2",{id:"hh-ws-h",className:"hh-h"},"Your workspace")),
       ccx_h("ul",{className:"hh-tiles"},tiles.map(function(l){
