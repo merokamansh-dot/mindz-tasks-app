@@ -134,7 +134,6 @@
     var cards = S.cards.filter(function (c) { var q = S.q.toLowerCase(); return !q || [c.full_name, c.job_title, c.department].join(' ').toLowerCase().indexOf(q) >= 0 })
     var head = h('div', { class: 'mzp-hd' }, h('b', {}, 'Our team · فريقنا'), h('span', {}, S.cards.length + (S.cards.length === 1 ? ' profile' : ' profiles')))
     if (S.cards.length > 6) { var inp = h('input', { type: 'search', placeholder: 'Search name or title', 'aria-label': 'Search team', value: S.q, dir: 'auto' }); inp.addEventListener('input', function () { S.q = inp.value; var g = document.getElementById('mzp-grid'); if (g) { var n = grid(); g.parentNode.replaceChild(n, g); var fi = document.querySelector('#' + ID + ' input[type=search]'); if (fi) { fi.focus(); fi.setSelectionRange(S.q.length, S.q.length) } } }); head.appendChild(inp) }
-    root.appendChild(head); root.appendChild(grid())
     return root
   }
   function grid() {

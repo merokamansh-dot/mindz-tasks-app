@@ -1050,3 +1050,63 @@ html.zx-on .topbar{padding-top:18px}
 .zg3-pal label{display:inline-flex;gap:6px;align-items:center}
 .zg3-pal input{width:38px;height:30px;padding:0;border:0;background:transparent}
 /*ZG3_CSS_END*/
+
+/* ===== Home v2: daily boost on top, bigger livelier team feed ===== */
+.hh{max-width:1400px}
+.hh .db-top{margin:0;border:0;border-radius:22px;padding:22px 28px;color:#fff;position:relative;overflow:hidden;box-shadow:0 14px 34px -16px rgba(2,15,34,.55);background:radial-gradient(600px 220px at 100% 0%,rgba(252,255,89,.22),transparent 60%),linear-gradient(120deg,#020f22 0%,#07264a 55%,#0d5fb3 100%)}
+.hh .db-top .db-head{margin-bottom:10px}
+.hh .db-top .db-badge{background:#fcff59;color:#000;border:0;font-weight:800}
+.hh .db-top .hint{color:rgba(255,255,255,.75)}
+.hh .db-top .db-body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:4px 36px;align-items:start}
+.hh .db-top .db-quote{grid-row:1/span 3;margin:0}
+.hh .db-top .db-quote p{color:#fff;font-size:1.45rem;line-height:1.4;font-weight:700}
+.hh .db-top .db-quote p::first-letter{color:#fcff59}
+.hh .db-top .db-quote cite{color:rgba(255,255,255,.7)}
+.hh .db-top .db-title{color:#fcff59;margin:0;font-size:1.05rem}
+.hh .db-top .db-tip{color:rgba(255,255,255,.92);margin:0 0 8px}
+.hh .db-top .db-action{background:rgba(255,255,255,.1);border:1px dashed rgba(252,255,89,.7);color:#fff}
+.hh .db-top .db-action b{color:#fcff59}
+@media (max-width:760px){.hh .db-top{padding:18px}.hh .db-top .db-body{grid-template-columns:1fr}.hh .db-top .db-quote{grid-row:auto}.hh .db-top .db-quote p{font-size:1.2rem}}
+
+.hh .zf-head{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:16px;border-radius:22px;padding:24px 28px;margin-bottom:18px;color:#fff;background:radial-gradient(500px 200px at 95% 0%,rgba(252,255,89,.28),transparent 60%),linear-gradient(120deg,#0d5fb3,#07264a)}
+.hh .zf-head .hh-eyebrow{color:#fcff59}
+.hh .zf-head .hh-h{color:#fff;font-size:1.9rem;line-height:1.15}
+.hh .zf-sub{margin:6px 0 0;color:rgba(255,255,255,.85);font-size:1rem}
+.zf-head-e{display:flex;gap:10px;font-size:2rem}
+.zf-head-e span{display:grid;place-items:center;width:54px;height:54px;border-radius:16px;background:rgba(255,255,255,.14);backdrop-filter:blur(2px);animation:zfbob 3s ease-in-out infinite}
+.zf-head-e span:nth-child(2){animation-delay:.4s}.zf-head-e span:nth-child(3){animation-delay:.8s}.zf-head-e span:nth-child(4){animation-delay:1.2s}
+@keyframes zfbob{50%{transform:translateY(-6px) rotate(-4deg)}}
+.hh .zf-grid{grid-template-columns:minmax(0,1fr) 340px;gap:26px}
+.hh .zf-main{gap:20px}
+.hh .zf-card{border-radius:22px;padding:22px 24px}
+.hh .zf-post-card{gap:16px;transition:transform .2s ease,box-shadow .2s ease;box-shadow:inset 5px 0 0 #0d5fb3,var(--shadow)}
+.hh .zf-post-card:hover{transform:translateY(-3px);box-shadow:inset 5px 0 0 #fcff59,0 18px 38px -16px rgba(2,15,34,.35)}
+.hh .zf-kud{box-shadow:inset 5px 0 0 #e6e83a,var(--shadow)}
+.hh .zf-who b{font-size:1.08rem}
+.hh .zf-who small{font-size:.85rem}
+.hh .zf-body{font-size:1.14rem;line-height:1.75}
+.hh .zf-banner{padding:26px;border-radius:20px}
+.hh .zf-bt strong{font-size:1.35rem}
+.hh .zf-bi{font-size:3.2rem}
+.hh .zf-ph{border-radius:18px;gap:6px}
+.hh .zf-ph1 .zf-phb{aspect-ratio:16/10;max-height:680px}
+.hh .zf-phb{transition:transform .35s ease}
+.hh .zf-phb:hover img{transform:scale(1.03)}
+.hh .zf-phb img{transition:transform .35s ease}
+.hh .zf-rx{min-height:44px;padding:0 14px;font-size:1.15rem}
+.hh .zf-rx.on{box-shadow:0 4px 12px -4px rgba(252,255,89,.9)}
+.hh .zf-wish{min-height:40px;font-size:.92rem}
+.hh .zf-bub{padding:10px 15px;border-radius:18px}
+.hh .zf-bub span{font-size:1rem}
+.hh .zf-cin{min-height:46px}
+.hh .zf-send{width:46px;height:46px}
+.hh .zf-compose{border:2px solid transparent;background:linear-gradient(var(--card),var(--card)) padding-box,linear-gradient(135deg,#0d5fb3,#fcff59) border-box;box-shadow:0 12px 30px -16px rgba(13,95,179,.55)}
+.hh .zf-ta{min-height:70px;font-size:1.08rem;padding:14px 18px}
+.hh .zf-tool{min-height:44px;padding:0 18px;font-size:.92rem}
+.hh .zf-post{min-height:44px;padding:0 28px;font-size:.98rem}
+.hh .zf-now{border-radius:22px;padding:16px 20px}
+.hh .zf-nu{width:66px}.hh .zf-nun{max-width:66px;font-size:.8rem}
+@media (max-width:1100px){.hh .zf-grid{grid-template-columns:minmax(0,1fr) 300px;gap:18px}}
+@media (max-width:900px){.hh .zf-head{padding:18px 20px}.hh .zf-head .hh-h{font-size:1.45rem}.zf-head-e span{width:42px;height:42px;font-size:1.5rem}}
+@media (max-width:600px){.zf-head-e{display:none}.hh .zf-card{padding:16px}.hh .zf-body{font-size:1.06rem}.hh .zf-head .hh-h{font-size:1.3rem}}
+@media (max-width:900px){.hh .zf-grid{grid-template-columns:minmax(0,1fr)}}

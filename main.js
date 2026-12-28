@@ -358,7 +358,7 @@ function useBoost(){
 }
 function boostMarkSeen(uid,d){try{localStorage.setItem("zc_boost_seen_"+uid,d);}catch(e){} try{window.dispatchEvent(new Event("zc-boost-seen"));}catch(e){}}
 function boostSeen(uid,d){try{return localStorage.getItem("zc_boost_seen_"+uid)===d;}catch(e){return false;}}
-var BOOST_ROLE={designer:"Design",sales_am:"Sales",ops_manager:"Operations",director:"Leadership"};
+var BOOST_ROLE={designer:"Design",sales_am:"Sales",ops_manager:"Operations",director:"Leadership",team:"For the whole team"};
 function boostWhen(d){try{return new Date(d+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});}catch(e){return d;}}
 function BoostBody(p){
   var b=p.b;
@@ -372,7 +372,7 @@ function DailyBoostCard(){
   var h=useBoost(), b=h.b;
   la.useEffect(function(){if(b&&h.uid)boostMarkSeen(h.uid,b.boost_date);},[b&&b.boost_date,h.uid]);
   if(!b)return null;
-  return ccx_h("section",{className:"db-card","aria-label":"Daily boost","data-testid":"daily-boost"},
+  return ccx_h("section",{className:"db-card db-top","aria-label":"Daily boost","data-testid":"daily-boost"},
     ccx_h("div",{className:"db-head"},ccx_h("span",{className:"db-badge"},"Daily boost · "+(BOOST_ROLE[b.persona]||"")),ccx_h("span",{className:"hint"},boostWhen(b.boost_date))),
     ccx_h(BoostBody,{b:b}));
 }
@@ -13167,7 +13167,7 @@ function ZfPost(p) {
   var bgMode = text && po.meta && typeof po.meta.bg === "number" && !(po.photos && po.photos.length) && !poll && !kud && !cel;
   var head = cel
     ? h("div", { className: "zf-who" }, h("span", { className: "zf-zlogo", "aria-hidden": "true" }, "Z"), h("div", null, h("b", null, "Z Cloud"), h("small", null, zfAgo(po.created_at))))
-    : h("div", { className: "zf-who" }, h(PrAvatar, { id: po.author_id, name: author, src: f.av(po.author_id), size: 42 }),
+    : h("div", { className: "zf-who" }, h(PrAvatar, { id: po.author_id, name: author, src: f.av(po.author_id), size: 54 }),
       h("div", null, h("b", null, author, kud && subj ? h("span", { className: "zf-to" }, " \u27A1 ", h("span", null, subj)) : null),
         h("small", null, zfAgo(po.created_at), po.pinned ? h("span", { className: "zf-pin" }, "\uD83D\uDCCC Pinned") : null)));
   return h("article", { className: "zf-card zf-post-card" + (kud ? " zf-kud" : "") + (cel ? " zf-celp" : ""), "data-testid": "zf-post-card" },
@@ -13206,13 +13206,13 @@ function ZfPost(p) {
       cm.length > 2 && !all ? h("button", { type: "button", className: "zf-link", onClick: function () { setAll(true); } }, "View all " + cm.length + " comments") : null,
       shown.map(function (c) {
         var l = f.rx("comment", c.id), liked = l.some(function (r) { return r.user_id === f.uid; }), cn = f.name(c.author_id);
-        return h("div", { key: c.id, className: "zf-cm" }, h(PrAvatar, { id: c.author_id, name: cn, src: f.av(c.author_id), size: 32 }),
+        return h("div", { key: c.id, className: "zf-cm" }, h(PrAvatar, { id: c.author_id, name: cn, src: f.av(c.author_id), size: 36 }),
           h("div", { className: "zf-cmb" }, h("div", { className: "zf-bub" }, h("b", null, cn), h("span", { dir: "auto" }, zfRich(c.body, c.mentions, f.name))),
             h("div", { className: "zf-cmm" }, h("span", null, zfAgo(c.created_at)),
               h("button", { type: "button", className: liked ? "on" : "", "aria-pressed": liked ? "true" : "false", onClick: function () { f.react("comment", c.id, "like"); } }, "\uD83D\uDC4D Like" + (l.length ? " \u00B7 " + l.length : "")),
               c.author_id === f.uid || f.isDirector ? h("button", { type: "button", onClick: function () { f.delComment(c); } }, "Delete") : null)));
       }),
-      h("div", { className: "zf-cmw" }, h(PrAvatar, { id: f.uid, name: f.name(f.uid), src: f.av(f.uid), size: 32 }),
+      h("div", { className: "zf-cmw" }, h(PrAvatar, { id: f.uid, name: f.name(f.uid), src: f.av(f.uid), size: 36 }),
         h("div", { className: "zf-tawrap" }, h("input", {
           className: "zf-cin", dir: "auto", maxLength: 1500, value: draft, placeholder: "Write a comment\u2026 \u00B7 \u0627\u0643\u062A\u0628 \u062A\u0639\u0644\u064A\u0642", "aria-label": "Write a comment", "data-testid": "zf-cin",
           onChange: function (e) { setDraft(e.target.value); },
@@ -13396,7 +13396,7 @@ function ZfeedHome() {
   else if (!posts.length) body = h("div", { className: "zf-card zf-empty", "data-testid": "zf-empty" }, h("div", { className: "zf-eico", "aria-hidden": "true" }, "\uD83D\uDCAC"), h("b", null, "It's quiet in here"), h("p", null, "Be the first to post. Share a win, a photo from the office, or send kudos to a colleague."));
   else body = posts.map(function (po) { return h(ZfPost, { key: po.id, f: f, post: po }); });
   return h("section", { className: "hh-block zf", "aria-labelledby": "zf-h", "data-testid": "zf-home" },
-    h("div", { className: "zf-head" }, h("p", { className: "hh-eyebrow" }, "Team feed \u00B7 \u0645\u062C\u062A\u0645\u0639 \u0627\u0644\u0641\u0631\u064A\u0642"), h("h2", { id: "zf-h", className: "hh-h" }, "What's happening at MINDz")),
+    h("div", { className: "zf-head" }, h("div", { className: "zf-head-t" }, h("p", { className: "hh-eyebrow" }, "Team feed \u00B7 \u0645\u062C\u062A\u0645\u0639 \u0627\u0644\u0641\u0631\u064A\u0642"), h("h2", { id: "zf-h", className: "hh-h" }, "What's happening at MINDz"), h("p", { className: "zf-sub" }, "Share wins, ask questions, celebrate each other.")), h("div", { className: "zf-head-e", "aria-hidden": "true" }, h("span", null, "\uD83C\uDF89"), h("span", null, "\uD83D\uDCA1"), h("span", null, "\uD83D\uDE80"), h("span", null, "\u2764\uFE0F"))),
     h(ZfNow, { f: f }),
     h("div", { className: "zf-grid" },
       h("div", { className: "zf-main" },
@@ -14050,6 +14050,7 @@ function HomeHub(p){
           briefsGo?ccx_h("button",{type:"button",className:"hh-btn hh-btn-g",onClick:briefsGo},"Briefs"):null,
           mailGo?ccx_h("button",{type:"button",className:"hh-btn hh-btn-g",onClick:mailGo},"Mail",mailN?ccx_h("span",{className:"hh-dot"},mailN>99?"99+":mailN):null):null)),
       ccx_h("div",{className:"hh-hero-art","aria-hidden":"true"},ccx_h("span",{className:"hh-glow"}),ccx_h("span",{className:"hh-ring"}),ccx_h(Fd,{pose:pose,height:230,className:"hh-mascot"}))),
+    ccx_h(DailyBoostCard,null),
     ccx_h(ZfeedHome,null),
     ccx_h("div",{className:"hh-kpis",role:"group","aria-label":"Your day"},
       ccx_h(HomeStat,{label:"Open tasks",value:loaded?open:"—",sub:loaded?prog+" in progress":"",tone:"n",onClick:tasksGo}),
@@ -14079,8 +14080,7 @@ function HomeHub(p){
               ccx_h("span",{className:"hh-rt"},ccx_h("b",null,t.title),ccx_h("small",null,(Ub[t.status]||"")+(t.progress_pct!=null?" · "+t.progress_pct+"%":""))),
               ccx_h("span",{className:"hh-due hh-due-"+d.tone},d.txt)));
           }))),
-      ccx_h("div",{className:"hh-side"},ccx_h(DailyBoostCard,null))),
-    ccx_h("div",{className:"hh-board"},ccx_h(tF,null)),
+      ccx_h("div",{className:"hh-side"})),
     ccx_h(HomeAbout,null));
 }
 
@@ -15716,7 +15716,6 @@ dompurify/dist/purify.cjs.js:
     var cards = S.cards.filter(function (c) { var q = S.q.toLowerCase(); return !q || [c.full_name, c.job_title, c.department].join(' ').toLowerCase().indexOf(q) >= 0 })
     var head = h('div', { class: 'mzp-hd' }, h('b', {}, 'Our team · فريقنا'), h('span', {}, S.cards.length + (S.cards.length === 1 ? ' profile' : ' profiles')))
     if (S.cards.length > 6) { var inp = h('input', { type: 'search', placeholder: 'Search name or title', 'aria-label': 'Search team', value: S.q, dir: 'auto' }); inp.addEventListener('input', function () { S.q = inp.value; var g = document.getElementById('mzp-grid'); if (g) { var n = grid(); g.parentNode.replaceChild(n, g); var fi = document.querySelector('#' + ID + ' input[type=search]'); if (fi) { fi.focus(); fi.setSelectionRange(S.q.length, S.q.length) } } }); head.appendChild(inp) }
-    root.appendChild(head); root.appendChild(grid())
     return root
   }
   function grid() {
